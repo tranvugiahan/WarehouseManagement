@@ -23,13 +23,13 @@ public class CategoryService
 
     public Task<Category?> GetByIdAsync(int id) => _repository.GetByIdAsync(id);
 
-    public async Task<Category?> CreateAsync(string name)
+    public async Task<Category?> CreateAsync(string name, string status)
     {
         name = name.Trim();
         if (await _repository.NameExistsAsync(name))
             return null;
 
-        var category = new Category { Name = name, Status = "ACTIVE" };
+        var category = new Category { Name = name, Status = status };
         return await _repository.TryCreateAsync(category) ? category : null;
     }
 

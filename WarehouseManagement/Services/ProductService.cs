@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using WarehouseManagement.AppData.Repositories;
 using WarehouseManagement.Models;
 using WarehouseManagement.Models.Requests;
@@ -29,6 +30,8 @@ public sealed class ProductService(ProductRepository products)
     public Task<List<Product>> GetActiveAsync() => products.GetActiveAsync();
 
     public Task<Product?> GetByIdAsync(int id) => products.GetByIdAsync(id);
+
+    public Task<Product?> GetAvailableForTransactionAsync(int id) => products.GetActiveByIdAsync(id);
 
     public Task<bool> DeactivateAsync(int id) => products.DeactivateAsync(id);
 
@@ -73,9 +76,16 @@ public sealed class ProductService(ProductRepository products)
             return UpdateProductResult.UnitUnavailable;
 
         ApplyRequest(product, request, sku, barcode);
-        return await products.TrySaveChangesAsync()
-            ? UpdateProductResult.Updated
-            : UpdateProductResult.DuplicateSkuOrBarcode;
+        try
+        {
+            return await products.TrySaveChangesAsync()
+                ? UpdateProductResult.Updated
+                : UpdateProductResult.DuplicateSkuOrBarcode;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return UpdateProductResult.Inactive;
+        }
     }
 
     private static void ApplyRequest(Product product, CreateProductRequest request, string sku, string? barcode)

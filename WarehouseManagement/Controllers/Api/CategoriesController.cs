@@ -46,7 +46,7 @@ public class CategoriesController : ControllerBase
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create([FromBody] CreateCategoryRequest request)
     {
-        var created = await _service.CreateAsync(request.Name);
+        var created = await _service.CreateAsync(request.Name, request.Status);
         if (created is null)
             return Conflict(new { error = "Tên nhóm hàng đã tồn tại." });
 

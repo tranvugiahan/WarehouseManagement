@@ -29,6 +29,15 @@ public sealed class ProductsController(ProductService products) : ControllerBase
         return product is null ? NotFound() : Ok(ToResponse(product));
     }
 
+    [HttpGet("{id:int}/available-for-transaction")]
+    [ProducesResponseType(typeof(ProductResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetAvailableForTransaction(int id)
+    {
+        var product = await products.GetAvailableForTransactionAsync(id);
+        return product is null ? NotFound() : Ok(ToResponse(product));
+    }
+
     [HttpPost]
     [Authorize(Roles = "ADMIN,MANAGER")]
     [ProducesResponseType(typeof(ProductResponse), StatusCodes.Status201Created)]

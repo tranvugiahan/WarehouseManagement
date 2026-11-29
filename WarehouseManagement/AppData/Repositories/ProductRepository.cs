@@ -15,6 +15,10 @@ public sealed class ProductRepository(WarehouseDbContext context)
     public Task<Product?> GetByIdAsync(int id) =>
         context.Products.AsNoTracking().SingleOrDefaultAsync(product => product.Id == id);
 
+    public Task<Product?> GetActiveByIdAsync(int id) =>
+        context.Products.AsNoTracking()
+            .SingleOrDefaultAsync(product => product.Id == id && product.Status == "ACTIVE");
+
     public Task<Product?> GetForUpdateAsync(int id) =>
         context.Products.SingleOrDefaultAsync(product => product.Id == id);
 

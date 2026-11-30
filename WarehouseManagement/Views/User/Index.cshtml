@@ -61,7 +61,8 @@
             </thead>
             <tbody id="userTableBody" data-create-url="@Url.Action("Create", "User")"
                    data-update-url="@Url.Action("Update", "User")" data-deactivate-url="@Url.Action("Deactivate", "User")"
-                   data-activate-url="@Url.Action("Activate", "User")" data-current-user-id="@currentUserId">
+                   data-activate-url="@Url.Action("Activate", "User")" data-reset-password-url="@Url.Action("ResetPassword", "User")"
+                   data-current-user-id="@currentUserId">
                 @foreach (var account in Model)
                 {
                     var isActive = account.Status == "ACTIVE";
@@ -80,6 +81,10 @@
                         <td class="text-right action-cell">
                             <button type="button" class="btn-action edit" title="Chỉnh sửa" onclick="openEditUserModal(this)"><i class="fa-solid fa-pen-to-square"></i></button>
                             <button type="button" class="btn-action" title="Gán vai trò" onclick="openAssignRoleModal(this)"><i class="fa-solid fa-user-shield"></i></button>
+                            @if (account.Id != currentUserId)
+                            {
+                                <button type="button" class="btn-action" title="Reset mật khẩu mặc định" aria-label="Reset mật khẩu @account.Username" onclick="openResetPasswordModal(this)"><i class="fa-solid fa-key"></i></button>
+                            }
                             @if (isActive)
                             {
                                 <button type="button" class="btn-action delete" title="Vô hiệu hóa tài khoản" onclick="openDeactivateModal(this)"><i class="fa-solid fa-user-slash"></i></button>
@@ -105,6 +110,7 @@
 <partial name="Partials/_EditUserModal" />
 <partial name="Partials/_AssignRoleModal" />
 <partial name="Partials/_DeactivateUserModal" />
+<partial name="Partials/_ResetPasswordModal" />
 
 @section Scripts {
     <script src="~/js/user-management.js" asp-append-version="true"></script>

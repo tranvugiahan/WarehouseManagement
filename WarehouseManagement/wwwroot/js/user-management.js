@@ -1,5 +1,6 @@
 let targetUserRow = null;
 let editingUserRow = null;
+let resetPasswordRow = null;
 let isSavingUser = false;
 
 function openModal(id) { document.getElementById(id).classList.add('show'); }
@@ -200,6 +201,19 @@ function activateUser(button) {
     if (!confirm('Kích hoạt lại tài khoản "' + row.dataset.username + '"?')) return;
     const url = document.getElementById('userTableBody').dataset.activateUrl + '/' + row.dataset.id;
     saveUser(url, undefined, 'Đã kích hoạt lại tài khoản.');
+}
+
+function openResetPasswordModal(button) {
+    resetPasswordRow = button.closest('tr');
+    document.getElementById('resetPasswordUsername').textContent = resetPasswordRow.dataset.username;
+    document.getElementById('resetPasswordFullName').textContent = resetPasswordRow.dataset.fullname;
+    openModal('resetPasswordModal');
+}
+function confirmResetPassword() {
+    if (!resetPasswordRow) return;
+    const username = resetPasswordRow.dataset.username;
+    const url = document.getElementById('userTableBody').dataset.resetPasswordUrl + '/' + resetPasswordRow.dataset.id;
+    saveUser(url, undefined, 'Đã reset mật khẩu tài khoản "' + username + '" về mật khẩu mặc định: WMS@123');
 }
 
 function filterUsers() {

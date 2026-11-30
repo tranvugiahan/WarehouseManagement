@@ -1,5 +1,10 @@
+@model List<WarehouseManagement.Models.Product>
 @{
     ViewData["Title"] = "Quản lý Sản phẩm";
+    var categories = (List<WarehouseManagement.Models.Category>)ViewBag.Categories;
+    var units = (List<WarehouseManagement.Models.Unit>)ViewBag.Units;
+    var categoryNames = categories.ToDictionary(item => item.Id, item => item.Name);
+    var unitNames = units.ToDictionary(item => item.Id, item => item.Name);
 }
 
 <div class="page-header">
@@ -24,10 +29,10 @@
         <div class="filters">
             <select id="categoryFilter" onchange="filterProducts()" class="form-select">
                 <option value="">Tất cả danh mục</option>
-                <option value="1">Đồ uống</option>
-                <option value="2">Bánh kẹo</option>
-                <option value="3">Gia vị</option>
-                <option value="4">Đồ đóng hộp</option>
+                @foreach (var category in categories)
+                {
+                    <option value="@category.Id">@category.Name</option>
+                }
             </select>
             <select id="statusFilter" onchange="filterProducts()" class="form-select">
                 <option value="">Tất cả trạng thái</option>
@@ -56,87 +61,43 @@
                     <th class="text-right">THAO TÁC</th>
                 </tr>
             </thead>
-            <tbody id="productTableBody">
-                <tr data-id="1" data-sku="SKU-COCA-330" data-barcode="8935049501014" data-category="1" data-unit="1"
-                    data-cost="8500" data-export="10000" data-min-stock="100" data-has-expiry="true" data-status="active">
-                    <td class="font-mono"><strong>SKU-COCA-330</strong></td>
-                    <td class="font-medium col-name">Coca Cola Lon 330ml</td>
-                    <td class="col-category"><span class="badge badge-gray">Đồ uống</span></td>
-                    <td class="col-unit">Lon</td>
-                    <td class="col-cost">8,500 ₫</td>
-                    <td class="col-export">10,000 ₫</td>
-                    <td class="col-min-stock"><span class="stock-badge in-stock">100</span></td>
-                    <td class="col-expiry"><span class="tag-expiry yes"><i class="fa-solid fa-check-circle"></i> Có HSD</span></td>
-                    <td><span class="status-badge status-active">Đang bán</span></td>
-                    <td class="text-right">
-                        <button type="button" class="btn-action edit" title="Chỉnh sửa" onclick="openEditProductModal(this)">
-                            <i class="fa-solid fa-pen-to-square"></i>
-                        </button>
-                        <button type="button" class="btn-action delete" title="Xóa"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
-                    </td>
-                </tr>
-                <tr data-id="2" data-sku="SKU-MI-HAOHAO" data-barcode="8934563138114" data-category="4" data-unit="3"
-                    data-cost="112000" data-export="125000" data-min-stock="20" data-has-expiry="true" data-status="active">
-                    <td class="font-mono"><strong>SKU-MI-HAOHAO</strong></td>
-                    <td class="font-medium col-name">Mì Tôm Hảo Hảo Chua Cay</td>
-                    <td class="col-category"><span class="badge badge-gray">Đồ đóng hộp</span></td>
-                    <td class="col-unit">Thùng</td>
-                    <td class="col-cost">112,000 ₫</td>
-                    <td class="col-export">125,000 ₫</td>
-                    <td class="col-min-stock"><span class="stock-badge low-stock">20</span></td>
-                    <td class="col-expiry"><span class="tag-expiry yes"><i class="fa-solid fa-check-circle"></i> Có HSD</span></td>
-                    <td><span class="status-badge status-active">Đang bán</span></td>
-                    <td class="text-right">
-                        <button type="button" class="btn-action edit" title="Chỉnh sửa" onclick="openEditProductModal(this)">
-                            <i class="fa-solid fa-pen-to-square"></i>
-                        </button>
-                        <button type="button" class="btn-action delete" title="Xóa"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
-                    </td>
-                </tr>
-                <tr data-id="3" data-sku="SKU-BANH-CHOCO" data-barcode="8801117244006" data-category="2" data-unit="4"
-                    data-cost="48000" data-export="55000" data-min-stock="15" data-has-expiry="true" data-status="inactive">
-                    <td class="font-mono"><strong>SKU-BANH-CHOCO</strong></td>
-                    <td class="font-medium col-name">Bánh Chocopie Hộp 12 Cái</td>
-                    <td class="col-category"><span class="badge badge-gray">Bánh kẹo</span></td>
-                    <td class="col-unit">Hộp</td>
-                    <td class="col-cost">48,000 ₫</td>
-                    <td class="col-export">55,000 ₫</td>
-                    <td class="col-min-stock"><span class="stock-badge out-stock">15</span></td>
-                    <td class="col-expiry"><span class="tag-expiry yes"><i class="fa-solid fa-check-circle"></i> Có HSD</span></td>
-                    <td><span class="status-badge status-inactive">Ngừng bán</span></td>
-                    <td class="text-right">
-                        <button type="button" class="btn-action edit disabled" title="Chỉ sửa được sản phẩm đang hoạt động"
-                                onclick="openEditProductModal(this)">
-                            <i class="fa-solid fa-pen-to-square"></i>
-                        </button>
-                        <button type="button" class="btn-action delete" title="Xóa"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
-                    </td>
-                </tr>
-                <tr data-id="4" data-sku="SKU-NUOCMAM-CHINSU" data-barcode="8936017360219" data-category="3" data-unit="2"
-                    data-cost="32000" data-export="38000" data-min-stock="50" data-has-expiry="false" data-status="active">
-                    <td class="font-mono"><strong>SKU-NUOCMAM-CHINSU</strong></td>
-                    <td class="font-medium col-name">Nước Mắm Nam Ngư 500ml</td>
-                    <td class="col-category"><span class="badge badge-gray">Gia vị</span></td>
-                    <td class="col-unit">Chai</td>
-                    <td class="col-cost">32,000 ₫</td>
-                    <td class="col-export">38,000 ₫</td>
-                    <td class="col-min-stock"><span class="stock-badge in-stock">50</span></td>
-                    <td class="col-expiry"><span class="tag-expiry no"><i class="fa-solid fa-circle-xmark"></i> Không</span></td>
-                    <td><span class="status-badge status-active">Đang bán</span></td>
-                    <td class="text-right">
-                        <button type="button" class="btn-action edit" title="Chỉnh sửa" onclick="openEditProductModal(this)">
-                            <i class="fa-solid fa-pen-to-square"></i>
-                        </button>
-                        <button type="button" class="btn-action delete" title="Xóa"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
-                    </td>
-                </tr>
+            <tbody id="productTableBody" data-create-url="@Url.Action("Create", "Product")"
+                   data-update-url="@Url.Action("Update", "Product")"
+                   data-deactivate-url="@Url.Action("Deactivate", "Product")">
+                @foreach (var product in Model)
+                {
+                    var isActive = product.Status == "ACTIVE";
+                    <tr data-id="@product.Id" data-sku="@product.Sku" data-barcode="@product.Barcode"
+                        data-name="@product.Name" data-category="@product.CategoryId" data-unit="@product.UnitId"
+                        data-cost="@product.CostPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                        data-export="@product.ExportPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                        data-min-stock="@product.MinimumStock" data-has-expiry="@product.HasExpiry.ToString().ToLowerInvariant()"
+                        data-status="@(isActive ? "active" : "inactive")">
+                        <td class="font-mono"><strong>@product.Sku</strong></td>
+                        <td class="font-medium col-name">@product.Name</td>
+                        <td class="col-category"><span class="badge badge-gray">@categoryNames.GetValueOrDefault(product.CategoryId, "—")</span></td>
+                        <td class="col-unit">@unitNames.GetValueOrDefault(product.UnitId, "—")</td>
+                        <td class="col-cost">@product.CostPrice.ToString("N0") ₫</td>
+                        <td class="col-export">@product.ExportPrice.ToString("N0") ₫</td>
+                        <td class="col-min-stock"><span class="stock-badge">@product.MinimumStock</span></td>
+                        <td class="col-expiry">@(product.HasExpiry ? "Có HSD" : "Không")</td>
+                        <td><span class="status-badge @(isActive ? "status-active" : "status-inactive")">@(isActive ? "Đang bán" : "Ngừng bán")</span></td>
+                        <td class="text-right">
+                            @if (isActive)
+                            {
+                                <button type="button" class="btn-action edit" title="Chỉnh sửa" onclick="openEditProductModal(this)"><i class="fa-solid fa-pen-to-square"></i></button>
+                                <button type="button" class="btn-action delete" title="Ngừng kinh doanh" onclick="deactivateProduct(this)"><i class="fa-solid fa-ban"></i></button>
+                            }
+                        </td>
+                    </tr>
+                }
             </tbody>
         </table>
     </div>
 
     <!-- PHÂN TRANG -->
     <div class="table-pagination">
-        <span class="pagination-info" id="productPaginationInfo">Hiển thị 4 trên 4 sản phẩm</span>
+        <span class="pagination-info" id="productPaginationInfo">Hiển thị @Model.Count trên @Model.Count sản phẩm</span>
         <div class="pagination-buttons">
             <button type="button" class="btn-page" disabled><i class="fa-solid fa-chevron-left"></i></button>
             <button type="button" class="btn-page active">1</button>

@@ -36,10 +36,10 @@
                         <select id="editCategoryId" name="categoryId" class="form-select"
                                 onchange="validateProductField('editCategoryId')">
                             <option value="">-- Chọn nhóm hàng --</option>
-                            <option value="1">Đồ uống</option>
-                            <option value="2">Bánh kẹo</option>
-                            <option value="3">Gia vị</option>
-                            <option value="4">Đồ đóng hộp</option>
+                            @foreach (var category in ((List<WarehouseManagement.Models.Category>)ViewBag.Categories).Where(item => item.Status == "ACTIVE"))
+                            {
+                                <option value="@category.Id">@category.Name</option>
+                            }
                         </select>
                         <span class="validation-error" id="err-editCategoryId"></span>
                     </div>
@@ -48,10 +48,10 @@
                         <select id="editUnitId" name="unitId" class="form-select"
                                 onchange="validateProductField('editUnitId')">
                             <option value="">-- Chọn đơn vị tính --</option>
-                            <option value="1">Lon</option>
-                            <option value="2">Chai</option>
-                            <option value="3">Thùng</option>
-                            <option value="4">Hộp</option>
+                            @foreach (var unit in ((List<WarehouseManagement.Models.Unit>)ViewBag.Units).Where(item => item.Status == "ACTIVE"))
+                            {
+                                <option value="@unit.Id">@unit.Name</option>
+                            }
                             <option value="5">Kg</option>
                         </select>
                         <span class="validation-error" id="err-editUnitId"></span>

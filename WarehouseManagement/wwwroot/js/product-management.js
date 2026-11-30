@@ -346,79 +346,36 @@ async function handleSaveProduct(e) {
     const createUrl = tbody?.dataset.createUrl;
     const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
 
-    let createdId = Date.now();
-    if (createUrl) {
-        try {
-            const res = await fetch(createUrl, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'RequestVerificationToken': token
-                },
-                body: JSON.stringify(payload)
-            });
+    if (!createUrl) {
+        alert('Chưa cấu hình đường dẫn tạo sản phẩm.');
+        return;
+    }
 
-            if (!res.ok) {
-                let errData = null;
-                try { errData = await res.json(); } catch { /* ignore */ }
-                applyServerValidationErrors(errData, 'create');
-                if (!errData?.errors && !errData?.error && !errData?.message) {
-                    alert('Không thể thêm sản phẩm. Vui lòng kiểm tra lại dữ liệu.');
-                }
-                return;
-            }
-
-            try {
-                const created = await res.json();
-                if (created?.id) createdId = created.id;
-            } catch { /* ignore */ }
-        } catch {
-            alert('Lỗi kết nối máy chủ khi lưu sản phẩm.');
+    try {
+        const res = await fetch(createUrl, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'RequestVerificationToken': token
+            },
+            body: JSON.stringify(payload)
+        });
+        if (res.redirected || res.status === 401) {
+            alert('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.');
             return;
         }
+        if (!res.ok) {
+            let errData = null;
+            try { errData = await res.json(); } catch { /* ignore */ }
+            applyServerValidationErrors(errData, 'create');
+            alert(errData?.error || 'Không thể thêm sản phẩm. Vui lòng kiểm tra lại dữ liệu.');
+            return;
+        }
+        window.location.reload();
+    } catch {
+        alert('Lỗi kết nối máy chủ khi lưu sản phẩm.');
     }
-
-    const categoryText = document.querySelector(`#createCategoryId option[value="${categoryId}"]`)?.textContent || '';
-    const unitText = document.querySelector(`#createUnitId option[value="${unitId}"]`)?.textContent || '';
-    const expiryHtml = hasExpiry
-        ? '<span class="tag-expiry yes"><i class="fa-solid fa-check-circle"></i> Có HSD</span>'
-        : '<span class="tag-expiry no"><i class="fa-solid fa-circle-xmark"></i> Không</span>';
-
-    if (tbody) {
-        const tr = document.createElement('tr');
-        tr.setAttribute('data-id', String(createdId));
-        tr.setAttribute('data-sku', sku);
-        tr.setAttribute('data-barcode', barcodeRaw);
-        tr.setAttribute('data-category', String(categoryId));
-        tr.setAttribute('data-unit', String(unitId));
-        tr.setAttribute('data-cost', String(costPrice));
-        tr.setAttribute('data-export', String(exportPrice));
-        tr.setAttribute('data-min-stock', String(minimumStock));
-        tr.setAttribute('data-has-expiry', String(hasExpiry));
-        tr.setAttribute('data-status', 'active');
-        tr.innerHTML = `
-            <td class="font-mono"><strong>${sku}</strong></td>
-            <td class="font-medium col-name">${name}</td>
-            <td class="col-category"><span class="badge badge-gray">${categoryText}</span></td>
-            <td class="col-unit">${unitText}</td>
-            <td class="col-cost">${formatCurrencyVnd(costPrice)}</td>
-            <td class="col-export">${formatCurrencyVnd(exportPrice)}</td>
-            <td class="col-min-stock"><span class="stock-badge in-stock">${minimumStock}</span></td>
-            <td class="col-expiry">${expiryHtml}</td>
-            <td><span class="status-badge status-active">Đang bán</span></td>
-            <td class="text-right">
-                <button type="button" class="btn-action edit" title="Chỉnh sửa" onclick="openEditProductModal(this)">
-                    <i class="fa-solid fa-pen-to-square"></i>
-                </button>
-                <button type="button" class="btn-action delete" title="Xóa"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
-            </td>
-        `;
-        tbody.appendChild(tr);
-    }
-
-    updateProductPaginationInfo();
-    filterProducts();
-    closeModal('createProductModal');
 }
 
 async function handleUpdateProduct(e) {
@@ -481,78 +438,65 @@ async function handleUpdateProduct(e) {
         hasExpiry
     };
 
-    const tbody = document.getElementById('productTableBody');
-    const updateBaseUrl = tbody?.dataset.updateUrl;
+    const updateBaseUrl = document.getElementById('productTableBody')?.dataset.updateUrl;
     const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
-
-    if (updateBaseUrl && id) {
-        const targetUrl = `${updateBaseUrl.replace(/\/$/, '')}/${encodeURIComponent(id)}`;
-        try {
-            const res = await fetch(targetUrl, {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'RequestVerificationToken': token
-                },
-                body: JSON.stringify(payload)
-            });
-
-            if (!res.ok) {
-                let errData = null;
-                try { errData = await res.json(); } catch { /* ignore */ }
-                applyServerValidationErrors(errData, 'edit');
-                if (errData?.error) {
-                    alert(errData.error);
-                } else if (!errData?.errors && !errData?.message) {
-                    alert('Không thể cập nhật sản phẩm. Vui lòng kiểm tra lại dữ liệu.');
-                }
-                return;
-            }
-        } catch {
-            alert('Lỗi kết nối máy chủ khi cập nhật sản phẩm.');
-            return;
-        }
+    if (!updateBaseUrl || !id) {
+        alert('Chưa cấu hình đường dẫn cập nhật sản phẩm.');
+        return;
     }
 
-    const categoryText = document.querySelector(`#editCategoryId option[value="${categoryId}"]`)?.textContent || '';
-    const unitText = document.querySelector(`#editUnitId option[value="${unitId}"]`)?.textContent || '';
-    const expiryHtml = hasExpiry
-        ? '<span class="tag-expiry yes"><i class="fa-solid fa-check-circle"></i> Có HSD</span>'
-        : '<span class="tag-expiry no"><i class="fa-solid fa-circle-xmark"></i> Không</span>';
+    const targetUrl = `${updateBaseUrl.replace(/\/$/, '')}/${encodeURIComponent(id)}`;
+    try {
+        const res = await fetch(targetUrl, {
+            method: 'PUT',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'RequestVerificationToken': token
+            },
+            body: JSON.stringify(payload)
+        });
+        if (res.redirected || res.status === 401) {
+            alert('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.');
+            return;
+        }
+        if (!res.ok) {
+            let errData = null;
+            try { errData = await res.json(); } catch { /* ignore */ }
+            applyServerValidationErrors(errData, 'edit');
+            alert(errData?.error || 'Không thể cập nhật sản phẩm. Vui lòng kiểm tra lại dữ liệu.');
+            return;
+        }
+        window.location.reload();
+    } catch {
+        alert('Lỗi kết nối máy chủ khi cập nhật sản phẩm.');
+    }
+}
 
-    const stockBadgeEl = editingProductRow.querySelector('.col-min-stock .stock-badge');
-    const stockBadgeClass = stockBadgeEl?.className || 'stock-badge in-stock';
-
-    editingProductRow.setAttribute('data-sku', sku);
-    editingProductRow.setAttribute('data-barcode', barcodeRaw);
-    editingProductRow.setAttribute('data-category', String(categoryId));
-    editingProductRow.setAttribute('data-unit', String(unitId));
-    editingProductRow.setAttribute('data-cost', String(costPrice));
-    editingProductRow.setAttribute('data-export', String(exportPrice));
-    editingProductRow.setAttribute('data-min-stock', String(minimumStock));
-    editingProductRow.setAttribute('data-has-expiry', String(hasExpiry));
-
-    editingProductRow.innerHTML = `
-        <td class="font-mono"><strong>${sku}</strong></td>
-        <td class="font-medium col-name">${name}</td>
-        <td class="col-category"><span class="badge badge-gray">${categoryText}</span></td>
-        <td class="col-unit">${unitText}</td>
-        <td class="col-cost">${formatCurrencyVnd(costPrice)}</td>
-        <td class="col-export">${formatCurrencyVnd(exportPrice)}</td>
-        <td class="col-min-stock"><span class="${stockBadgeClass}">${minimumStock}</span></td>
-        <td class="col-expiry">${expiryHtml}</td>
-        <td><span class="status-badge status-active">Đang bán</span></td>
-        <td class="text-right">
-            <button type="button" class="btn-action edit" title="Chỉnh sửa" onclick="openEditProductModal(this)">
-                <i class="fa-solid fa-pen-to-square"></i>
-            </button>
-            <button type="button" class="btn-action delete" title="Xóa"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
-        </td>
-    `;
-
-    filterProducts();
-    updateProductPaginationInfo();
-    closeModal('editProductModal');
+async function deactivateProduct(button) {
+    const row = button.closest('tr');
+    if (!row || !confirm(`Ngừng kinh doanh sản phẩm "${row.dataset.name}"?`)) return;
+    const baseUrl = document.getElementById('productTableBody')?.dataset.deactivateUrl;
+    if (!baseUrl) return;
+    const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+    try {
+        const res = await fetch(`${baseUrl.replace(/\/$/, '')}/${encodeURIComponent(row.dataset.id)}`, {
+            method: 'DELETE',
+            credentials: 'same-origin',
+            headers: { 'RequestVerificationToken': token }
+        });
+        if (res.redirected || res.status === 401) {
+            alert('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.');
+            return;
+        }
+        if (!res.ok) {
+            alert('Không thể ngừng kinh doanh sản phẩm.');
+            return;
+        }
+        window.location.reload();
+    } catch {
+        alert('Lỗi kết nối máy chủ.');
+    }
 }
 
 function updateProductPaginationInfo() {

@@ -6,6 +6,9 @@ namespace WarehouseManagement.AppData.Repositories;
 
 public sealed class ProductRepository(WarehouseDbContext context)
 {
+    public Task<List<Product>> GetAllAsync() =>
+        context.Products.AsNoTracking().OrderBy(product => product.Id).ToListAsync();
+
     public Task<List<Product>> GetActiveAsync() =>
         context.Products.AsNoTracking()
             .Where(product => product.Status == "ACTIVE")

@@ -27,6 +27,8 @@ public enum UpdateProductResult
 
 public sealed class ProductService(ProductRepository products)
 {
+    public Task<List<Product>> GetAllAsync() => products.GetAllAsync();
+
     public Task<List<Product>> GetActiveAsync() => products.GetActiveAsync();
 
     public Task<Product?> GetByIdAsync(int id) => products.GetByIdAsync(id);

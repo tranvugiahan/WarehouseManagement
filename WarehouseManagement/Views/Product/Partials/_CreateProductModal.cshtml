@@ -1,0 +1,98 @@
+﻿<!-- MODAL THÊM SẢN PHẨM -->
+<div id="createProductModal" class="modal-overlay">
+    <div class="modal-container">
+        <div class="modal-header">
+            <h3><i class="fa-solid fa-box-open" style="margin-right:8px;"></i> Thêm sản phẩm mới</h3>
+            <button type="button" class="modal-close" onclick="closeModal('createProductModal')">&times;</button>
+        </div>
+        <form id="createProductForm" novalidate onsubmit="handleSaveProduct(event)">
+            <div class="modal-body">
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="createSku">Mã SKU <span class="required">*</span></label>
+                        <input type="text" id="createSku" name="sku" maxlength="50" class="form-input"
+                               placeholder="VD: SKU-SP-001" oninput="validateProductField('createSku')" />
+                        <span class="validation-error" id="err-createSku"></span>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="createBarcode">Barcode</label>
+                        <input type="text" id="createBarcode" name="barcode" maxlength="50" class="form-input"
+                               placeholder="VD: 8938505974192" oninput="validateProductField('createBarcode')" />
+                        <span class="validation-error" id="err-createBarcode"></span>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="createName">Tên sản phẩm <span class="required">*</span></label>
+                    <input type="text" id="createName" name="name" maxlength="200" class="form-input"
+                           placeholder="Nhập tên sản phẩm..." oninput="validateProductField('createName')" />
+                    <span class="validation-error" id="err-createName"></span>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="createCategoryId">Nhóm hàng <span class="required">*</span></label>
+                        <select id="createCategoryId" name="categoryId" class="form-select"
+                                onchange="validateProductField('createCategoryId')">
+                            <option value="">-- Chọn nhóm hàng --</option>
+                            <option value="1">Đồ uống</option>
+                            <option value="2">Bánh kẹo</option>
+                            <option value="3">Gia vị</option>
+                            <option value="4">Đồ đóng hộp</option>
+                        </select>
+                        <span class="validation-error" id="err-createCategoryId"></span>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="createUnitId">Đơn vị tính <span class="required">*</span></label>
+                        <select id="createUnitId" name="unitId" class="form-select"
+                                onchange="validateProductField('createUnitId')">
+                            <option value="">-- Chọn đơn vị tính --</option>
+                            <option value="1">Lon</option>
+                            <option value="2">Chai</option>
+                            <option value="3">Thùng</option>
+                            <option value="4">Hộp</option>
+                            <option value="5">Kg</option>
+                        </select>
+                        <span class="validation-error" id="err-createUnitId"></span>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="createCostPrice">Giá nhập <span class="required">*</span></label>
+                        <input type="number" id="createCostPrice" name="costPrice" class="form-input"
+                               placeholder="0" min="0" max="9999999999999.99" step="0.01"
+                               oninput="validateProductField('createCostPrice')" />
+                        <span class="validation-error" id="err-createCostPrice"></span>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="createExportPrice">Giá xuất mặc định <span class="required">*</span></label>
+                        <input type="number" id="createExportPrice" name="exportPrice" class="form-input"
+                               placeholder="0" min="0" max="9999999999999.99" step="0.01"
+                               oninput="validateProductField('createExportPrice')" />
+                        <span class="validation-error" id="err-createExportPrice"></span>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="createMinimumStock">Tồn tối thiểu <span class="required">*</span></label>
+                        <input type="number" id="createMinimumStock" name="minimumStock" class="form-input"
+                               placeholder="0" min="0" step="1"
+                               oninput="validateProductField('createMinimumStock')" />
+                        <span class="validation-error" id="err-createMinimumStock"></span>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="checkbox-label" for="createHasExpiry">
+                        <input type="checkbox" id="createHasExpiry" name="hasExpiry" />
+                        <span>Quản lý hạn sử dụng (<code>has_expiry</code>)</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('createProductModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Lưu sản phẩm</button>
+            </div>
+        </form>
+    </div>
+</div>

@@ -805,3 +805,27 @@ body {
 .btn-action i {
   font-size: 14px;
 }
+
+.form-input.is-invalid,
+.form-select.is-invalid {
+    border-color: #dc2626;
+    background-color: #fef2f2;
+}
+
+    .form-input.is-invalid:focus,
+    .form-select.is-invalid:focus {
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.15);
+    }
+
+.validation-error {
+    display: none;
+    margin-top: 4px;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: #dc2626;
+}
+
+    .validation-error.show {
+        display: block;
+    }

@@ -1,0 +1,24 @@
+<div id="createCategoryModal" class="modal-overlay">
+    <div class="modal-container">
+        <div class="modal-header">
+            <h3>Thêm nhóm hàng mới</h3>
+            <button type="button" class="modal-close" onclick="closeModal('createCategoryModal')">&times;</button>
+        </div>
+        <form id="createCategoryForm" novalidate onsubmit="handleCreateCategory(event)">
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label" for="createCategoryName">Tên nhóm hàng <span class="required">*</span></label>
+                    <input type="text" id="createCategoryName" class="form-input" maxlength="100" placeholder="Nhập tên nhóm hàng..." oninput="validateCreateCategoryName()" />
+                    <span class="validation-error" id="err-createCategoryName"></span>
+                </div>
+                <p style="font-size: 0.85rem; color: #64748b; margin-top: 8px;">
+                    <i class="fa-solid fa-circle-info"></i> Nhóm hàng mới tạo sẽ mặc định ở trạng thái <strong>Đang sử dụng (ACTIVE)</strong>.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('createCategoryModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary">Lưu nhóm hàng</button>
+            </div>
+        </form>
+    </div>
+</div>

@@ -9,8 +9,6 @@ namespace WarehouseManagement.Controllers;
 [Authorize(AuthenticationSchemes = "MvcCookie", Roles = "ADMIN")]
 public class UserController(UserAccountService accounts) : Controller
 {
-    private const string DefaultResetPassword = "WMS@123";
-
     public async Task<IActionResult> Index()
     {
         Response.Headers.CacheControl = "no-store";
@@ -84,23 +82,6 @@ public class UserController(UserAccountService accounts) : Controller
             DeactivateUserResult.NotFound => NotFound(new { error = "Không tìm thấy tài khoản." }),
             DeactivateUserResult.SelfDenied => Conflict(new { error = "Không thể vô hiệu hóa tài khoản đang sử dụng." }),
             _ => NoContent()
-        };
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ResetPassword(int id)
-    {
-        if (!TryGetAdminId(out var adminId))
-            return Unauthorized();
-
-        var result = await accounts.ResetPasswordAsync(id, DefaultResetPassword, adminId);
-        Response.Headers.CacheControl = "no-store";
-        return result switch
-        {
-            ResetPasswordResult.NotFound => NotFound(new { error = "Không tìm thấy tài khoản." }),
-            ResetPasswordResult.SelfDenied => Conflict(new { error = "Không thể reset mật khẩu của tài khoản đang sử dụng. Hãy đổi mật khẩu ở trang cá nhân." }),
-            _ => Ok(new { defaultPassword = DefaultResetPassword })
         };
     }
 

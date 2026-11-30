@@ -380,7 +380,8 @@ public partial class WarehouseDbContext : DbContext
                 .HasMaxLength(10)
                 .IsUnicode(false)
                 .HasDefaultValue("ACTIVE")
-                .HasColumnName("status");
+                .HasColumnName("status")
+                .IsConcurrencyToken();
             entity.Property(e => e.UnitId).HasColumnName("unit_id");
 
             entity.HasOne(d => d.Category).WithMany(p => p.Products)

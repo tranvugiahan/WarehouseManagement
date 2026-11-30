@@ -34,6 +34,25 @@
                         <span class="validation-error" id="err-editRole"></span>
                     </div>
                 </div>
+                <div id="editPasswordSection">
+                    <p>Để trống nếu không đổi mật khẩu. Đổi mật khẩu sẽ kết thúc các phiên đăng nhập hiện tại của tài khoản.</p>
+                    <div class="form-row">
+                        <div class="form-group flex-1">
+                            <label class="form-label" for="editNewPassword">Mật khẩu mới</label>
+                            <div class="password-field">
+                                <input type="password" id="editNewPassword" class="form-input" autocomplete="new-password" minlength="6" maxlength="128" />
+                                <button type="button" class="password-toggle" data-target="editNewPassword" data-label="mật khẩu mới" aria-label="Hiện mật khẩu mới" aria-controls="editNewPassword" aria-pressed="false" title="Hiện mật khẩu mới"><i class="fa-regular fa-eye" aria-hidden="true"></i></button>
+                            </div>
+                        </div>
+                        <div class="form-group flex-1">
+                            <label class="form-label" for="editConfirmPassword">Xác nhận mật khẩu mới</label>
+                            <div class="password-field">
+                                <input type="password" id="editConfirmPassword" class="form-input" autocomplete="new-password" minlength="6" maxlength="128" />
+                                <button type="button" class="password-toggle" data-target="editConfirmPassword" data-label="mật khẩu xác nhận" aria-label="Hiện mật khẩu xác nhận" aria-controls="editConfirmPassword" aria-pressed="false" title="Hiện mật khẩu xác nhận"><i class="fa-regular fa-eye" aria-hidden="true"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <div class="modal-footer">

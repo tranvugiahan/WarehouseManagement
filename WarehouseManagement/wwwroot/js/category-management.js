@@ -1,6 +1,5 @@
 let editingCategoryRow = null;
 let deactivateCategoryRow = null;
-let isSavingCategory = false;
 let currentCategoryPage = 1;
 
 function openModal(id) { document.getElementById(id).classList.add('show'); }
@@ -39,25 +38,36 @@ function clearFormValidation(ids) {
     ids.forEach(id => setFieldError(id, ''));
 }
 
-function validateCategoryNameInput(id) {
+function isCategoryNameDuplicate(name, excludeId) {
+    const normalized = name.trim().toLowerCase();
+    return Array.from(document.querySelectorAll('#categoryTableBody tr.category-row')).some(row => {
+        if (excludeId && row.dataset.id === String(excludeId)) return false;
+        return row.dataset.name.trim().toLowerCase() === normalized;
+    });
+}
+
+function validateCategoryNameInput(id, excludeId) {
     const value = document.getElementById(id).value.trim();
     let message = '';
     if (!value) {
         message = 'Tên nhóm hàng không được để trống.';
     } else if (value.length > 100) {
         message = 'Tên nhóm hàng tối đa 100 ký tự.';
+    } else if (isCategoryNameDuplicate(value, excludeId)) {
+        message = 'Tên nhóm hàng đã tồn tại.';
     }
     setFieldError(id, message);
     return !message;
 }
 
 function validateCreateCategoryName() {
-    return validateCategoryNameInput('createCategoryName');
+    return validateCategoryNameInput('createCategoryName', null);
 }
 
 function validateEditCategoryField(id) {
     if (id === 'editCategoryName') {
-        return validateCategoryNameInput('editCategoryName');
+        const excludeId = editingCategoryRow ? editingCategoryRow.dataset.id : null;
+        return validateCategoryNameInput('editCategoryName', excludeId);
     }
     if (id === 'editCategoryStatus') {
         const status = document.getElementById('editCategoryStatus').value;
@@ -68,36 +78,69 @@ function validateEditCategoryField(id) {
     return true;
 }
 
-async function sendCategoryRequest(url, body) {
-    const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
-    const options = {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { RequestVerificationToken: token }
-    };
-    if (body !== undefined) {
-        options.headers['Content-Type'] = 'application/json';
-        options.body = JSON.stringify(body);
-    }
+function createActionButton(className, title, ariaLabel, iconClass, iconColor, onClick) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    button.title = title;
+    button.setAttribute('aria-label', ariaLabel);
+    button.onclick = onClick;
 
-    const response = await fetch(url, options);
-    if (response.redirected || response.status === 401) {
-        return { ok: false, error: 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.' };
+    const icon = document.createElement('i');
+    icon.className = iconClass;
+    if (iconColor) icon.style.color = iconColor;
+    button.appendChild(icon);
+    return button;
+}
+
+function updateRowDisplay(row, name, status) {
+    const isActive = status === 'ACTIVE';
+    row.dataset.name = name;
+    row.dataset.status = status;
+
+    row.querySelector('.col-name').textContent = name;
+
+    const statusBadge = document.createElement('span');
+    statusBadge.className = 'status-badge ' + (isActive ? 'status-active' : 'status-inactive');
+    statusBadge.textContent = isActive ? 'Đang sử dụng' : 'Ngừng sử dụng';
+    row.querySelector('.col-status').replaceChildren(statusBadge);
+
+    const actionCell = row.querySelector('.action-cell');
+    actionCell.replaceChildren(
+        createActionButton(
+            'btn-action edit',
+            'Chỉnh sửa nhóm hàng',
+            'Chỉnh sửa ' + name,
+            'fa-solid fa-pen-to-square',
+            '',
+            function () { openEditCategoryModal(this); }
+        )
+    );
+    if (isActive) {
+        actionCell.appendChild(
+            createActionButton(
+                'btn-action delete',
+                'Ngừng sử dụng nhóm hàng',
+                'Ngừng sử dụng ' + name,
+                'fa-solid fa-ban',
+                '#ef4444',
+                function () { openDeactivateCategoryModal(this); }
+            )
+        );
     }
-    if (response.status === 403) {
-        return { ok: false, error: 'Bạn không có quyền quản lý nhóm hàng.' };
+}
+
+function updateCategoryTotalCount() {
+    const countEl = document.getElementById('categoryTotalCount');
+    if (countEl) {
+        countEl.textContent = String(document.querySelectorAll('#categoryTableBody tr.category-row').length);
     }
-    if (!response.ok) {
-        const payload = (response.headers.get('content-type') || '').includes('application/json')
-            ? await response.json()
-            : null;
-        return {
-            ok: false,
-            error: payload && payload.error ? payload.error : 'Không thể lưu thay đổi. Vui lòng thử lại.',
-            field: payload ? payload.field : undefined
-        };
-    }
-    return { ok: true };
+}
+
+function getNextCategoryId() {
+    const ids = Array.from(document.querySelectorAll('#categoryTableBody tr.category-row'))
+        .map(row => parseInt(row.dataset.id, 10) || 0);
+    return (ids.length ? Math.max(...ids) : 0) + 1;
 }
 
 function openCreateCategoryModal() {
@@ -107,31 +150,45 @@ function openCreateCategoryModal() {
     document.getElementById('createCategoryName').focus();
 }
 
-async function handleCreateCategory(event) {
+function handleCreateCategory(event) {
     event.preventDefault();
-    if (isSavingCategory || !validateCreateCategoryName()) return;
+    if (!validateCreateCategoryName()) return;
 
-    isSavingCategory = true;
-    try {
-        const url = document.getElementById('categoryTableBody').dataset.createUrl;
-        const name = document.getElementById('createCategoryName').value.trim();
-        const result = await sendCategoryRequest(url, { name });
-        if (!result.ok) {
-            if (result.field === 'name') {
-                setFieldError('createCategoryName', result.error);
-                document.getElementById('createCategoryName').focus();
-            } else {
-                alert(result.error);
-            }
-            return;
-        }
-        alert('Thêm nhóm hàng thành công.');
-        window.location.reload();
-    } catch {
-        alert('Không thể kết nối đến máy chủ.');
-    } finally {
-        isSavingCategory = false;
-    }
+    const name = document.getElementById('createCategoryName').value.trim();
+    const id = getNextCategoryId();
+    const code = 'CAT-' + String(id).padStart(3, '0');
+
+    const row = document.createElement('tr');
+    row.className = 'category-row';
+    row.dataset.id = String(id);
+    row.dataset.code = code;
+
+    const codeCell = document.createElement('td');
+    codeCell.className = 'font-mono';
+    const strong = document.createElement('strong');
+    strong.textContent = code;
+    codeCell.appendChild(strong);
+
+    const nameCell = document.createElement('td');
+    nameCell.className = 'font-medium col-name';
+
+    const statusCell = document.createElement('td');
+    statusCell.className = 'col-status';
+
+    const actionCell = document.createElement('td');
+    actionCell.className = 'text-right action-cell';
+
+    row.append(codeCell, nameCell, statusCell, actionCell);
+    updateRowDisplay(row, name, 'ACTIVE');
+
+    const tbody = document.getElementById('categoryTableBody');
+    const emptyRow = document.getElementById('categoryEmptyRow');
+    tbody.insertBefore(row, emptyRow);
+
+    updateCategoryTotalCount();
+    renderCategoryTable();
+    closeModal('createCategoryModal');
+    alert('Thêm nhóm hàng thành công.');
 }
 
 function openEditCategoryModal(button) {
@@ -144,38 +201,21 @@ function openEditCategoryModal(button) {
     document.getElementById('editCategoryName').focus();
 }
 
-async function handleUpdateCategory(event) {
+function handleUpdateCategory(event) {
     event.preventDefault();
-    if (!editingCategoryRow || isSavingCategory) return;
+    if (!editingCategoryRow) return;
 
     const validName = validateEditCategoryField('editCategoryName');
     const validStatus = validateEditCategoryField('editCategoryStatus');
     if (!validName || !validStatus) return;
 
-    isSavingCategory = true;
-    try {
-        const url = document.getElementById('categoryTableBody').dataset.updateUrl + '/' + editingCategoryRow.dataset.id;
-        const request = {
-            name: document.getElementById('editCategoryName').value.trim(),
-            status: document.getElementById('editCategoryStatus').value
-        };
-        const result = await sendCategoryRequest(url, request);
-        if (!result.ok) {
-            if (result.field === 'name') {
-                setFieldError('editCategoryName', result.error);
-                document.getElementById('editCategoryName').focus();
-            } else {
-                alert(result.error);
-            }
-            return;
-        }
-        alert('Cập nhật nhóm hàng thành công.');
-        window.location.reload();
-    } catch {
-        alert('Không thể kết nối đến máy chủ.');
-    } finally {
-        isSavingCategory = false;
-    }
+    const name = document.getElementById('editCategoryName').value.trim();
+    const status = document.getElementById('editCategoryStatus').value;
+    updateRowDisplay(editingCategoryRow, name, status);
+
+    renderCategoryTable();
+    closeModal('editCategoryModal');
+    alert('Cập nhật nhóm hàng thành công.');
 }
 
 function openDeactivateCategoryModal(button) {
@@ -184,24 +224,13 @@ function openDeactivateCategoryModal(button) {
     openModal('deactivateCategoryModal');
 }
 
-async function confirmDeactivateCategory() {
-    if (!deactivateCategoryRow || isSavingCategory) return;
+function confirmDeactivateCategory() {
+    if (!deactivateCategoryRow) return;
 
-    isSavingCategory = true;
-    try {
-        const url = document.getElementById('categoryTableBody').dataset.deactivateUrl + '/' + deactivateCategoryRow.dataset.id;
-        const result = await sendCategoryRequest(url);
-        if (!result.ok) {
-            alert(result.error);
-            return;
-        }
-        alert('Đã ngừng sử dụng nhóm hàng.');
-        window.location.reload();
-    } catch {
-        alert('Không thể kết nối đến máy chủ.');
-    } finally {
-        isSavingCategory = false;
-    }
+    updateRowDisplay(deactivateCategoryRow, deactivateCategoryRow.dataset.name, 'INACTIVE');
+    renderCategoryTable();
+    closeModal('deactivateCategoryModal');
+    alert('Đã ngừng sử dụng nhóm hàng.');
 }
 
 function onCategoryFilterChange() {

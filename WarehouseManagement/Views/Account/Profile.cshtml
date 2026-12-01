@@ -1,3 +1,4 @@
+@model WarehouseManagement.Models.Requests.ChangePasswordRequest
 @{
     ViewData["Title"] = "Trang Cá Nhân & Đổi Mật Khẩu";
 }
@@ -24,7 +25,7 @@
                 </div>
             </div>
 
-            <form onsubmit="handleUpdateProfile(event)">
+            <form>
                 <div class="form-group">
                     <label class="form-label">Tên đăng nhập</label>
                     <input type="text" class="form-input" value="admin" readonly style="background:#f1f5f9;" />
@@ -42,7 +43,7 @@
                     <input type="text" class="form-input" value="10/01/2026" readonly style="background:#f1f5f9;" />
                 </div>
                 <div style="margin-top: 20px; text-align: right;">
-                    <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
+                    <button type="button" class="btn btn-primary" disabled title="Chức năng cập nhật hồ sơ chưa triển khai">Lưu thay đổi (chưa triển khai)</button>
                 </div>
             </form>
         </div>
@@ -62,25 +63,27 @@
             {
                 <p role="alert" style="padding: 12px; border-radius: 8px; background: #fee2e2; color: #991b1b;">@errorMessage</p>
             }
-            <form asp-controller="Account" asp-action="ChangePassword" method="post" autocomplete="off" id="changePasswordForm" data-url="@Url.Action("ChangePassword", "Account")">
+            <form asp-controller="Account" asp-action="ChangePassword" method="post" autocomplete="off" id="changePasswordForm">
+                @Html.AntiForgeryToken()
+                <div asp-validation-summary="All" class="text-danger" role="alert"></div>
                 <div class="form-group">
                     <label class="form-label" for="currentPassword">Mật khẩu hiện tại <span class="required">*</span></label>
                     <div class="password-field">
-                        <input id="currentPassword" name="currentPassword" type="password" class="form-input" autocomplete="off" required />
+                        <input asp-for="CurrentPassword" id="currentPassword" type="password" class="form-input" autocomplete="current-password" required />
                         <button type="button" class="password-toggle" data-target="currentPassword" data-label="mật khẩu hiện tại" aria-label="Hiện mật khẩu hiện tại" aria-controls="currentPassword" aria-pressed="false" title="Hiện mật khẩu hiện tại"><i class="fa-regular fa-eye" aria-hidden="true"></i></button>
                     </div>
                 </div>
                 <div class="form-group">
                     <label class="form-label" for="newPassword">Mật khẩu mới <span class="required">*</span></label>
                     <div class="password-field">
-                        <input id="newPassword" name="newPassword" type="password" class="form-input" autocomplete="new-password" required />
+                        <input asp-for="NewPassword" id="newPassword" type="password" class="form-input" autocomplete="new-password" minlength="6" maxlength="128" required />
                         <button type="button" class="password-toggle" data-target="newPassword" data-label="mật khẩu mới" aria-label="Hiện mật khẩu mới" aria-controls="newPassword" aria-pressed="false" title="Hiện mật khẩu mới"><i class="fa-regular fa-eye" aria-hidden="true"></i></button>
                     </div>
                 </div>
                 <div class="form-group">
                     <label class="form-label" for="confirmPassword">Xác nhận mật khẩu mới <span class="required">*</span></label>
                     <div class="password-field">
-                        <input id="confirmPassword" name="confirmPassword" type="password" class="form-input" autocomplete="new-password" required />
+                        <input asp-for="ConfirmPassword" id="confirmPassword" type="password" class="form-input" autocomplete="new-password" required />
                         <button type="button" class="password-toggle" data-target="confirmPassword" data-label="mật khẩu xác nhận" aria-label="Hiện mật khẩu xác nhận" aria-controls="confirmPassword" aria-pressed="false" title="Hiện mật khẩu xác nhận"><i class="fa-regular fa-eye" aria-hidden="true"></i></button>
                     </div>
                 </div>
@@ -92,7 +95,3 @@
         </div>
     </div>
 </div>
-
-@section Scripts {
-    <script src="~/js/account-profile.js" asp-append-version="true"></script>
-}

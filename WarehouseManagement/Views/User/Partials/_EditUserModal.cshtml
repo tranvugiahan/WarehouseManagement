@@ -1,64 +1,23 @@
-﻿<div id="editUserModal" class="modal-overlay">
-    <div class="modal-container">
-        <div class="modal-header">
-            <h3>Cập nhật thông tin tài khoản</h3>
-            <button class="modal-close" onclick="closeModal('editUserModal')">&times;</button>
-        </div>
-        <form id="editUserForm" novalidate onsubmit="handleUpdateUser(event)">
-            <div class="modal-body">
-                <div class="form-row">
-                    <div class="form-group flex-1">
-                        <label class="form-label">Tên đăng nhập</label>
-                        <input type="text" id="editUsername" class="form-input" readonly style="background-color: #f1f5f9; color: #64748b; cursor: not-allowed;" />
-                    </div>
-                    <div class="form-group flex-1">
-                        <label class="form-label">Họ và tên <span class="required">*</span></label>
-                        <input type="text" id="editFullName" class="form-input" placeholder="Nhập họ và tên" oninput="validateEditField('editFullName')" />
-                        <span class="validation-error" id="err-editFullName"></span>
-                    </div>
-                </div>
-
-                <div class="form-row">
-                    <div class="form-group flex-1">
-                        <label class="form-label">Email <span class="required">*</span></label>
-                        <input type="email" id="editEmail" class="form-input" placeholder="email@wms.com" oninput="validateEditField('editEmail')" />
-                        <span class="validation-error" id="err-editEmail"></span>
-                    </div>
-                    <div class="form-group flex-1">
-                        <label class="form-label">Vai trò (Phân quyền) <span class="required">*</span></label>
-                        <select id="editRole" class="form-select" onchange="validateEditField('editRole')">
-                            <option value="EMPLOYEE">Nhân viên kho (EMPLOYEE)</option>
-                            <option value="MANAGER">Quản lý kho (MANAGER)</option>
-                            <option value="ADMIN">Quản trị viên (ADMIN)</option>
-                        </select>
-                        <span class="validation-error" id="err-editRole"></span>
-                    </div>
-                </div>
-                <div id="editPasswordSection">
-                    <p>Để trống nếu không đổi mật khẩu. Đổi mật khẩu sẽ kết thúc các phiên đăng nhập hiện tại của tài khoản.</p>
-                    <div class="form-row">
-                        <div class="form-group flex-1">
-                            <label class="form-label" for="editNewPassword">Mật khẩu mới</label>
-                            <div class="password-field">
-                                <input type="password" id="editNewPassword" class="form-input" autocomplete="new-password" minlength="6" maxlength="128" />
-                                <button type="button" class="password-toggle" data-target="editNewPassword" data-label="mật khẩu mới" aria-label="Hiện mật khẩu mới" aria-controls="editNewPassword" aria-pressed="false" title="Hiện mật khẩu mới"><i class="fa-regular fa-eye" aria-hidden="true"></i></button>
-                            </div>
-                        </div>
-                        <div class="form-group flex-1">
-                            <label class="form-label" for="editConfirmPassword">Xác nhận mật khẩu mới</label>
-                            <div class="password-field">
-                                <input type="password" id="editConfirmPassword" class="form-input" autocomplete="new-password" minlength="6" maxlength="128" />
-                                <button type="button" class="password-toggle" data-target="editConfirmPassword" data-label="mật khẩu xác nhận" aria-label="Hiện mật khẩu xác nhận" aria-controls="editConfirmPassword" aria-pressed="false" title="Hiện mật khẩu xác nhận"><i class="fa-regular fa-eye" aria-hidden="true"></i></button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('editUserModal')">Hủy</button>
-                <button type="submit" class="btn btn-primary">Cập nhật thay đổi</button>
-            </div>
-        </form>
-    </div>
-</div>
+@model WarehouseManagement.Models.UserPageViewModel
+<div id="editUserModal" class="modal-overlay"><div class="modal-container">
+<div class="modal-header"><h3>Cập nhật thông tin tài khoản</h3><button type="button" class="modal-close" onclick="closeModal('editUserModal')">&times;</button></div>
+<form asp-controller="User" asp-action="Update" method="post" id="editUserForm">
+<div class="modal-body">
+@if (Model.ActiveModal == "editUserModal")
+{
+    <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+}
+<input type="hidden" id="editUserId" name="id" value="@Model.EditingUserId" /><div class="form-group"><label class="form-label" for="editUsername">Tên đăng nhập</label>
+<input asp-for="Edit.Username" id="editUsername" type="text" class="form-input" readonly />
+<span asp-validation-for="Edit.Username" class="text-danger"></span></div><div class="form-group"><label class="form-label" for="editFullName">Họ và tên</label>
+<input asp-for="Edit.FullName" id="editFullName" type="text" class="form-input" maxlength="100" required />
+<span asp-validation-for="Edit.FullName" class="text-danger"></span></div><div class="form-group"><label class="form-label" for="editEmail">Email</label>
+<input asp-for="Edit.Email" id="editEmail" type="email" class="form-input" maxlength="150" required />
+<span asp-validation-for="Edit.Email" class="text-danger"></span></div><div class="form-group"><label class="form-label" for="editRole">Vai trò</label>
+<select asp-for="Edit.Role" id="editRole" class="form-select" required><option value="">-- Chọn vai trò --</option>
+<option value="ADMIN">Admin</option><option value="MANAGER">Quản lý kho</option><option value="EMPLOYEE">Nhân viên kho</option>
+</select><span asp-validation-for="Edit.Role" class="text-danger"></span></div><div id="editPasswordSection"><p>Để trống nếu không đặt lại mật khẩu.</p><div class="form-group"><label class="form-label" for="editNewPassword">Mật khẩu mới</label>
+<input asp-for="Edit.NewPassword" id="editNewPassword" type="password" class="form-input" minlength="6" maxlength="128" autocomplete="new-password" />
+<span asp-validation-for="Edit.NewPassword" class="text-danger"></span></div><div class="form-group"><label class="form-label" for="editConfirmPassword">Xác nhận mật khẩu mới</label>
+<input id="editConfirmPassword" name="confirmPassword" type="password" class="form-input" autocomplete="new-password" /></div></div></div><div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="closeModal('editUserModal')">Hủy</button>
+<button type="submit" class="btn btn-primary">Lưu</button></div></form></div></div>

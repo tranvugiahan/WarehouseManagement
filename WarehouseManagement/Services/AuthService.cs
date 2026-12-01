@@ -18,11 +18,10 @@ public interface IUserStore
     Task<ActivateUserResult> ActivateAsync(int userId, int activatedBy);
 }
 
-public sealed record LoginResult(string AccessToken, DateTime ExpiresAt, int UserId, string FullName,
-    string Role, string RefreshToken, DateTime RefreshExpiresAt);
+public sealed record LoginResult(int UserId, string FullName, string Role, string SessionId, DateTime ExpiresAt);
 
 public sealed class AuthService(IUserStore users, IPasswordHasher<User> passwordHasher,
-    RefreshSessionService sessions, WarehouseDbContext db)
+    LoginSessionService sessions, WarehouseDbContext db)
 {
     public async Task<LoginResult?> LoginAsync(string identifier, string password)
     {

@@ -18,11 +18,16 @@ document.querySelectorAll('.password-toggle').forEach(button => {
 });
 
 // Tự động gắn class active cho menu Sidebar
-const currentPath = window.location.pathname;
+function normalizeMenuPath(path) {
+    const normalized = path.replace(/\/+$/, '').replace(/\/index$/i, '').toLowerCase();
+    return normalized === '/home' ? '' : normalized;
+}
+
+const currentPath = normalizeMenuPath(window.location.pathname);
 document.querySelectorAll('.sidebar-menu a').forEach(link => {
     link.classList.remove('active');
-    const href = link.getAttribute('href');
-    if (href === currentPath || (currentPath === '/' && href === '/Home/Index')) {
+    const href = normalizeMenuPath(new URL(link.href, window.location.origin).pathname);
+    if (href === currentPath) {
         link.classList.add('active');
     }
 });

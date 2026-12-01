@@ -1,88 +1,94 @@
-﻿<!-- MODAL THÊM SẢN PHẨM -->
+@model WarehouseManagement.Models.ProductPageViewModel
+<!-- MODAL THÊM SẢN PHẨM -->
 <div id="createProductModal" class="modal-overlay">
     <div class="modal-container">
         <div class="modal-header">
             <h3><i class="fa-solid fa-box-open" style="margin-right:8px;"></i> Thêm sản phẩm mới</h3>
             <button type="button" class="modal-close" onclick="closeModal('createProductModal')">&times;</button>
         </div>
-        <form id="createProductForm" novalidate onsubmit="handleSaveProduct(event)">
+        <form id="createProductForm" asp-controller="Product" asp-action="Create" method="post">
             <div class="modal-body">
+                @if (Model.ActiveModal == "createProductModal")
+                {
+                    <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+                }
                 <div class="form-row">
                     <div class="form-group flex-1">
                         <label class="form-label" for="createSku">Mã SKU <span class="required">*</span></label>
-                        <input type="text" id="createSku" name="sku" maxlength="50" class="form-input"
+                        <input type="text" id="createSku" asp-for="Create.Sku" required maxlength="50" class="form-input"
                                placeholder="VD: SKU-SP-001" oninput="validateProductField('createSku')" />
-                        <span class="validation-error" id="err-createSku"></span>
+                        <span class="validation-error" asp-validation-for="Create.Sku"></span>
                     </div>
                     <div class="form-group flex-1">
                         <label class="form-label" for="createBarcode">Barcode</label>
-                        <input type="text" id="createBarcode" name="barcode" maxlength="50" class="form-input"
+                        <input type="text" id="createBarcode" asp-for="Create.Barcode" maxlength="50" class="form-input"
                                placeholder="VD: 8938505974192" oninput="validateProductField('createBarcode')" />
-                        <span class="validation-error" id="err-createBarcode"></span>
+                        <span class="validation-error" asp-validation-for="Create.Barcode"></span>
                     </div>
                 </div>
 
                 <div class="form-group">
                     <label class="form-label" for="createName">Tên sản phẩm <span class="required">*</span></label>
-                    <input type="text" id="createName" name="name" maxlength="200" class="form-input"
+                    <input type="text" id="createName" asp-for="Create.Name" required maxlength="200" class="form-input"
                            placeholder="Nhập tên sản phẩm..." oninput="validateProductField('createName')" />
-                    <span class="validation-error" id="err-createName"></span>
+                    <span class="validation-error" asp-validation-for="Create.Name"></span>
                 </div>
 
                 <div class="form-row">
                     <div class="form-group flex-1">
                         <label class="form-label" for="createCategoryId">Nhóm hàng <span class="required">*</span></label>
-                        <select id="createCategoryId" name="categoryId" class="form-select"
+                        <select id="createCategoryId" asp-for="Create.CategoryId" required class="form-select"
                                 onchange="validateProductField('createCategoryId')">
                             <option value="">-- Chọn nhóm hàng --</option>
-                            @foreach (var category in ((List<WarehouseManagement.Models.Category>)ViewBag.Categories).Where(item => item.Status == "ACTIVE"))
+                            @foreach (var category in Model.Categories.Where(item => item.Status == "ACTIVE"))
                             {
                                 <option value="@category.Id">@category.Name</option>
                             }
                         </select>
-                        <span class="validation-error" id="err-createCategoryId"></span>
+                        <span class="validation-error" asp-validation-for="Create.CategoryId"></span>
                     </div>
                     <div class="form-group flex-1">
                         <label class="form-label" for="createUnitId">Đơn vị tính <span class="required">*</span></label>
-                        <select id="createUnitId" name="unitId" class="form-select"
+                        <select id="createUnitId" asp-for="Create.UnitId" required class="form-select"
                                 onchange="validateProductField('createUnitId')">
                             <option value="">-- Chọn đơn vị tính --</option>
-                            @foreach (var unit in ((List<WarehouseManagement.Models.Unit>)ViewBag.Units).Where(item => item.Status == "ACTIVE"))
+                            @foreach (var unit in Model.Units.Where(item => item.Status == "ACTIVE"))
                             {
                                 <option value="@unit.Id">@unit.Name</option>
                             }
                         </select>
-                        <span class="validation-error" id="err-createUnitId"></span>
+                        <span class="validation-error" asp-validation-for="Create.UnitId"></span>
                     </div>
                 </div>
 
                 <div class="form-row">
                     <div class="form-group flex-1">
                         <label class="form-label" for="createCostPrice">Giá nhập <span class="required">*</span></label>
-                        <input type="number" id="createCostPrice" name="costPrice" class="form-input"
+                        <input type="number" id="createCostPrice" asp-for="Create.CostPrice" required class="form-input"
                                placeholder="0" min="0" max="9999999999999.99" step="0.01"
                                oninput="validateProductField('createCostPrice')" />
-                        <span class="validation-error" id="err-createCostPrice"></span>
+                        <span class="validation-error" asp-validation-for="Create.CostPrice"></span>
                     </div>
                     <div class="form-group flex-1">
                         <label class="form-label" for="createExportPrice">Giá xuất mặc định <span class="required">*</span></label>
-                        <input type="number" id="createExportPrice" name="exportPrice" class="form-input"
+                        <input type="number" id="createExportPrice" asp-for="Create.ExportPrice" required class="form-input"
                                placeholder="0" min="0" max="9999999999999.99" step="0.01"
                                oninput="validateProductField('createExportPrice')" />
-                        <span class="validation-error" id="err-createExportPrice"></span>
+                        <span class="validation-error" asp-validation-for="Create.ExportPrice"></span>
                     </div>
                     <div class="form-group flex-1">
                         <label class="form-label" for="createMinimumStock">Tồn tối thiểu <span class="required">*</span></label>
-                        <input type="number" id="createMinimumStock" name="minimumStock" class="form-input"
+                        <input type="number" id="createMinimumStock" asp-for="Create.MinimumStock" required class="form-input"
                                placeholder="0" min="0" step="1"
                                oninput="validateProductField('createMinimumStock')" />
-                        <span class="validation-error" id="err-createMinimumStock"></span>
+                        <span class="validation-error" asp-validation-for="Create.MinimumStock"></span>
                     </div>
                 </div>
 
                 <div class="form-group">
                     <label class="checkbox-label" for="createHasExpiry">
-                        <input type="checkbox" id="createHasExpiry" name="hasExpiry" />
+                        <input type="checkbox" id="createHasExpiry" name="Create.HasExpiry" value="true" checked="@(Model.Create.HasExpiry == true)" />
+                        <input type="hidden" name="Create.HasExpiry" value="false" />
                         <span>Quản lý hạn sử dụng (<code>has_expiry</code>)</span>
                     </label>
                 </div>

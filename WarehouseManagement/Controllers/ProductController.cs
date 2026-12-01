@@ -7,55 +7,74 @@ using WarehouseManagement.Services;
 namespace WarehouseManagement.Controllers;
 
 [Authorize(AuthenticationSchemes = "MvcCookie", Roles = "ADMIN,MANAGER")]
-public class ProductController(
-    ProductService products,
-    CategoryService categories,
-    CatalogService<Unit> units) : Controller
+public class ProductController(ProductService products, CategoryService categories, CatalogService<Unit> units) : Controller
 {
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index() => await ShowIndexAsync(new ProductPageViewModel());
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Create([Bind(Prefix = "Create")] CreateProductRequest request)
     {
-        ViewBag.Categories = await categories.GetAllAsync();
-        ViewBag.Units = await units.GetAllAsync();
-        return View(await products.GetAllAsync());
+        if (ModelState.IsValid)
+        {
+            var result = await products.CreateAsync(request);
+            if (result.Error == CreateProductError.None)
+            {
+                TempData["SuccessMessage"] = "Thêm sản phẩm thành công.";
+                return RedirectToAction(nameof(Index));
+            }
+            ModelState.AddModelError(string.Empty, result.Error switch
+            {
+                CreateProductError.CategoryUnavailable => "Nhóm hàng không tồn tại hoặc đã ngừng sử dụng.",
+                CreateProductError.UnitUnavailable => "Đơn vị tính không tồn tại hoặc đã ngừng sử dụng.",
+                _ => "SKU hoặc barcode đã tồn tại."
+            });
+        }
+        return await ShowIndexAsync(new ProductPageViewModel { Create = request, ActiveModal = "createProductModal" });
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create([FromBody] CreateProductRequest request)
+    public async Task<IActionResult> Update(int id, [Bind(Prefix = "Edit")] UpdateProductRequest request)
     {
-        if (!ModelState.IsValid)
-            return BadRequest(new { error = "Thông tin sản phẩm không hợp lệ." });
-
-        var result = await products.CreateAsync(request);
-        return result.Error switch
+        if (ModelState.IsValid)
         {
-            CreateProductError.DuplicateSkuOrBarcode => Conflict(new { error = "SKU hoặc barcode đã tồn tại." }),
-            CreateProductError.CategoryUnavailable => BadRequest(new { error = "Nhóm hàng không tồn tại hoặc đã ngừng sử dụng." }),
-            CreateProductError.UnitUnavailable => BadRequest(new { error = "Đơn vị tính không tồn tại hoặc đã ngừng sử dụng." }),
-            _ => StatusCode(StatusCodes.Status201Created, new { id = result.Product!.Id })
-        };
+            var result = await products.UpdateAsync(id, request);
+            if (result == UpdateProductResult.Updated)
+            {
+                TempData["SuccessMessage"] = "Cập nhật sản phẩm thành công.";
+                return RedirectToAction(nameof(Index));
+            }
+            ModelState.AddModelError(string.Empty, result switch
+            {
+                UpdateProductResult.NotFound => "Không tìm thấy sản phẩm.",
+                UpdateProductResult.Inactive => "Chỉ được cập nhật sản phẩm đang hoạt động.",
+                UpdateProductResult.CategoryUnavailable => "Nhóm hàng không tồn tại hoặc đã ngừng sử dụng.",
+                UpdateProductResult.UnitUnavailable => "Đơn vị tính không tồn tại hoặc đã ngừng sử dụng.",
+                _ => "SKU hoặc barcode đã tồn tại."
+            });
+        }
+        return await ShowIndexAsync(new ProductPageViewModel
+        {
+            Edit = request, EditingProductId = id, ActiveModal = "editProductModal"
+        });
     }
 
-    [HttpPut]
+    [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Update(int id, [FromBody] UpdateProductRequest request)
+    public async Task<IActionResult> Deactivate(int id)
     {
-        if (!ModelState.IsValid)
-            return BadRequest(new { error = "Thông tin sản phẩm không hợp lệ." });
-
-        return await products.UpdateAsync(id, request) switch
-        {
-            UpdateProductResult.NotFound => NotFound(new { error = "Không tìm thấy sản phẩm." }),
-            UpdateProductResult.Inactive => Conflict(new { error = "Chỉ được cập nhật sản phẩm đang hoạt động." }),
-            UpdateProductResult.DuplicateSkuOrBarcode => Conflict(new { error = "SKU hoặc barcode đã tồn tại." }),
-            UpdateProductResult.CategoryUnavailable => BadRequest(new { error = "Nhóm hàng không tồn tại hoặc đã ngừng sử dụng." }),
-            UpdateProductResult.UnitUnavailable => BadRequest(new { error = "Đơn vị tính không tồn tại hoặc đã ngừng sử dụng." }),
-            _ => NoContent()
-        };
+        var updated = await products.DeactivateAsync(id);
+        TempData[updated ? "SuccessMessage" : "ErrorMessage"] =
+            updated ? "Đã ngừng kinh doanh sản phẩm." : "Không tìm thấy sản phẩm.";
+        return RedirectToAction(nameof(Index));
     }
 
-    [HttpDelete]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Deactivate(int id) =>
-        await products.DeactivateAsync(id) ? NoContent() : NotFound();
+    private async Task<IActionResult> ShowIndexAsync(ProductPageViewModel model)
+    {
+        model.Categories = await categories.GetAllAsync();
+        model.Units = await units.GetAllAsync();
+        model.Products = await products.GetAllAsync();
+        return View("Index", model);
+    }
 }

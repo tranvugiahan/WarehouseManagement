@@ -1,8 +1,8 @@
-@model List<WarehouseManagement.Models.Product>
+@model WarehouseManagement.Models.ProductPageViewModel
 @{
     ViewData["Title"] = "Quản lý Sản phẩm";
-    var categories = (List<WarehouseManagement.Models.Category>)ViewBag.Categories;
-    var units = (List<WarehouseManagement.Models.Unit>)ViewBag.Units;
+    var categories = Model.Categories;
+    var units = Model.Units;
     var categoryNames = categories.ToDictionary(item => item.Id, item => item.Name);
     var unitNames = units.ToDictionary(item => item.Id, item => item.Name);
 }
@@ -17,7 +17,8 @@
     </button>
 </div>
 
-@Html.AntiForgeryToken()
+@if (TempData["SuccessMessage"] is string success) { <p role="status">@success</p> }
+@if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger">@error</p> }
 
 <!-- THANH CÔNG CỤ TÌM KIẾM & BỘ LỌC -->
 <div class="card toolbar-card">
@@ -61,10 +62,8 @@
                     <th class="text-right">THAO TÁC</th>
                 </tr>
             </thead>
-            <tbody id="productTableBody" data-create-url="@Url.Action("Create", "Product")"
-                   data-update-url="@Url.Action("Update", "Product")"
-                   data-deactivate-url="@Url.Action("Deactivate", "Product")">
-                @foreach (var product in Model)
+            <tbody id="productTableBody" data-open-modal="@Model.ActiveModal">
+                @foreach (var product in Model.Products)
                 {
                     var isActive = product.Status == "ACTIVE";
                     <tr data-id="@product.Id" data-sku="@product.Sku" data-barcode="@product.Barcode"
@@ -86,7 +85,8 @@
                             @if (isActive)
                             {
                                 <button type="button" class="btn-action edit" title="Chỉnh sửa" onclick="openEditProductModal(this)"><i class="fa-solid fa-pen-to-square"></i></button>
-                                <button type="button" class="btn-action delete" title="Ngừng kinh doanh" onclick="deactivateProduct(this)"><i class="fa-solid fa-ban"></i></button>
+                                <form asp-controller="Product" asp-action="Deactivate" method="post" style="display:inline">
+<input type="hidden" name="id" value="@product.Id" /><button type="submit" class="btn-action delete" title="Ngừng kinh doanh" onclick="return confirm('Ngừng kinh doanh sản phẩm này?')"><i class="fa-solid fa-ban"></i></button></form>
                             }
                         </td>
                     </tr>
@@ -97,7 +97,7 @@
 
     <!-- PHÂN TRANG -->
     <div class="table-pagination">
-        <span class="pagination-info" id="productPaginationInfo">Hiển thị @Model.Count trên @Model.Count sản phẩm</span>
+        <span class="pagination-info" id="productPaginationInfo">Hiển thị @Model.Products.Count trên @Model.Products.Count sản phẩm</span>
         <div class="pagination-buttons">
             <button type="button" class="btn-page" disabled><i class="fa-solid fa-chevron-left"></i></button>
             <button type="button" class="btn-page active">1</button>
@@ -106,8 +106,8 @@
     </div>
 </div>
 
-@await Html.PartialAsync("Partials/_CreateProductModal")
-@await Html.PartialAsync("Partials/_EditProductModal")
+@await Html.PartialAsync("~/Views/Product/Partials/_CreateProductModal.cshtml")
+@await Html.PartialAsync("~/Views/Product/Partials/_EditProductModal.cshtml")
 
 @section Scripts {
     <script src="~/js/product-management.js" asp-append-version="true"></script>

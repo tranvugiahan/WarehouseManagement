@@ -21,7 +21,8 @@
             {
                 <a href="@Url.Content("~/AuditLog/Index")"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Audit Log</a>
             }
-            <form action="@Url.Content("~/Auth/Logout")" method="post">
+            <form asp-controller="Auth" asp-action="Logout" method="post">
+                @Html.AntiForgeryToken()
                 <button type="submit"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>Đăng xuất</button>
             </form>
         </nav>

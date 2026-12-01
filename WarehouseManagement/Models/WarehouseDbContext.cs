@@ -71,10 +71,8 @@ public partial class WarehouseDbContext : DbContext
         {
             entity.HasKey(e => e.Id);
             entity.ToTable("refresh_sessions");
-            entity.HasIndex(e => e.TokenHash).IsUnique();
             entity.Property(e => e.Id).HasMaxLength(32).IsUnicode(false).HasColumnName("id");
             entity.Property(e => e.UserId).HasColumnName("user_id");
-            entity.Property(e => e.TokenHash).HasMaxLength(64).IsUnicode(false).HasColumnName("token_hash");
             entity.Property(e => e.ExpiresAt).HasPrecision(0).HasColumnName("expires_at");
             entity.Property(e => e.CreatedAt).HasPrecision(0)
                 .HasDefaultValueSql("(SYSUTCDATETIME())").HasColumnName("created_at");

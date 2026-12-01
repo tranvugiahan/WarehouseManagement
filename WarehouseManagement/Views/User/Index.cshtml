@@ -1,5 +1,5 @@
 @using System.Security.Claims
-@model IReadOnlyList<WarehouseManagement.Services.UserSummary>
+@model WarehouseManagement.Models.UserPageViewModel
 @{
     ViewData["Title"] = "Quản lý Tài khoản";
     int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentUserId);
@@ -19,7 +19,8 @@
     </button>
 </div>
 
-@Html.AntiForgeryToken()
+@if (TempData["SuccessMessage"] is string success) { <p role="status">@success</p> }
+@if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger">@error</p> }
 
 <!-- THANH CÔNG CỤ TÌM KIẾM & BỘ LỌC -->
 <div class="card toolbar-card">
@@ -59,10 +60,8 @@
                     <th class="text-right">THAO TÁC</th>
                 </tr>
             </thead>
-            <tbody id="userTableBody" data-create-url="@Url.Action("Create", "User")"
-                   data-update-url="@Url.Action("Update", "User")" data-deactivate-url="@Url.Action("Deactivate", "User")"
-                   data-activate-url="@Url.Action("Activate", "User")" data-current-user-id="@currentUserId">
-                @foreach (var account in Model)
+            <tbody id="userTableBody" data-current-user-id="@currentUserId" data-open-modal="@Model.ActiveModal">
+                @foreach (var account in Model.Users)
                 {
                     var isActive = account.Status == "ACTIVE";
                     <tr data-id="@account.Id" data-username="@account.Username" data-fullname="@account.FullName"
@@ -86,7 +85,8 @@
                             }
                             else
                             {
-                                <button type="button" class="btn-action" title="Kích hoạt lại tài khoản" aria-label="Kích hoạt lại @account.Username" onclick="activateUser(this)"><i class="fa-solid fa-lock-open"></i></button>
+                                <form asp-controller="User" asp-action="Activate" method="post" style="display:inline">
+<input type="hidden" name="id" value="@account.Id" /><button type="submit" class="btn-action" title="Kích hoạt lại tài khoản" onclick="return confirm('Kích hoạt lại tài khoản này?')"><i class="fa-solid fa-lock-open"></i></button></form>
                             }
                         </td>
                     </tr>
@@ -96,7 +96,7 @@
     </div>
 
     <div class="table-pagination">
-        <span class="pagination-info" id="paginationInfo">Hiển thị @Model.Count trên @Model.Count tài khoản</span>
+        <span class="pagination-info" id="paginationInfo">Hiển thị @Model.Users.Count trên @Model.Users.Count tài khoản</span>
     </div>
 </div>
 

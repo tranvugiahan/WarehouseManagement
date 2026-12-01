@@ -1,12 +1,11 @@
 # WarehouseManagement
 
-Khung ASP.NET Core MVC + REST API cho đồ án quản lý kho, theo SRS (1).docx.
-Một project .NET 8, tổ chức ba lớp. Đã có 15 endpoints danh mục, đơn vị tính, nhà cung cấp và API xác thực JWT.
+Ứng dụng quản lý kho bằng ASP.NET Core MVC trên .NET 8, dùng Razor View và cookie đăng nhập.
+Giao diện gửi form GET/POST đến MVC Controller; không dùng REST API, Swagger, JWT hay Fetch API.
 
-## Chạy sau khi clone
+## Chạy ứng dụng
 
-Cần .NET SDK 8; nếu dùng Visual Studio, cài workload ASP.NET and web development.
-Chạy các lệnh từ thư mục chứa WarehouseManagement.sln:
+Cần .NET SDK 8 và SQL Server đã có schema của dự án. Chạy tại thư mục chứa solution:
 
 ```powershell
 dotnet restore WarehouseManagement.sln
@@ -14,165 +13,138 @@ dotnet build WarehouseManagement.sln --no-restore
 dotnet run --project WarehouseManagement --launch-profile http
 ```
 
-- Trang MVC: http://localhost:8080/
-- Swagger UI (Development): http://localhost:8080/swagger hoặc https://localhost:8443/swagger khi chạy profile https.
-- Visual Studio mở trang Login khi Run. Swagger vẫn ở `/swagger` để thử API.
-- OpenAPI JSON: /swagger/v1/swagger.json. Swagger tự đọc các API controller và request DTO.
-- API kiểm tra ứng dụng: GET http://localhost:8080/api/health
-- Kết quả API: HTTP 200, JSON `{"status":"ok"}`.
-- Ứng dụng khởi động được khi chưa có SQL Server. Health chỉ kiểm tra web, không kiểm tra database.
-- Dùng Postman gửi GET tới URL API trên; không cần body.
-- Muốn chạy HTTPS: dùng profile https, mở https://localhost:8443/.
-  Nếu máy chưa tin chứng chỉ local, chạy `dotnet dev-certs https --trust`.
-- Trong Visual Studio: mở solution, chọn WarehouseManagement làm Startup Project và chạy.
-- Nếu trùng cổng, dừng ứng dụng dùng cổng đó hoặc đổi launchSettings.json trên máy của bạn.
+Mở http://localhost:8080/Auth/Login. Profile HTTPS dùng https://localhost:8443.
+Ứng dụng không còn yêu cầu cấu hình Jwt:Key. Cookie cũ từ phiên bản JWT cần đăng nhập lại.
 
-## Cấu trúc
+Cấu hình kết nối bằng User Secrets hoặc biến môi trường, không ghi mật khẩu vào appsettings.json:
+
+```powershell
+dotnet user-secrets set "ConnectionStrings:WarehouseDb" "Server=.;Database=warehouse_db;Integrated Security=True;Encrypt=True;TrustServerCertificate=True" --project WarehouseManagement
+```
+
+Nếu dùng SQL Authentication, cấu hình tài khoản trên máy cá nhân bằng User Secrets.
+Không đưa mật khẩu, hash mật khẩu, khóa bí mật hoặc thông tin đăng nhập vào Git.
+Không tự chạy migration, script thay đổi schema hoặc seed dữ liệu trên DB đang dùng.
+
+## Cấu trúc ba lớp
+
+| Lớp | Vị trí | Trách nhiệm |
+| --- | --- | --- |
+| Giao diện / HTTP | Controllers, Views, wwwroot | Nhận form, hiển thị HTML, trả View hoặc redirect |
+| Nghiệp vụ | Services | Validation nghiệp vụ, xác thực, điều phối giao dịch |
+| Dữ liệu | AppData/Repositories, Models/WarehouseDbContext.cs | Truy vấn và lưu SQL Server qua EF Core |
 
 ```text
-WarehouseManagement.sln
-warehouse_db_sqlserver.sql
-SRS (1).docx
-WarehouseManagement/
-  AppData/
-    Repositories/
-  Areas/
-  Components/
-  Controllers/
-    Api/
-  Migrations/
-  Models/
-  Properties/
-  Services/
-  Views/
-    Home/
-    Shared/
-      Components/
-  wwwroot/
-  Program.cs
-  appsettings.json
+Razor View → MVC Controller → Service → Repository → SQL Server
 ```
 
-| Lớp | Thư mục | Trách nhiệm |
+Models chứa entity, request và ViewModel. Mỗi trang danh sách dùng ViewModel riêng để chứa danh sách,
+dữ liệu form và modal cần mở lại nếu validation thất bại. JavaScript chỉ mở/đóng modal, điền form và lọc bảng.
+Dữ liệu từ DB được Razor mã hóa HTML trước khi hiển thị.
+
+## Các luồng đã nối dữ liệu
+
+| Chức năng | GET | POST |
 | --- | --- | --- |
-| Giao tiếp | Controllers, Views, Components, wwwroot | HTTP, JSON, giao diện |
-| Nghiệp vụ | Services | Quyền nghiệp vụ, validation, điều phối thao tác |
-| Dữ liệu | AppData/Repositories, Models/WarehouseDbContext.cs | DbContext, truy vấn, stored procedure |
+| Đăng nhập | /Auth/Login | /Auth/Login |
+| Đăng xuất | — | /Auth/Logout |
+| Danh sách tài khoản | /User/Index | — |
+| Tạo / sửa tài khoản | — | /User/Create, /User/Update |
+| Gán vai trò | — | /User/AssignRole |
+| Vô hiệu hóa / kích hoạt | — | /User/Deactivate, /User/Activate |
+| Đổi mật khẩu | /Account/Profile | /Account/ChangePassword |
+| Sản phẩm | /Product/Index | /Product/Create, /Product/Update, /Product/Deactivate |
 
-Controllers → Services → AppData/Repositories → SQL Server.
-Models chứa entity, DTO, ViewModel; chỉ chia nhỏ khi có nhiều file.
-API dùng Controllers/Api, nhận request DTO tại Models/Requests; hiện trả entity danh mục. MVC controller trả View.
-Interfaces đặt cùng thư mục với service/repository khi cần, chưa tạo thêm tầng thư mục.
+Tài khoản quản trị có role ADMIN mới được quản lý user.
+Sản phẩm chỉ dành cho ADMIN/MANAGER. Server kiểm tra quyền trên mỗi request.
+Mọi thao tác ghi dùng POST và ValidateAntiForgeryToken.
+Lưu thành công dùng Post/Redirect/Get: chuyển về GET danh sách để đọc lại DB.
+Nếu validation lỗi, trả lại View, giữ dữ liệu không nhạy cảm và mở lại đúng modal; không điền lại mật khẩu.
 
-Components dành cho View Component dùng chung. Areas là tùy chọn cho khu vực riêng.
-Migrations để dành; không chạy migration khởi tạo trên schema SQL hiện có.
-.gitkeep giúp giữ các thư mục trống khi clone. Có thể bỏ khi thư mục đã có code.
+Form user có tên Create.Username, Edit.FullName, AssignRole.Role... và Controller nhận đúng prefix tương ứng.
+Gán vai trò chỉ gửi ID và role; các thông tin họ tên/email được giữ nguyên trong DB.
+Không được tự vô hiệu hóa tài khoản đang đăng nhập, tự thay vai trò hoặc tự reset mật khẩu qua màn quản trị.
+Mật khẩu tạo/đổi/reset có 6–128 ký tự, không toàn khoảng trắng, lưu bằng PasswordHasher.
+Đổi mật khẩu và reset qua form sửa tài khoản có kiểm tra xác nhận.
 
-## API đăng nhập
+Category/Unit, Supplier và các nghiệp vụ chưa hoàn thành vẫn giữ giao diện mẫu;
+chưa triển khai thêm thao tác lưu cho các màn hình này. Các service/repository liên quan được giữ để phát triển tiếp.
+Các route /api/* và /swagger đã được loại bỏ.
 
-`POST /api/auth/login` nhận JSON `{"usernameOrEmail":"employee","password":"..."}`. Đăng nhập thành công trả `accessToken`, `expiresAt`, `refreshToken`, `refreshExpiresAt` (UTC), `userId`, `fullName`, `role`; dùng access token trong header `Authorization: Bearer <accessToken>` cho các API cần xác thực. Username và email đều được chấp nhận. Sai thông tin hoặc tài khoản `INACTIVE` đều trả `401` với cùng thông báo.
+## Luồng đăng nhập và phiên
 
-`POST /api/auth/refresh` nhận JSON `{"refreshToken":"..."}` và không cần Bearer token. Thành công trả cùng cấu trúc với login, gồm access token và refresh token mới. Mỗi lần gọi, refresh token cũ mất hiệu lực và hạn phiên được gia hạn thêm 7 ngày; token cũ, hết hạn, đã đăng xuất hoặc tài khoản `INACTIVE` trả `401`. Access token có hạn 15 phút. Frontend cần lưu token an toàn và chủ động gọi refresh trước hoặc sau khi access token hết hạn; phiên chỉ tiếp tục khi được làm mới trong mỗi khoảng 7 ngày.
+1. Login.cshtml POST username/email và password đến AuthController.Login.
+2. AuthService.LoginAsync gọi UserStore.FindAsync đọc bảng users.
+3. Service kiểm tra ACTIVE, role hợp lệ và VerifyHashedPassword.
+4. LoginSessionService tạo phiên; UserStore.RecordLoginAsync cập nhật last_login_at và audit_logs.
+   Các thao tác ghi nằm trong cùng transaction.
+5. AuthController tạo Claims (ID, họ tên, role, sid, renew_after), gọi SignInAsync để tạo MvcCookie,
+   rồi chuyển về Home.
+6. MvcCookieEvents kiểm tra phiên, trạng thái tài khoản và role trong DB ở mỗi request.
+   Phiên có hạn 7 ngày; khi đến mốc gia hạn 15 phút, server gia hạn phiên và cookie.
+7. LogoutService gọi LoginSessionStore.RevokeAsync để thu hồi phiên, ghi audit log và xóa cookie.
 
-`POST /api/auth/logout` yêu cầu Bearer token còn hạn, không cần body và trả `204`. Backend thu hồi phiên hiện tại trong `refresh_sessions`; mọi access token và refresh token của phiên này sẽ nhận `401`. Mỗi request dùng Bearer token đều kiểm tra `sid` và trạng thái phiên trong database. JWT cũ không có `sid` sẽ không còn dùng được sau khi cập nhật ứng dụng.
+Gia hạn dùng session ID ổn định thay vì xoay refresh token, nên các request đồng thời không tranh token.
+Mốc gia hạn được đọc bằng DateTimeOffset và so sánh UTC; không có cache refresh trong tiến trình.
+Khi triển khai nhiều máy chủ, cần dùng chung khóa ASP.NET Core Data Protection cho cookie.
 
-`POST /api/auth/change-password` yêu cầu Bearer token còn hạn và vai trò `ADMIN`, `MANAGER` hoặc `EMPLOYEE`. Gửi JSON `{"currentPassword":"...","newPassword":"..."}` để đổi mật khẩu của chính tài khoản đang đăng nhập. Mật khẩu hiện tại phải đúng; mật khẩu mới được lưu dưới dạng hash. Thành công trả `204`, sai mật khẩu hiện tại trả `400`. Không cần thay đổi cấu trúc database.
+Phiên cookie dùng bảng refresh_sessions với 5 cột: id, user_id, expires_at, created_at, revoked_at.
+Đã bỏ cột token_hash, UNIQUE tương ứng và bảng revoked_tokens; code không còn ghi hash giả.
+Ứng dụng không phát hoặc nhận access/refresh token.
 
-Trong Swagger UI, gọi `/api/auth/login`, sao chép riêng giá trị `accessToken` trong phản hồi rồi bấm **Authorize** và dán token vào ô Bearer (không thêm chữ `Bearer`). Swagger tự gửi token cho các API có biểu tượng khóa, gồm `/api/auth/change-password`; không cần dán lại cho từng API. Sau 15 phút, gọi `/api/auth/refresh` bằng `refreshToken` rồi nhập `accessToken` mới vào Authorize.
+## Đồng bộ database cho thành viên nhóm
 
-Các API `/api/categories`, `/api/units`, `/api/suppliers` yêu cầu Bearer token cho cả GET. POST, PUT và DELETE chỉ cho phép `ADMIN` hoặc `MANAGER`; `EMPLOYEE` chỉ được đọc.
+Xem hướng dẫn đầy đủ trong [DATABASE.md](DATABASE.md).
 
-Với database `warehouse_db` đã có bảng `users`, chạy duy nhất [warehouse_db_sqlserver.sql](warehouse_db_sqlserver.sql) để thêm bảng `refresh_sessions` nếu còn thiếu. Script có thể chạy lại, không xóa database, bảng hay dữ liệu. Bảng `revoked_tokens` cũ nếu đã tồn tại vẫn được giữ nguyên nhưng API hiện không dùng. Trong SSMS, mở file rồi Execute; hoặc chạy từ thư mục repo:
+Mọi thành viên chỉ chạy **warehouse_db_sqlserver.sql**. Script tự nhận diện:
 
-```powershell
-sqlcmd -S . -E -b -i warehouse_db_sqlserver.sql
-```
+- Chưa có DB hoặc DB trống: tạo schema đầy đủ, sau đó tạo Admin đầu tiên bằng DbSetup.
+- Đã có DB cũ: nâng cấp phần phiên đăng nhập MVC và giữ dữ liệu nghiệp vụ.
+- DB đã cập nhật: chạy lại an toàn.
 
-Thay `.` bằng tên SQL Server của thành viên nếu khác; `-E` dùng Windows Authentication.
+Trước khi chạy trên DB đang dùng, dừng app, sao lưu DB và lấy code mới.
+Script chứa cấu trúc bảng, khóa, type, view, procedure, trigger và phần nâng cấp;
+không chứa dữ liệu tài khoản, mật khẩu hoặc SQL login.
+Trong SSMS, bật Query → SQLCMD Mode khi chạy script.
 
-JWT có hạn 15 phút. Cấu hình khóa ký bí mật (ít nhất 32 byte) bằng User Secrets hoặc biến môi trường `Jwt__Key`; không ghi khóa vào `appsettings.json`:
-
-```powershell
-dotnet user-secrets set "Jwt:Key" "YOUR_RANDOM_SECRET_AT_LEAST_32_BYTES" --project WarehouseManagement
-```
-
-Mật khẩu trong `users.password_hash` phải là hash do `Microsoft.AspNetCore.Identity.PasswordHasher<User>` tạo. Hash của các tài khoản mẫu trong schema gốc chỉ là placeholder và không thể đăng nhập. Trang MVC dùng cookie phiên: đăng nhập tại `/Auth/Login`, sau đó vào Dashboard; đăng xuất sẽ thu hồi phiên và quay về Login.
-
-## Database và thông tin kết nối
-
-SQL Server dự kiến: server `.`, database `warehouse_db`.
-Dùng tài khoản SQL được cấp trên từng máy. Không commit mật khẩu vào appsettings.json.
-
-Ví dụ cấu hình User Secrets, thay giá trị mẫu bằng thông tin máy bạn:
-
-```powershell
-dotnet user-secrets set "ConnectionStrings:WarehouseDb" "Server=.;Database=warehouse_db;User Id=YOUR_USER;Password=YOUR_PASSWORD;Encrypt=True;TrustServerCertificate=True" --project WarehouseManagement
-```
-
-UserSecretsId đã có trong csproj. Secrets được nạp ở môi trường Development.
-DbContext đã scaffold tại Models/WarehouseDbContext.cs. Appsettings dùng Windows Authentication; cấu hình User Secrets ở trên dùng cho SQL Authentication và được ưu tiên trong Development.
-Không dùng tài khoản sa như tài khoản đăng nhập giao diện.
-
-File warehouse_db_sqlserver.sql hiện là script cập nhật an toàn cho database đã có schema gốc; không dùng để tạo database từ đầu. Bản tạo schema gốc ở commit `ccae911` trong lịch sử Git. Nếu chưa có `warehouse_db`, cần tạo schema gốc trước rồi chạy file cập nhật này.
-Ứng dụng không tự chạy script hoặc tự tạo database.
-
-Khi bắt đầu phần Data, ánh xạ các bảng theo SQL, giữ khóa ghép, cột computed,
-kiểu decimal/date, tên snake_case và cấu hình EF phù hợp trigger.
-Bảng users dùng schema riêng; hash mẫu là placeholder, chưa đăng nhập được.
-Không thêm IdentityDbContext mặc định mà chưa thiết kế tích hợp bảng users.
-
-## Phạm vi nhóm
-
-Ba vai trò Admin, Manager, Employee. Triển khai tài khoản, danh mục, sản phẩm,
-nhà cung cấp, nhập/xuất có duyệt, tồn kho/cảnh báo, kiểm kê, báo cáo và audit log.
-DELIVERY/DAMAGE/EXPIRED cùng module xuất. NSX/HSD nằm trên dòng nhập;
-destination là văn bản trên phiếu xuất. Không có đa kho, POS, thanh toán hoặc Batch/Lot ở giai đoạn 1.
-
-- Chỉ phiếu Nháp được sửa/xóa; giữ lịch sử giao dịch từ Chờ duyệt.
-- Kiểm tra lại tồn ngay trước duyệt xuất; kiểm tra và cập nhật tồn/lịch sử cùng transaction.
-- Chỉ thay đổi tồn qua nghiệp vụ hợp lệ và tạo StockMovement.
-- Admin/Manager duyệt; backend/API luôn kiểm tra quyền.
-- Sản phẩm/NCC ngừng sử dụng thay vì xóa lịch sử.
-- Đã có CRUD danh mục, đơn vị tính, nhà cung cấp; chưa có API sản phẩm, nhập/xuất hay phân quyền.
-
-## Quy ước Git cho nhóm
-
-Repository gốc là thư mục chứa solution; không init Git trong project con.
-.gitignore loại .vs, bin, obj, cấu hình cá nhân, FinalProject và template-backup.
-Không dùng git add -f cho các thư mục tham khảo hoặc thông tin bí mật.
-SRS và file SQL có thể commit cùng project để nhóm có cùng nguồn yêu cầu.
-
-Mỗi chức năng làm trên nhánh feature/ten-chuc-nang, ví dụ feature/products.
-Chia việc theo chức năng, thống nhất DTO/API và schema trước khi sửa chung.
-Trước khi gửi PR: build thành công, chạy trang chủ và GET /api/health;
-kiểm tra riêng các chức năng vừa triển khai.
-
-Chuẩn bị commit đầu tiên (chưa được trợ lý commit/push):
+Sau khi cấu hình kết nối bằng User Secrets hoặc biến môi trường:
 
 ```powershell
-git status --short
-git add .
-git diff --cached --stat
-git commit -m "Initialize warehouse MVC and API skeleton"
+dotnet run --project tools/WarehouseManagement.DbSetup -- verify
+# Chỉ chạy lệnh dưới trên DB mới chưa có người dùng; nhập mật khẩu khi được hỏi.
+dotnet run --project tools/WarehouseManagement.DbSetup -- init-admin
 ```
 
-Sau khi tạo repository trống trên dịch vụ Git, thêm remote của nhóm rồi push.
-Không có remote được cấu hình tự động. README này không chứa mật khẩu thực.
+verify chỉ đọc và kiểm tra mapping EF. init-admin chỉ tạo Admin đầu tiên nếu bảng users còn rỗng;
+không đặt lại mật khẩu hoặc ghi đè tài khoản đã có.
 
-## Demo API danh mục
+Các hash tài khoản mẫu phải tương thích PasswordHasher<User>; placeholder trong schema không phải mật khẩu sử dụng được.
+Không dùng tài khoản SQL Server làm tài khoản đăng nhập web.
 
-Ba nhóm URL: /api/categories, /api/units, /api/suppliers.
-Mỗi nhóm có GET danh sách, GET /{id}, POST, PUT /{id}, DELETE /{id}.
-DELETE đổi status thành INACTIVE, không xóa vật lý; GET vẫn trả cả bản ghi INACTIVE.
+## Kiểm tra
 
-POST categories/units: {"name":"Tên mới"} (service tự đặt ACTIVE).
-PUT categories/units: {"name":"Tên sửa","status":"ACTIVE"}.
-Supplier có thêm phone, email, address (không bắt buộc).
-PUT thay thế các trường có thể sửa; các trường tùy chọn bị bỏ qua sẽ thành null.
-Status trên PUT bắt buộc là ACTIVE hoặc INACTIVE.
-Không gửi Products/ImportOrders; request DTO không nhận các quan hệ này.
-POST trả 201; PUT/DELETE thành công trả 204, không có response body.
+```powershell
+dotnet build WarehouseManagement.sln
+dotnet run --project tests/WarehouseManagement.Checks/WarehouseManagement.Checks.csproj
+node --test tests/sidebar.test.cjs
+node --check WarehouseManagement/wwwroot/js/user-management.js
+node --check WarehouseManagement/wwwroot/js/product-management.js
+```
 
-Scaffold lại: giữ CatalogEntities.Custom.cs, IEntity.cs và thư mục Requests.
-Chỉ scaffold các file sinh tự động; không xóa cả thư mục Models.
-Không sinh OnConfiguring chứa connection string; tiếp tục dùng DI trong Program.cs.
+Bộ kiểm tra .NET chạy controller, Razor, form binding, cookie và antiforgery thật trên localhost,
+với repository giả và giao dịch giả trong bộ nhớ; không đọc/ghi SQL Server.
+Bao phủ login, quyền Admin, tạo/sửa/gán vai trò/kích hoạt/vô hiệu hóa user, xác nhận mật khẩu,
+render form sản phẩm và gia hạn phiên đồng thời.
+
+Kết quả đối chiếu SRS/schema và đợt dọn phần JWT cũ nằm trong MVC-SRS-REVIEW.md.
+File SQL duy nhất được kiểm tra cả tạo mới, nâng cấp từ DB cũ và chạy lại.
+Kiểm tra tích hợp SQL/MVC trên DB thử nằm trong tests/db-mvc.check.ps1; chỉ dùng DB thử riêng
+có tên warehouse_mvc_fresh/verify theo ràng buộc trong script, không chạy vào DB nghiệp vụ.
+
+Kiểm tra HTTP không dùng DB thật: chạy ứng dụng tại localhost:5187 với kết nối SQL giả,
+sau đó chạy node --test tests/mvc-http.test.cjs.
+Bộ kiểm tra này chỉ gọi trang login, validation đầu vào, redirect khi chưa đăng nhập và route đã xóa.
+Muốn thử đăng nhập hợp lệ hoặc lưu dữ liệu với SQL Server thật, phải dùng DB thử được chủ DB cho phép.
+
+Sau mỗi đợt sửa mã, chạy graphify update . từ thư mục solution.
+Không đưa khóa bí mật hoặc thông tin kết nối có mật khẩu vào Graphify.

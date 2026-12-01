@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
+using WarehouseManagement.Models.Requests;
 using WarehouseManagement.Services;
 
 namespace WarehouseManagement.Controllers;
@@ -8,23 +9,26 @@ namespace WarehouseManagement.Controllers;
 public class AuthController(AuthService auth, LogoutService logout) : Controller
 {
     [HttpGet]
-    public async Task<IActionResult> Login()
+    public IActionResult Login()
     {
-        if ((await HttpContext.AuthenticateAsync("MvcCookie")).Succeeded)
+        if (User.Identity?.IsAuthenticated == true)
             return RedirectToAction("Index", "Home");
-
-        return View();
+        Response.Headers.CacheControl = "no-store";
+        return View(new LoginRequest());
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Login(string usernameOrEmail, string password)
+    public async Task<IActionResult> Login(LoginRequest request)
     {
-        var result = await auth.LoginAsync(usernameOrEmail, password);
+        Response.Headers.CacheControl = "no-store";
+        if (!ModelState.IsValid)
+            return View(request);
+        var result = await auth.LoginAsync(request.UsernameOrEmail, request.Password);
         if (result is null)
         {
             ModelState.AddModelError(string.Empty, "Thông tin đăng nhập không hợp lệ.");
-            return View();
+            return View(request);
         }
 
         var claims = new[]
@@ -32,28 +36,23 @@ public class AuthController(AuthService auth, LogoutService logout) : Controller
             new Claim(ClaimTypes.NameIdentifier, result.UserId.ToString()),
             new Claim(ClaimTypes.Name, result.FullName),
             new Claim(ClaimTypes.Role, result.Role),
-            new Claim("sid", new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler()
-                .ReadJwtToken(result.AccessToken).Claims.First(claim => claim.Type == "sid").Value),
-            new Claim("refresh_token", result.RefreshToken),
-            new Claim("access_expires_at", result.ExpiresAt.ToString("O"))
+            new Claim("sid", result.SessionId),
+            new Claim("renew_after", DateTimeOffset.UtcNow.Add(LoginSessionService.RenewInterval).ToString("O"))
         };
         await HttpContext.SignInAsync("MvcCookie",
             new ClaimsPrincipal(new ClaimsIdentity(claims, "MvcCookie")),
-            new AuthenticationProperties { IsPersistent = true, ExpiresUtc = result.RefreshExpiresAt });
-        Response.Headers.CacheControl = "no-store";
+            new AuthenticationProperties { IsPersistent = true, ExpiresUtc = result.ExpiresAt });
         return RedirectToAction("Index", "Home");
     }
 
     [HttpPost]
-    [IgnoreAntiforgeryToken]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> Logout()
     {
-        var authentication = await HttpContext.AuthenticateAsync("MvcCookie");
-        if (authentication.Succeeded && authentication.Principal is not null)
-            await logout.LogoutAsync(authentication.Principal);
-
+        if (User.Identity?.IsAuthenticated == true)
+            await logout.LogoutAsync(User);
         await HttpContext.SignOutAsync("MvcCookie");
         Response.Headers.CacheControl = "no-store";
-        return LocalRedirect(Url.Content("~/Auth/Login"));
+        return RedirectToAction(nameof(Login));
     }
 }

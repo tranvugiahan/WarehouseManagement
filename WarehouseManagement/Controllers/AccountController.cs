@@ -1,40 +1,30 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using WarehouseManagement.Services;
 using WarehouseManagement.Models.Requests;
+using WarehouseManagement.Services;
 
 namespace WarehouseManagement.Controllers;
 
 [Authorize(AuthenticationSchemes = "MvcCookie")]
 public class AccountController(AuthService auth) : Controller
 {
-    public IActionResult Profile() => View();
+    public IActionResult Profile() => View(new ChangePasswordRequest());
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ChangePassword(
-    [FromBody] ChangePasswordRequest request)
+    public async Task<IActionResult> ChangePassword(ChangePasswordRequest request)
     {
-        if (string.IsNullOrEmpty(request.CurrentPassword) ||
-            string.IsNullOrEmpty(request.NewPassword))
+        if (!ModelState.IsValid)
+            return View("Profile", request);
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return Unauthorized();
+        if (!await auth.ChangePasswordAsync(userId, request.CurrentPassword, request.NewPassword))
         {
-            return BadRequest(new { error = "Vui lòng nhập đủ các ô mật khẩu." });
+            ModelState.AddModelError(nameof(request.CurrentPassword), "Mật khẩu hiện tại không đúng hoặc tài khoản không còn hoạt động.");
+            return View("Profile", request);
         }
-
-        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ||
-            !await auth.ChangePasswordAsync(
-                userId,
-                request.CurrentPassword,
-                request.NewPassword))
-        {
-            return BadRequest(new
-            {
-                error = "Mật khẩu hiện tại không đúng hoặc tài khoản không còn hoạt động."
-            });
-        }
-
-        return NoContent();
+        TempData["PasswordChangeSuccess"] = "Đổi mật khẩu thành công.";
+        return RedirectToAction(nameof(Profile));
     }
-
 }

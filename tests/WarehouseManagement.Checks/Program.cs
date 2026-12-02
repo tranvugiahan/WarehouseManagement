@@ -14,11 +14,13 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using WarehouseManagement.Controllers;
+using WarehouseManagement.AppData.Repositories;
 using WarehouseManagement.Models;
 using WarehouseManagement.Models.Requests;
 using WarehouseManagement.Services;
@@ -52,12 +54,22 @@ builder.Services.AddAuthorization();
 builder.Services.AddSingleton(state);
 builder.Services.AddSingleton<IUserStore, CheckUsers>();
 builder.Services.AddSingleton<ILoginSessionStore, CheckSessions>();
+builder.Services.AddSingleton<ISupplierStore, CheckSuppliers>();
+builder.Services.AddSingleton<IUnitStore, CheckUnits>();
+builder.Services.AddSingleton<IProductStore, CheckProducts>();
 builder.Services.AddSingleton<IPasswordHasher<User>>(hasher);
 builder.Services.AddScoped<WarehouseDbContext, CheckDb>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<LoginSessionService>();
 builder.Services.AddScoped<LogoutService>();
 builder.Services.AddScoped<UserAccountService>();
+builder.Services.AddScoped<SupplierService>();
+builder.Services.AddScoped<UnitService>();
+builder.Services.AddScoped<ProductService>();
+builder.Services.AddScoped<CategoryRepository>();
+builder.Services.AddScoped<CategoryService>();
+builder.Services.AddScoped(typeof(CatalogRepository<>));
+builder.Services.AddScoped(typeof(CatalogService<>));
 builder.Services.AddScoped<MvcCookieEvents>();
 await using var app = builder.Build();
 app.UseRouting();
@@ -100,6 +112,129 @@ try
         await Login(employee, "employee", employeePassword);
         Assert((await employee.GetAsync("/User/Index")).StatusCode == HttpStatusCode.Forbidden, "Employee read admin page.");
         Assert((await Post(employee, "/User/Create", new())).StatusCode == HttpStatusCode.Forbidden, "Employee wrote admin endpoint.");
+    });
+    await Check("Supplier writes require ADMIN/MANAGER and validate antiforgery and input", async () =>
+    {
+        Assert((await Post(employee, "/Supplier/Create", new())).StatusCode == HttpStatusCode.Forbidden,
+            "Employee created a supplier.");
+        Assert((await Post(employee, "/Supplier/Update/1", new())).StatusCode == HttpStatusCode.Forbidden,
+            "Employee updated a supplier.");
+        Assert((await Post(employee, "/Supplier/Deactivate/1", new())).StatusCode == HttpStatusCode.Forbidden,
+            "Employee deactivated a supplier.");
+        Assert((await Post(admin, "/Supplier/Create", new())).StatusCode == HttpStatusCode.BadRequest,
+            "Supplier create accepted missing antiforgery.");
+
+        var html = await admin.GetStringAsync("/User/Index");
+        var response = await Post(admin, "/Supplier/Create", new()
+        {
+            ["__RequestVerificationToken"] = Token(html),
+            ["Create.Name"] = "   ",
+            ["Create.Email"] = "invalid-email",
+            ["Create.Status"] = "UNKNOWN"
+        });
+        Assert(response.StatusCode == HttpStatusCode.BadRequest,
+            "Supplier create accepted invalid name, email or status.");
+        Assert(state.Suppliers.Count == 0, "Invalid supplier was saved.");
+        response = await Post(admin, "/Supplier/Create", new()
+        {
+            ["__RequestVerificationToken"] = Token(html),
+            ["Create.Name"] = "Missing status"
+        });
+        Assert(response.StatusCode == HttpStatusCode.BadRequest && state.Suppliers.Count == 0,
+            "Supplier create accepted missing status.");
+
+        response = await Post(admin, "/Supplier/Create", new()
+        {
+            ["__RequestVerificationToken"] = Token(html),
+            ["Create.Name"] = "  Nhà cung cấp A  ",
+            ["Create.Email"] = "supplier@example.test",
+            ["Create.Phone"] = "  0123456789  ",
+            ["Create.Status"] = "ACTIVE"
+        });
+        Assert(response.StatusCode == HttpStatusCode.Found && state.Suppliers.Count == 1,
+            "Admin could not create a supplier.");
+        var supplier = state.Suppliers.Values.Single();
+        Assert(supplier.Name == "Nhà cung cấp A" && supplier.Email == "supplier@example.test" &&
+            supplier.Phone == "0123456789",
+            "Supplier fields were not normalized.");
+
+        response = await Post(admin, $"/Supplier/Update/{supplier.Id}", new()
+        {
+            ["__RequestVerificationToken"] = Token(html),
+            ["Edit.Name"] = "Nhà cung cấp B",
+            ["Edit.Status"] = "ACTIVE"
+        });
+        Assert(response.StatusCode == HttpStatusCode.Found && supplier.Name == "Nhà cung cấp B",
+            "Admin could not update a supplier.");
+
+        response = await Post(admin, $"/Supplier/Deactivate/{supplier.Id}", new()
+        {
+            ["__RequestVerificationToken"] = Token(html)
+        });
+        Assert(response.StatusCode == HttpStatusCode.Found && supplier.Status == "INACTIVE" &&
+            state.Suppliers.ContainsKey(supplier.Id), "Deactivation did not preserve supplier history.");
+    });
+    await Check("Unit writes require ADMIN/MANAGER, antiforgery and valid name/status", async () =>
+    {
+        Assert((await Post(employee, "/Unit/Create", new())).StatusCode == HttpStatusCode.Forbidden,
+            "Employee created a unit.");
+        Assert((await Post(employee, "/Unit/Update/1", new())).StatusCode == HttpStatusCode.Forbidden,
+            "Employee updated a unit.");
+        Assert((await Post(employee, "/Unit/Deactivate/1", new())).StatusCode == HttpStatusCode.Forbidden,
+            "Employee deactivated a unit.");
+        Assert((await Post(admin, "/Unit/Create", new())).StatusCode == HttpStatusCode.BadRequest,
+            "Unit create accepted missing antiforgery.");
+
+        var html = await admin.GetStringAsync("/User/Index");
+        var token = Token(html);
+        var response = await Post(admin, "/Unit/Create", new()
+        {
+            ["__RequestVerificationToken"] = token,
+            ["Create.Name"] = "   ",
+            ["Create.Status"] = "UNKNOWN"
+        });
+        Assert(response.StatusCode == HttpStatusCode.BadRequest && state.Units.Count == 0,
+            "Unit create accepted blank name or invalid status.");
+        response = await Post(admin, "/Unit/Create", new()
+        {
+            ["__RequestVerificationToken"] = token,
+            ["Create.Name"] = "Missing status"
+        });
+        Assert(response.StatusCode == HttpStatusCode.BadRequest && state.Units.Count == 0,
+            "Unit create accepted missing status.");
+
+        response = await Post(admin, "/Unit/Create", new()
+        {
+            ["__RequestVerificationToken"] = token,
+            ["Create.Name"] = "  Thùng  ",
+            ["Create.Status"] = "ACTIVE"
+        });
+        Assert(response.StatusCode == HttpStatusCode.Found && state.Units.Values.Single().Name == "Thùng",
+            "Admin could not create a normalized unit.");
+        response = await Post(admin, "/Unit/Create", new()
+        {
+            ["__RequestVerificationToken"] = token,
+            ["Create.Name"] = "thùng",
+            ["Create.Status"] = "ACTIVE"
+        });
+        Assert(response.StatusCode == HttpStatusCode.Conflict && state.Units.Count == 1,
+            "Duplicate unit name was accepted.");
+
+        var unit = state.Units.Values.Single();
+        response = await Post(admin, $"/Unit/Update/{unit.Id}", new()
+        {
+            ["__RequestVerificationToken"] = token,
+            ["Edit.Name"] = "Hộp",
+            ["Edit.Status"] = "ACTIVE"
+        });
+        Assert(response.StatusCode == HttpStatusCode.Found && unit.Name == "Hộp",
+            "Admin could not update a unit.");
+        response = await Post(admin, $"/Unit/Deactivate/{unit.Id}", new()
+        {
+            ["__RequestVerificationToken"] = token
+        });
+        Assert(response.StatusCode == HttpStatusCode.Found && unit.Status == "INACTIVE" &&
+            state.Units.ContainsKey(unit.Id), "Unit deactivation did not preserve data.");
     });
     var createdPassword = NewPassword();
     await Check("Create form validates on server and preserves non-sensitive input", async () =>
@@ -189,6 +324,120 @@ try
         html = await admin.GetStringAsync("/User/Index");
         await Post(admin, "/User/AssignRole", new() { ["__RequestVerificationToken"] = Token(html), ["id"] = "1", ["AssignRole.Role"] = "EMPLOYEE" });
         Assert(state.Users[1].Role == "ADMIN", "Admin demoted their own account.");
+    });
+    await Check("Manager may manage suppliers, and missing suppliers return 404", async () =>
+    {
+        var managerPassword = NewPassword();
+        state.AddUser(4, "manager", "MANAGER", managerPassword, hasher);
+        using var manager = Client(address);
+        await Login(manager, "manager", managerPassword);
+        Assert((await manager.GetAsync("/Supplier/Index")).StatusCode == HttpStatusCode.OK,
+            "Manager could not open supplier page.");
+        var html = await manager.GetStringAsync("/Account/Profile");
+        var token = Token(html);
+        var response = await Post(manager, "/Supplier/Create", new()
+        {
+            ["__RequestVerificationToken"] = token,
+            ["Create.Name"] = "Manager supplier",
+            ["Create.Status"] = "ACTIVE"
+        });
+        Assert(response.StatusCode == HttpStatusCode.Found &&
+            state.Suppliers.Values.Any(supplier => supplier.Name == "Manager supplier"),
+            "Manager could not create a supplier.");
+        response = await Post(manager, "/Supplier/Update/999", new()
+        {
+            ["__RequestVerificationToken"] = token,
+            ["Edit.Name"] = "Unknown supplier",
+            ["Edit.Status"] = "ACTIVE"
+        });
+        Assert(response.StatusCode == HttpStatusCode.NotFound, "Missing supplier update did not return 404.");
+        Assert((await Post(manager, "/Supplier/Deactivate/999", new()
+        {
+            ["__RequestVerificationToken"] = token
+        })).StatusCode == HttpStatusCode.NotFound, "Missing supplier deactivation did not return 404.");
+    });
+    await Check("Manager may manage units, and missing units return 404", async () =>
+    {
+        using var manager = Client(address);
+        var managerPassword = NewPassword();
+        state.AddUser(5, "unit-manager", "MANAGER", managerPassword, hasher);
+        await Login(manager, "unit-manager", managerPassword);
+        var token = Token(await manager.GetStringAsync("/Account/Profile"));
+        var response = await Post(manager, "/Unit/Create", new()
+        {
+            ["__RequestVerificationToken"] = token,
+            ["Create.Name"] = "Chai",
+            ["Create.Status"] = "ACTIVE"
+        });
+        Assert(response.StatusCode == HttpStatusCode.Found &&
+            state.Units.Values.Any(unit => unit.Name == "Chai"), "Manager could not create a unit.");
+        var firstUnit = state.Units.Values.Single(unit => unit.Name == "Hộp");
+        response = await Post(manager, $"/Unit/Update/{firstUnit.Id}", new()
+        {
+            ["__RequestVerificationToken"] = token,
+            ["Edit.Name"] = "Chai",
+            ["Edit.Status"] = "ACTIVE"
+        });
+        Assert(response.StatusCode == HttpStatusCode.Conflict && firstUnit.Name == "Hộp",
+            "Duplicate unit update was accepted.");
+        response = await Post(manager, $"/Unit/Update/{firstUnit.Id}", new()
+        {
+            ["__RequestVerificationToken"] = token,
+            ["Edit.Name"] = "Hộp"
+        });
+        Assert(response.StatusCode == HttpStatusCode.BadRequest && firstUnit.Status == "INACTIVE",
+            "Unit update without status reactivated an inactive unit.");
+        response = await Post(manager, "/Unit/Update/999", new()
+        {
+            ["__RequestVerificationToken"] = token,
+            ["Edit.Name"] = "Unknown unit",
+            ["Edit.Status"] = "ACTIVE"
+        });
+        Assert(response.StatusCode == HttpStatusCode.NotFound, "Missing unit update did not return 404.");
+        Assert((await Post(manager, "/Unit/Deactivate/999", new()
+        {
+            ["__RequestVerificationToken"] = token
+        })).StatusCode == HttpStatusCode.NotFound, "Missing unit deactivation did not return 404.");
+    });
+    await Check("Discontinued products remain historical but cannot be selected for new transactions", async () =>
+    {
+        var product = new Product { Id = 41, Sku = "OLD-41", Name = "Old product", Status = "ACTIVE" };
+        var history = new ImportOrderDetail { Id = 1, ProductId = product.Id, Product = product };
+        state.Products[product.Id] = product;
+        using var scope = app.Services.CreateScope();
+        var products = scope.ServiceProvider.GetRequiredService<ProductService>();
+        Assert((await products.GetAvailableForTransactionAsync(product.Id)) is not null,
+            "Active product was not available for a new transaction.");
+        Assert((await Post(employee, $"/Product/Deactivate/{product.Id}", new())).StatusCode == HttpStatusCode.Forbidden && product.Status == "ACTIVE",
+            "Employee discontinued a product.");
+        Assert((await Post(admin, $"/Product/Deactivate/{product.Id}", new())).StatusCode == HttpStatusCode.BadRequest && product.Status == "ACTIVE",
+            "Product deactivation accepted a request without antiforgery.");
+        var token = Token(await admin.GetStringAsync("/Account/Profile"));
+        var response = await Post(admin, $"/Product/Deactivate/{product.Id}", new() { ["__RequestVerificationToken"] = token });
+        Assert(response.StatusCode == HttpStatusCode.Found && product.Status == "INACTIVE",
+            $"Admin did not discontinue the product: HTTP {(int)response.StatusCode}, status {product.Status}.");
+        Assert(state.Products.ContainsKey(product.Id) && history.ProductId == product.Id && history.Product == product,
+            "Product deactivation removed historical data.");
+        Assert((await products.GetAvailableForTransactionAsync(product.Id)) is null &&
+            !(await products.GetActiveAsync()).Any(item => item.Id == product.Id) &&
+            (await products.GetByIdAsync(product.Id)) is not null,
+            "Inactive product is selectable or missing from historical lookup.");
+    });
+    await Check("Manager can discontinue products and repeated requests keep them inactive", async () =>
+    {
+        var managerPassword = NewPassword();
+        state.AddUser(6, "product-manager", "MANAGER", managerPassword, hasher);
+        using var manager = Client(address);
+        await Login(manager, "product-manager", managerPassword);
+        var token = Token(await manager.GetStringAsync("/Account/Profile"));
+        var product = new Product { Id = 42, Sku = "OLD-42", Name = "Another product", Status = "ACTIVE" };
+        state.Products[product.Id] = product;
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var response = await Post(manager, $"/Product/Deactivate/{product.Id}", new() { ["__RequestVerificationToken"] = token });
+            Assert(response.StatusCode == HttpStatusCode.Found && product.Status == "INACTIVE" && state.Products.ContainsKey(product.Id),
+                "Manager could not discontinue a product idempotently.");
+        }
     });
     await Check("Deactivate and activate forms preserve existing account guards", async () =>
     {
@@ -314,12 +563,74 @@ sealed class CheckState
 {
     public Dictionary<int, User> Users { get; } = new();
     public Dictionary<string, RefreshSession> Sessions { get; } = new();
+    public Dictionary<int, Supplier> Suppliers { get; } = new();
+    public Dictionary<int, Unit> Units { get; } = new();
+    public Dictionary<int, Product> Products { get; } = new();
     public void AddUser(int id, string name, string role, string password, IPasswordHasher<User> hasher)
     {
         var user = new User { Id = id, Username = name, FullName = name, Email = name + "@example.test", Role = role, Status = "ACTIVE", CreatedAt = DateTime.UtcNow };
         user.PasswordHash = hasher.HashPassword(user, password);
         Users[id] = user;
     }
+}
+sealed class CheckSuppliers(CheckState state) : ISupplierStore
+{
+    public Task<List<Supplier>> GetAllAsync() => Task.FromResult(state.Suppliers.Values.ToList());
+    public Task<Supplier?> GetByIdAsync(int id) =>
+        Task.FromResult(state.Suppliers.GetValueOrDefault(id));
+    public Task<Supplier> CreateAsync(Supplier supplier)
+    {
+        supplier.Id = state.Suppliers.Count + 1;
+        state.Suppliers[supplier.Id] = supplier;
+        return Task.FromResult(supplier);
+    }
+    public Task SaveChangesAsync() => Task.CompletedTask;
+}
+sealed class CheckUnits(CheckState state) : IUnitStore
+{
+    public Task<List<Unit>> GetAllAsync() => Task.FromResult(state.Units.Values.ToList());
+    public Task<Unit?> GetByIdAsync(int id) => Task.FromResult(state.Units.GetValueOrDefault(id));
+    public Task<bool> NameExistsAsync(string name, int? exceptId = null) =>
+        Task.FromResult(state.Units.Values.Any(unit => unit.Id != exceptId &&
+            string.Equals(unit.Name, name, StringComparison.OrdinalIgnoreCase)));
+    public Task<bool> TryCreateAsync(Unit unit)
+    {
+        if (state.Units.Values.Any(existing =>
+            string.Equals(existing.Name, unit.Name, StringComparison.OrdinalIgnoreCase)))
+            return Task.FromResult(false);
+        unit.Id = state.Units.Count + 1;
+        state.Units[unit.Id] = unit;
+        return Task.FromResult(true);
+    }
+    public Task<bool> TrySaveChangesAsync() => Task.FromResult(true);
+    public Task SaveChangesAsync() => Task.CompletedTask;
+}
+sealed class CheckProducts(CheckState state) : IProductStore
+{
+    public Task<List<Product>> GetAllAsync() => Task.FromResult(state.Products.Values.ToList());
+    public Task<List<Product>> GetActiveAsync() => Task.FromResult(state.Products.Values.Where(product => product.Status == "ACTIVE").ToList());
+    public Task<Product?> GetByIdAsync(int id) => Task.FromResult(state.Products.GetValueOrDefault(id));
+    public Task<Product?> GetActiveByIdAsync(int id) => Task.FromResult(state.Products.GetValueOrDefault(id) is { Status: "ACTIVE" } product ? product : null);
+    public Task<Product?> GetForUpdateAsync(int id) => GetByIdAsync(id);
+    public Task<bool> SkuOrBarcodeExistsAsync(string sku, string? barcode, int? exceptId = null) =>
+        Task.FromResult(state.Products.Values.Any(product => product.Id != exceptId &&
+            (product.Sku == sku || (barcode is not null && product.Barcode == barcode))));
+    public Task<bool> CategoryIsActiveAsync(int categoryId) => Task.FromResult(true);
+    public Task<bool> UnitIsActiveAsync(int unitId) => Task.FromResult(true);
+    public Task<bool> DeactivateAsync(int id)
+    {
+        var product = state.Products.GetValueOrDefault(id);
+        if (product is null) return Task.FromResult(false);
+        product.Status = "INACTIVE";
+        return Task.FromResult(true);
+    }
+    public Task<bool> TryCreateAsync(Product product)
+    {
+        product.Id = state.Products.Keys.DefaultIfEmpty().Max() + 1;
+        state.Products[product.Id] = product;
+        return Task.FromResult(true);
+    }
+    public Task<bool> TrySaveChangesAsync() => Task.FromResult(true);
 }
 sealed class CheckSessions(CheckState state) : ILoginSessionStore
 {
@@ -374,6 +685,8 @@ sealed class CheckUsers(CheckState state) : IUserStore
 }
 sealed class CheckDb : WarehouseDbContext
 {
+    protected override void OnConfiguring(Microsoft.EntityFrameworkCore.DbContextOptionsBuilder optionsBuilder) =>
+        optionsBuilder.UseSqlServer("Server=127.0.0.1;Database=WarehouseManagementChecks;Integrated Security=true;TrustServerCertificate=true;");
     public override DatabaseFacade Database => new CheckDatabaseFacade(this);
 }
 sealed class CheckDatabaseFacade(WarehouseDbContext context) : DatabaseFacade(context)

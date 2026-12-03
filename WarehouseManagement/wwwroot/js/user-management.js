@@ -264,7 +264,7 @@ function openEditUserModal(button) {
 
     const form = document.getElementById('editUserForm');
     if (form) form.reset();
-    clearFormValidation(['editFullName', 'editEmail', 'editRole', 'editPassword']);
+    clearFormValidation(['editFullName', 'editEmail', 'editRole', 'editNewPassword', 'editConfirmPassword']);
 
     const fullNameInput = document.getElementById('editFullName');
     const emailInput = document.getElementById('editEmail');
@@ -295,25 +295,276 @@ async function handleUpdateUser(e) {
     if (!isValid) return;
 
     const id = editingUserRow.getAttribute('data-id');
-    const username = editingUserRow.getAttribute('data-username') || '';
+    const username = (document.getElementById('editUsername')?.value || editingUserRow.getAttribute('data-username') || '').trim();
     const fullName = document.getElementById('editFullName').value.trim();
     const email = document.getElementById('editEmail').value.trim();
     const role = document.getElementById('editRole').value;
-    const passwordInput = document.getElementById('editPassword');
-    const newPassword = passwordInput ? passwordInput.value : '';
+    const newPassword = document.getElementById('editNewPassword')?.value || '';
+    const confirmPassword = document.getElementById('editConfirmPassword')?.value || '';
 
     const payload = {
         fullName,
+        username,
         email,
         role
     };
-    if (newPassword && newPassword.trim().length > 0) {
-        if (newPassword.trim().length < 6) {
-            setFieldError('editPassword', 'Mật khẩu mới phải có ít nhất 6 ký tự.');
+
+    if (newPassword || confirmPassword) {
+        if (newPassword.length < 6) {
+            alert('Mật khẩu mới phải có ít nhất 6 ký tự.');
             return;
         }
-        setFieldError('editPassword', '');
-        payload.password = newPassword;
+        if (newPassword !== confirmPassword) {
+            alert('Xác nhận mật khẩu mới không khớp.');
+            return;
+        }
+        payload.newPassword = newPassword;
     }
 
     const { update } = getUserUrls();
+    const separator = update.includes('?') ? '&' : '?';
+    const targetUrl = `${update}${separator}id=${encodeURIComponent(id)}`;
+
+    isSavingUser = true;
+    try {
+        const res = await fetch(targetUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'RequestVerificationToken': getAntiForgeryToken()
+            },
+            body: JSON.stringify(payload)
+        });
+
+        if (!res.ok) {
+            const msg = await parseErrorMessage(res, 'Không thể cập nhật tài khoản.');
+            alert(msg);
+            return;
+        }
+
+        editingUserRow.setAttribute('data-username', username);
+        editingUserRow.setAttribute('data-fullname', fullName);
+        editingUserRow.setAttribute('data-email', email);
+        editingUserRow.setAttribute('data-role', role);
+
+        const fullNameCell = editingUserRow.querySelector('.col-fullname');
+        const emailCell = editingUserRow.querySelector('.col-email');
+        const roleCell = editingUserRow.querySelector('.col-role');
+
+        if (fullNameCell) fullNameCell.textContent = fullName;
+        if (emailCell) emailCell.textContent = email;
+        if (roleCell) roleCell.innerHTML = getRoleBadgeHtml(role);
+
+        closeModal('editUserModal');
+        editingUserRow = null;
+        filterUsers();
+        alert(`Cập nhật thông tin tài khoản "${username}" thành công!`);
+    } catch {
+        alert('Lỗi kết nối máy chủ khi cập nhật tài khoản.');
+    } finally {
+        isSavingUser = false;
+    }
+}
+
+// --- GÁN VAI TRÒ CHO TÀI KHOẢN (FR2.4) ---
+function openAssignRoleModal(button) {
+    editingUserRow = button.closest('tr');
+    if (!editingUserRow) return;
+
+    const currentRole = editingUserRow.getAttribute('data-role') || 'EMPLOYEE';
+    const username = editingUserRow.getAttribute('data-username') || '';
+    const selectEl = document.getElementById('assignRoleSelect');
+    const labelEl = document.getElementById('assignRoleUsername');
+
+    if (selectEl) selectEl.value = currentRole;
+    if (labelEl) labelEl.textContent = username;
+
+    openModal('assignRoleModal');
+}
+
+function onAssignAccountChange() {
+    const selectEl = document.getElementById('assignAccountSelect');
+    if (!selectEl || !selectEl.value) return;
+    const row = document.querySelector(`#userTableBody tr[data-id="${selectEl.value}"]`);
+    if (row) {
+        editingUserRow = row;
+        const roleEl = document.getElementById('assignRoleSelect');
+        if (roleEl) roleEl.value = row.getAttribute('data-role') || 'EMPLOYEE';
+    }
+}
+
+function selectRoleOption(role) {
+    const roleEl = document.getElementById('assignRoleSelect');
+    if (roleEl) roleEl.value = role;
+    document.querySelectorAll('.role-option-card').forEach(card => {
+        card.classList.toggle('selected', card.dataset.role === role);
+    });
+}
+
+async function confirmAssignRole() {
+    if (!editingUserRow || isSavingUser) return;
+    const roleEl = document.getElementById('assignRoleSelect');
+    const newRole = roleEl ? roleEl.value : editingUserRow.getAttribute('data-role');
+    const id = editingUserRow.getAttribute('data-id');
+    const username = editingUserRow.getAttribute('data-username') || '';
+    const fullName = editingUserRow.getAttribute('data-fullname') || '';
+    const email = editingUserRow.getAttribute('data-email') || '';
+
+    const { update } = getUserUrls();
+    const separator = update.includes('?') ? '&' : '?';
+    const targetUrl = `${update}${separator}id=${encodeURIComponent(id)}`;
+
+    isSavingUser = true;
+    try {
+        const res = await fetch(targetUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'RequestVerificationToken': getAntiForgeryToken()
+            },
+            body: JSON.stringify({ fullName, username, email, role: newRole })
+        });
+
+        if (!res.ok) {
+            const msg = await parseErrorMessage(res, 'Không thể cập nhật vai trò.');
+            alert(msg);
+            return;
+        }
+
+        editingUserRow.setAttribute('data-role', newRole);
+        const roleCell = editingUserRow.querySelector('.col-role');
+        if (roleCell) roleCell.innerHTML = getRoleBadgeHtml(newRole);
+
+        closeModal('assignRoleModal');
+        editingUserRow = null;
+        filterUsers();
+        alert(`Đã cập nhật vai trò cho "${username}" thành ${getRoleLabel(newRole)}.`);
+    } catch {
+        alert('Lỗi kết nối máy chủ khi cập nhật vai trò.');
+    } finally {
+        isSavingUser = false;
+    }
+}
+
+// --- VÔ HIỆU HÓA & KÍCH HOẠT TÀI KHOẢN (FR2.3) ---
+function openDeactivateModal(button) {
+    targetUserRow = button.closest('tr');
+    if (!targetUserRow) return;
+
+    const username = targetUserRow.getAttribute('data-username') || '';
+    const nameEl = document.getElementById('deactivateUsername');
+    if (nameEl) nameEl.textContent = username;
+
+    openModal('deactivateUserModal');
+}
+
+async function confirmDeactivateUser() {
+    if (!targetUserRow || isSavingUser) return;
+
+    const id = targetUserRow.getAttribute('data-id');
+    const username = targetUserRow.getAttribute('data-username') || '';
+    const { deactivate } = getUserUrls();
+    const separator = deactivate.includes('?') ? '&' : '?';
+    const targetUrl = `${deactivate}${separator}id=${encodeURIComponent(id)}`;
+
+    isSavingUser = true;
+    try {
+        const res = await fetch(targetUrl, {
+            method: 'POST',
+            headers: {
+                'RequestVerificationToken': getAntiForgeryToken()
+            }
+        });
+
+        if (!res.ok) {
+            const msg = await parseErrorMessage(res, 'Không thể vô hiệu hóa tài khoản.');
+            alert(msg);
+            return;
+        }
+
+        targetUserRow.setAttribute('data-status', 'inactive');
+        const statusCell = targetUserRow.querySelector('.status-cell');
+        const actionCell = targetUserRow.querySelector('.action-cell');
+        if (statusCell) statusCell.innerHTML = getStatusBadgeHtml(false);
+        if (actionCell) actionCell.innerHTML = buildActionButtonsHtml(username, false);
+
+        closeModal('deactivateUserModal');
+        targetUserRow = null;
+        filterUsers();
+        alert(`Đã vô hiệu hóa tài khoản "${username}".`);
+    } catch {
+        alert('Lỗi kết nối máy chủ khi vô hiệu hóa tài khoản.');
+    } finally {
+        isSavingUser = false;
+    }
+}
+
+async function activateUser(button) {
+    if (isSavingUser) return;
+    const row = button.closest('tr');
+    if (!row) return;
+
+    const id = row.getAttribute('data-id');
+    const username = row.getAttribute('data-username') || '';
+    const { activate } = getUserUrls();
+    const separator = activate.includes('?') ? '&' : '?';
+    const targetUrl = `${activate}${separator}id=${encodeURIComponent(id)}`;
+
+    isSavingUser = true;
+    try {
+        const res = await fetch(targetUrl, {
+            method: 'POST',
+            headers: {
+                'RequestVerificationToken': getAntiForgeryToken()
+            }
+        });
+
+        if (!res.ok) {
+            const msg = await parseErrorMessage(res, 'Không thể kích hoạt lại tài khoản.');
+            alert(msg);
+            return;
+        }
+
+        row.setAttribute('data-status', 'active');
+        const statusCell = row.getAttribute('data-status', 'active');
+        const actionCell = row.querySelector('.action-cell');
+        if (statusCell) statusCell.innerHTML = getStatusBadgeHtml(true);
+        if (actionCell) actionCell.innerHTML = buildActionButtonsHtml(username, true);
+
+        filterUsers();
+        alert(`Đã kích hoạt lại tài khoản "${username}".`);
+    } catch {
+        alert('Lỗi kết nối máy chủ khi kích hoạt tài khoản.');
+    } finally {
+        isSavingUser = false;
+    }
+}
+
+// --- TÌM KIẾM & LỌC ---
+function filterUsers() {
+    const keyword = (document.getElementById('searchUserInput')?.value || '').trim().toLowerCase();
+    const role = document.getElementById('userRoleFilter')?.value || '';
+    const status = document.getElementById('userStatusFilter')?.value || '';
+    const rows = document.querySelectorAll('#userTableBody tr');
+
+    rows.forEach(row => {
+        const username = (row.getAttribute('data-username') || '').toLowerCase();
+        const fullName = (row.getAttribute('data-fullname') || '').toLowerCase();
+        const email = (row.getAttribute('data-email') || '').toLowerCase();
+        const rowRole = row.getAttribute('data-role') || '';
+        const rowStatus = row.getAttribute('data-status') || '';
+
+        const matchKeyword = !keyword || username.includes(keyword) || fullName.includes(keyword) || email.includes(keyword);
+        const matchRole = !role || rowRole === role;
+        const matchStatus = !status || rowStatus === status;
+
+        const show = matchKeyword && matchRole && matchStatus;
+        row.style.display = show ? '' : 'none';
+    });
+
+    updatePaginationInfo();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    updatePaginationInfo();
+});

@@ -1,11 +1,15 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using WarehouseManagement.Models;
+using WarehouseManagement.Services;
 
 namespace WarehouseManagement.AppData.Repositories;
 
-public sealed class ProductRepository(WarehouseDbContext context)
+public sealed class ProductRepository(WarehouseDbContext context) : IProductStore
 {
+    public Task<List<Product>> GetAllAsync() =>
+        context.Products.AsNoTracking().OrderBy(product => product.Id).ToListAsync();
+
     public Task<List<Product>> GetActiveAsync() =>
         context.Products.AsNoTracking()
             .Where(product => product.Status == "ACTIVE")

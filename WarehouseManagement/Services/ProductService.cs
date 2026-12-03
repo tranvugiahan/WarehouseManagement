@@ -25,8 +25,25 @@ public enum UpdateProductResult
     UnitUnavailable
 }
 
-public sealed class ProductService(ProductRepository products)
+public interface IProductStore
 {
+    Task<List<Product>> GetAllAsync();
+    Task<List<Product>> GetActiveAsync();
+    Task<Product?> GetByIdAsync(int id);
+    Task<Product?> GetActiveByIdAsync(int id);
+    Task<Product?> GetForUpdateAsync(int id);
+    Task<bool> SkuOrBarcodeExistsAsync(string sku, string? barcode, int? exceptId = null);
+    Task<bool> CategoryIsActiveAsync(int categoryId);
+    Task<bool> UnitIsActiveAsync(int unitId);
+    Task<bool> DeactivateAsync(int id);
+    Task<bool> TryCreateAsync(Product product);
+    Task<bool> TrySaveChangesAsync();
+}
+
+public sealed class ProductService(IProductStore products)
+{
+    public Task<List<Product>> GetAllAsync() => products.GetAllAsync();
+
     public Task<List<Product>> GetActiveAsync() => products.GetActiveAsync();
 
     public Task<Product?> GetByIdAsync(int id) => products.GetByIdAsync(id);

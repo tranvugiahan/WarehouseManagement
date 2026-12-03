@@ -5,14 +5,13 @@
 <div class="page-header">
     <div>
         <h1 class="page-title">Xuất Hủy & Hỏng Hàng</h1>
-        <p class="page-subtitle">Quản lý và ghi nhận hàng hóa hư hỏng, vỡ bao bì, hoặc hết hạn sử dụng cần tiêu hủy</p>
+        <p class="page-subtitle">Quản lý phiếu nháp và ghi nhận hàng hóa hư hỏng, vỡ bao bì hoặc hết hạn sử dụng</p>
     </div>
-    <button class="btn btn-primary" onclick="openModal('createDamagedModal')">
+    <button type="button" class="btn btn-primary" onclick="openDraftModal('createDamagedModal')">
         <i class="fa-solid fa-plus"></i> Lập phiếu hủy hàng
     </button>
 </div>
 
-<!-- THANH TÌM KIẾM & BỘ LỌC -->
 <div class="card toolbar-card">
     <div class="toolbar">
         <div class="search-box">
@@ -20,6 +19,11 @@
             <input type="text" id="searchDamagedInput" placeholder="Tìm theo mã phiếu PH, tên sản phẩm, lý do..." onkeyup="filterDamaged()" />
         </div>
         <div class="filters">
+            <select id="damagedStatusFilter" onchange="filterDamaged()" class="form-select">
+                <option value="">Tất cả trạng thái</option>
+                <option value="draft">Nháp</option>
+                <option value="completed">Đã duyệt</option>
+            </select>
             <select id="damagedReasonFilter" onchange="filterDamaged()" class="form-select">
                 <option value="">Tất cả lý do</option>
                 <option value="Hết hạn">Hết hạn sử dụng</option>
@@ -30,7 +34,6 @@
     </div>
 </div>
 
-<!-- BẢNG DỮ LIỆU PHIẾU HỦY -->
 <div class="card table-card">
     <div class="table-responsive">
         <table class="data-table">
@@ -47,7 +50,31 @@
                 </tr>
             </thead>
             <tbody id="damagedTableBody">
-                <tr data-reason="Hết hạn">
+                <tr data-id="4"
+                    data-code="PH-2026-004"
+                    data-status="draft"
+                    data-type="EXPIRED"
+                    data-product="Mì Hảo Hảo Chua Cay"
+                    data-quantity="12"
+                    data-reason="Hết hạn sử dụng"
+                    data-note="Lô kiểm kê cuối tháng">
+                    <td class="font-mono"><strong>PH-2026-004</strong></td>
+                    <td class="font-medium">Mì Hảo Hảo Chua Cay</td>
+                    <td><span class="stock-badge out-stock">12 Gói</span></td>
+                    <td><span class="badge" style="background:#fee2e2; color:#b91c1c;">Hết hạn sử dụng</span></td>
+                    <td style="color:#64748b;">03/12/2026</td>
+                    <td>Nguyễn Quản Trị</td>
+                    <td><span class="status-badge" style="background:#e2e8f0; color:#334155;">Nháp</span></td>
+                    <td class="text-right">
+                        <button type="button" class="btn-action edit" title="Sửa phiếu nháp" onclick="openEditDamagedDraftModal(this)">
+                            <i class="fa-solid fa-pen-to-square"></i>
+                        </button>
+                        <button type="button" class="btn-action delete" title="Xóa phiếu nháp" onclick="openDeleteDamagedDraftModal(this)">
+                            <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
+                        </button>
+                    </td>
+                </tr>
+                <tr data-id="3" data-code="PH-2026-003" data-status="completed" data-reason="Hết hạn">
                     <td class="font-mono"><strong>PH-2026-003</strong></td>
                     <td class="font-medium">Sữa Tươi Tiệt Trùng 1L</td>
                     <td><span class="stock-badge out-stock">15 Hộp</span></td>
@@ -56,10 +83,10 @@
                     <td>Nguyễn Văn A</td>
                     <td><span class="status-badge status-completed">Đã hủy kho</span></td>
                     <td class="text-right">
-                        <button class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
+                        <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
                     </td>
                 </tr>
-                <tr data-reason="Hỏng bao bì">
+                <tr data-id="2" data-code="PH-2026-002" data-status="completed" data-reason="Hỏng bao bì">
                     <td class="font-mono"><strong>PH-2026-002</strong></td>
                     <td class="font-medium">Coca Cola Lon 330ml</td>
                     <td><span class="stock-badge out-stock">24 Lon</span></td>
@@ -68,44 +95,22 @@
                     <td>Trần Thị B</td>
                     <td><span class="status-badge status-completed">Đã hủy kho</span></td>
                     <td class="text-right">
-                        <button class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
-                    </td>
-                </tr>
-                <tr data-reason="Lỗi bảo quản">
-                    <td class="font-mono"><strong>PH-2026-001</strong></td>
-                    <td class="font-medium">Bánh Chocopie 12 Cái</td>
-                    <td><span class="stock-badge out-stock">6 Hộp</span></td>
-                    <td><span class="badge" style="background:#f1f5f9; color:#475569;">Bị ẩm mốc kho phụ</span></td>
-                    <td style="color:#64748b;">02/10/2026</td>
-                    <td>Nguyễn Văn A</td>
-                    <td><span class="status-badge status-completed">Đã hủy kho</span></td>
-                    <td class="text-right">
-                        <button class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
+                        <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
                     </td>
                 </tr>
             </tbody>
         </table>
     </div>
-
-    <!-- PHÂN TRANG -->
-    <div class="table-pagination">
-        <span class="pagination-info">Hiển thị 3 trên 3 phiếu hủy</span>
-        <div class="pagination-buttons">
-            <button class="btn-page" disabled><i class="fa-solid fa-chevron-left"></i></button>
-            <button class="btn-page active">1</button>
-            <button class="btn-page" disabled><i class="fa-solid fa-chevron-right"></i></button>
-        </div>
-    </div>
 </div>
 
-<!-- MODAL TẠO PHIẾU HỦY -->
+<!-- MODAL TẠO PHIẾU HỦY NHÁP -->
 <div id="createDamagedModal" class="modal-overlay">
     <div class="modal-container">
         <div class="modal-header">
-            <h3>Lập phiếu hủy / hỏng hàng mới</h3>
-            <button class="modal-close" onclick="closeModal('createDamagedModal')">&times;</button>
+            <h3>Lập phiếu hủy / hỏng hàng nháp</h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('createDamagedModal')">&times;</button>
         </div>
-        <form onsubmit="handleSaveDamaged(event)">
+        <form onsubmit="handleCreateDamagedDemo(event)">
             <div class="modal-body">
                 <div class="form-group">
                     <label class="form-label">Chọn sản phẩm cần hủy <span class="required">*</span></label>
@@ -116,7 +121,6 @@
                         <option>Bánh Chocopie 12 Cái (Tồn: 0)</option>
                     </select>
                 </div>
-
                 <div class="form-row">
                     <div class="form-group flex-1">
                         <label class="form-label">Số lượng tiêu hủy <span class="required">*</span></label>
@@ -132,46 +136,122 @@
                         </select>
                     </div>
                 </div>
-
                 <div class="form-group">
                     <label class="form-label">Biện pháp xử lý / Ghi chú</label>
                     <textarea class="form-input" rows="3" placeholder="Đổ bỏ, trả về nhà máy tái chế..."></textarea>
                 </div>
             </div>
-
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('createDamagedModal')">Hủy</button>
-                <button type="submit" class="btn btn-primary">Xác nhận xuất hủy</button>
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('createDamagedModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary">Lưu phiếu Nháp</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL SỬA PHIẾU HƯ HỎNG / HẾT HẠN NHÁP (UI-09) -->
+<div id="editDamagedModal" class="modal-overlay">
+    <div class="modal-container">
+        <div class="modal-header">
+            <h3>Sửa phiếu hư hỏng / hết hạn nháp <span id="editDamagedCodeLabel" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('editDamagedModal')">&times;</button>
+        </div>
+        <form id="editDamagedForm" method="post" asp-controller="ExportOrder" asp-action="EditDamagedDraft" novalidate onsubmit="return validateDamagedDraftForm(event)">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="editDamagedId" name="Id" value="" />
+            <div class="modal-body">
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label class="form-label">Trạng thái</label>
+                        <div><span class="status-badge" style="background:#e2e8f0; color:#334155;">Nháp</span></div>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label for="editDamagedType" class="form-label">Loại phiếu <span class="required">*</span></label>
+                        <select id="editDamagedType" name="Type" class="form-select" onchange="clearDraftFieldError(this)">
+                            <option value="">-- Chọn loại phiếu --</option>
+                            <option value="DAMAGE">Hư hỏng (DAMAGE)</option>
+                            <option value="EXPIRED">Hết hạn (EXPIRED)</option>
+                        </select>
+                        <small class="text-danger field-error d-block" id="editDamagedTypeError"></small>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="editDamagedProduct" class="form-label">Sản phẩm <span class="required">*</span></label>
+                    <select id="editDamagedProduct" name="ProductName" class="form-select" onchange="clearDraftFieldError(this)">
+                        <option value="">-- Chọn mặt hàng --</option>
+                        <option value="Coca Cola Lon 330ml">Coca Cola Lon 330ml</option>
+                        <option value="Mì Hảo Hảo Chua Cay">Mì Hảo Hảo Chua Cay</option>
+                        <option value="Bánh Chocopie 12 Cái">Bánh Chocopie 12 Cái</option>
+                    </select>
+                    <small class="text-danger field-error d-block" id="editDamagedProductError"></small>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label for="editDamagedQuantity" class="form-label">Số lượng <span class="required">*</span></label>
+                        <input type="number" id="editDamagedQuantity" name="Quantity" class="form-input" min="1" step="1" oninput="clearDraftFieldError(this)" />
+                        <small class="text-danger field-error d-block" id="editDamagedQuantityError"></small>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label for="editDamagedReason" class="form-label">Lý do <span class="required">*</span></label>
+                        <input type="text" id="editDamagedReason" name="Reason" class="form-input" oninput="clearDraftFieldError(this)" />
+                        <small class="text-danger field-error d-block" id="editDamagedReasonError"></small>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="editDamagedNote" class="form-label">Ghi chú xử lý</label>
+                    <textarea id="editDamagedNote" name="Note" class="form-input" rows="2"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('editDamagedModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary">Lưu thay đổi nháp</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL XÁC NHẬN XÓA PHIẾU HƯ HỎNG / HẾT HẠN NHÁP -->
+<div id="deleteDamagedDraftModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 460px;">
+        <div class="modal-header">
+            <h3>Xác nhận xóa phiếu Nháp</h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('deleteDamagedDraftModal')">&times;</button>
+        </div>
+        <form id="deleteDamagedDraftForm" method="post" asp-controller="ExportOrder" asp-action="DeleteDamagedDraft">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="deleteDamagedId" name="Id" value="" />
+            <div class="modal-body">
+                <p>Bạn có chắc chắn muốn xóa phiếu nháp <strong id="deleteDamagedCodeLabel"></strong> không? Thao tác này không thể hoàn tác.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('deleteDamagedDraftModal')">Hủy</button>
+                <button type="submit" class="btn btn-danger">Xóa phiếu Nháp</button>
             </div>
         </form>
     </div>
 </div>
 
 @section Scripts {
-<script>
-    function openModal(id) { document.getElementById(id).classList.add('show'); }
-    function closeModal(id) { document.getElementById(id).classList.remove('show'); }
-
-    function filterDamaged() {
-        const keyword = document.getElementById('searchDamagedInput').value.toLowerCase();
-        const reason = document.getElementById('damagedReasonFilter').value;
-        const rows = document.querySelectorAll('#damagedTableBody tr');
-
-        rows.forEach(row => {
-            const text = row.innerText.toLowerCase();
-            const rowReason = row.getAttribute('data-reason');
-
-            const matchText = text.includes(keyword);
-            const matchReason = !reason || rowReason === reason;
-
-            row.style.display = (matchText && matchReason) ? '' : 'none';
-        });
-    }
-
-    function handleSaveDamaged(e) {
-        e.preventDefault();
-        alert('Đã lập phiếu hủy hàng và trừ số lượng trong kho!');
-        closeModal('createDamagedModal');
-    }
-</script>
+    <script src="~/js/draft-order-management.js" asp-append-version="true"></script>
+    <script>
+        function filterDamaged() {
+            const keyword = document.getElementById('searchDamagedInput').value.toLowerCase();
+            const status = document.getElementById('damagedStatusFilter').value;
+            const reason = document.getElementById('damagedReasonFilter').value.toLowerCase();
+            document.querySelectorAll('#damagedTableBody tr').forEach(row => {
+                const matchText = row.innerText.toLowerCase().includes(keyword);
+                const matchStatus = !status || row.dataset.status === status;
+                const rowReason = (row.dataset.reason || row.innerText).toLowerCase();
+                const matchReason = !reason || rowReason.includes(reason);
+                row.style.display = (matchText && matchStatus && matchReason) ? '' : 'none';
+            });
+        }
+        function handleCreateDamagedDemo(e) {
+            e.preventDefault();
+            closeDraftModal('createDamagedModal');
+        }
+    </script>
 }

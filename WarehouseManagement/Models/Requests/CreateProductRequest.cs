@@ -42,7 +42,3 @@ public class CreateProductRequest : IValidatableObject
 }
 
 public sealed class UpdateProductRequest : CreateProductRequest;
-
-public sealed record ProductResponse(int Id, string Sku, string? Barcode, string Name,
-    int CategoryId, int UnitId, decimal CostPrice, decimal ExportPrice,
-    int MinimumStock, bool HasExpiry, string Status, DateTime CreatedAt);

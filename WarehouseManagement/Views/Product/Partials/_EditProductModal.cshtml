@@ -1,0 +1,105 @@
+@model WarehouseManagement.Models.ProductPageViewModel
+<!-- MODAL CẬP NHẬT SẢN PHẨM (TASK-BL10-01) -->
+<div id="editProductModal" class="modal-overlay">
+    <div class="modal-container">
+        <div class="modal-header">
+            <h3><i class="fa-solid fa-pen-to-square" style="margin-right:8px;"></i> Cập nhật sản phẩm</h3>
+            <button type="button" class="modal-close" onclick="closeModal('editProductModal')">&times;</button>
+        </div>
+        <form id="editProductForm" asp-controller="Product" asp-action="Update" method="post">
+            <input type="hidden" id="editProductId" name="id" value="@Model.EditingProductId" />
+            <div class="modal-body">
+                @if (Model.ActiveModal == "editProductModal")
+                {
+                    <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+                }
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="editSku">Mã SKU <span class="required">*</span></label>
+                        <input type="text" id="editSku" asp-for="Edit.Sku" required maxlength="50" class="form-input"
+                               placeholder="VD: SKU-SP-001" oninput="validateProductField('editSku')" />
+                        <span class="validation-error" asp-validation-for="Edit.Sku"></span>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="editBarcode">Barcode</label>
+                        <input type="text" id="editBarcode" asp-for="Edit.Barcode" maxlength="50" class="form-input"
+                               placeholder="VD: 8938505974192" oninput="validateProductField('editBarcode')" />
+                        <span class="validation-error" asp-validation-for="Edit.Barcode"></span>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="editName">Tên sản phẩm <span class="required">*</span></label>
+                    <input type="text" id="editName" asp-for="Edit.Name" required maxlength="200" class="form-input"
+                           placeholder="Nhập tên sản phẩm..." oninput="validateProductField('editName')" />
+                    <span class="validation-error" asp-validation-for="Edit.Name"></span>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="editCategoryId">Nhóm hàng <span class="required">*</span></label>
+                        <select id="editCategoryId" asp-for="Edit.CategoryId" required class="form-select"
+                                onchange="validateProductField('editCategoryId')">
+                            <option value="">-- Chọn nhóm hàng --</option>
+                            @foreach (var category in Model.Categories.Where(item => item.Status == "ACTIVE"))
+                            {
+                                <option value="@category.Id">@category.Name</option>
+                            }
+                        </select>
+                        <span class="validation-error" asp-validation-for="Edit.CategoryId"></span>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="editUnitId">Đơn vị tính <span class="required">*</span></label>
+                        <select id="editUnitId" asp-for="Edit.UnitId" required class="form-select"
+                                onchange="validateProductField('editUnitId')">
+                            <option value="">-- Chọn đơn vị tính --</option>
+                            @foreach (var unit in Model.Units.Where(item => item.Status == "ACTIVE"))
+                            {
+                                <option value="@unit.Id">@unit.Name</option>
+                            }
+
+                        </select>
+                        <span class="validation-error" asp-validation-for="Edit.UnitId"></span>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="editCostPrice">Giá nhập <span class="required">*</span></label>
+                        <input type="number" id="editCostPrice" asp-for="Edit.CostPrice" required class="form-input"
+                               placeholder="0" min="0" max="9999999999999.99" step="0.01"
+                               oninput="validateProductField('editCostPrice')" />
+                        <span class="validation-error" asp-validation-for="Edit.CostPrice"></span>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="editExportPrice">Giá xuất mặc định <span class="required">*</span></label>
+                        <input type="number" id="editExportPrice" asp-for="Edit.ExportPrice" required class="form-input"
+                               placeholder="0" min="0" max="9999999999999.99" step="0.01"
+                               oninput="validateProductField('editExportPrice')" />
+                        <span class="validation-error" asp-validation-for="Edit.ExportPrice"></span>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="editMinimumStock">Tồn tối thiểu <span class="required">*</span></label>
+                        <input type="number" id="editMinimumStock" asp-for="Edit.MinimumStock" required class="form-input"
+                               placeholder="0" min="0" step="1"
+                               oninput="validateProductField('editMinimumStock')" />
+                        <span class="validation-error" asp-validation-for="Edit.MinimumStock"></span>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="checkbox-label" for="editHasExpiry">
+                        <input type="checkbox" id="editHasExpiry" name="Edit.HasExpiry" value="true" checked="@(Model.Edit.HasExpiry == true)" />
+                        <input type="hidden" name="Edit.HasExpiry" value="false" />
+                        <span>Quản lý hạn sử dụng (<code>has_expiry</code>)</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('editProductModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Cập nhật sản phẩm</button>
+            </div>
+        </form>
+    </div>
+</div>

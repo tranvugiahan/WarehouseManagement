@@ -53,6 +53,18 @@ public sealed class UserAccountService(IUserStore users, IPasswordHasher<User> p
             : UpdateUserResult.Conflict;
     }
 
+    public async Task<UpdateUserResult> AssignRoleAsync(int userId, string role, int updatedBy)
+    {
+        var user = await users.FindByIdAsync(userId);
+        if (user is null)
+            return UpdateUserResult.NotFound;
+        if (userId == updatedBy && role != user.Role)
+            return UpdateUserResult.SelfRoleDenied;
+        user.Role = role;
+        return await users.UpdateAccountAsync(user, updatedBy, passwordChanged: false)
+            ? UpdateUserResult.Updated : UpdateUserResult.Conflict;
+    }
+
     public Task<DeactivateUserResult> DeactivateAsync(int userId, int deactivatedBy) =>
         userId == deactivatedBy
             ? Task.FromResult(DeactivateUserResult.SelfDenied)

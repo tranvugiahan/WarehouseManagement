@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using WarehouseManagement.AppData.Repositories;
 using WarehouseManagement.Models;
 using WarehouseManagement.Models.Requests;
@@ -24,11 +25,30 @@ public enum UpdateProductResult
     UnitUnavailable
 }
 
-public sealed class ProductService(ProductRepository products)
+public interface IProductStore
 {
+    Task<List<Product>> GetAllAsync();
+    Task<List<Product>> GetActiveAsync();
+    Task<Product?> GetByIdAsync(int id);
+    Task<Product?> GetActiveByIdAsync(int id);
+    Task<Product?> GetForUpdateAsync(int id);
+    Task<bool> SkuOrBarcodeExistsAsync(string sku, string? barcode, int? exceptId = null);
+    Task<bool> CategoryIsActiveAsync(int categoryId);
+    Task<bool> UnitIsActiveAsync(int unitId);
+    Task<bool> DeactivateAsync(int id);
+    Task<bool> TryCreateAsync(Product product);
+    Task<bool> TrySaveChangesAsync();
+}
+
+public sealed class ProductService(IProductStore products)
+{
+    public Task<List<Product>> GetAllAsync() => products.GetAllAsync();
+
     public Task<List<Product>> GetActiveAsync() => products.GetActiveAsync();
 
     public Task<Product?> GetByIdAsync(int id) => products.GetByIdAsync(id);
+
+    public Task<Product?> GetAvailableForTransactionAsync(int id) => products.GetActiveByIdAsync(id);
 
     public Task<bool> DeactivateAsync(int id) => products.DeactivateAsync(id);
 
@@ -73,9 +93,16 @@ public sealed class ProductService(ProductRepository products)
             return UpdateProductResult.UnitUnavailable;
 
         ApplyRequest(product, request, sku, barcode);
-        return await products.TrySaveChangesAsync()
-            ? UpdateProductResult.Updated
-            : UpdateProductResult.DuplicateSkuOrBarcode;
+        try
+        {
+            return await products.TrySaveChangesAsync()
+                ? UpdateProductResult.Updated
+                : UpdateProductResult.DuplicateSkuOrBarcode;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return UpdateProductResult.Inactive;
+        }
     }
 
     private static void ApplyRequest(Product product, CreateProductRequest request, string sku, string? barcode)

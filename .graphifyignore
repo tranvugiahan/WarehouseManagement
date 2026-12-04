@@ -1,9 +1,0 @@
-# Machine-specific configuration can contain credentials. Never index it.
-**/appsettings*.json
-**/secrets.json
-.env
-.env.*
-**/*.pfx
-**/*.bak
-**/*.mdf
-**/*.ldf

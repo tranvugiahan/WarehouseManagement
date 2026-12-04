@@ -16,4 +16,6 @@
 ## Dữ liệu và Graphify
 
 - Không ghi thông tin kết nối có mật khẩu vào `appsettings.json`; dùng User Secrets hoặc biến môi trường theo README.md.
+- Có thể dùng database chính để kiểm thử trong phạm vi người dùng yêu cầu. Ưu tiên dữ liệu thử tách biệt và giao dịch có rollback; tránh làm thay đổi dữ liệu nghiệp vụ hiện có và nêu rõ tác động còn lại nếu có.
+- Trước khi thêm, sửa hoặc xóa cấu trúc database hay các đối tượng quan trọng như bảng, cột, trigger, procedure, phải trình bày chính xác thay đổi, tác động và hỏi người dùng. Không tự ý chạy migration hoặc script thay đổi schema.
 - Graph hiện ở `graphify-out/graph.json`. Sau mỗi đợt sửa mã, chạy `graphify update .` từ thư mục chứa solution; báo nếu cập nhật thất bại.

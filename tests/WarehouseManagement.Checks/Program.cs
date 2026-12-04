@@ -17,13 +17,45 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Configuration;
 using WarehouseManagement.Controllers;
 using WarehouseManagement.AppData.Repositories;
 using WarehouseManagement.Models;
 using WarehouseManagement.Models.Requests;
 using WarehouseManagement.Services;
+
+if (Environment.GetEnvironmentVariable("WAREHOUSE_SQL_READONLY_CHECK") == "1")
+{
+    var configuration = new ConfigurationBuilder()
+        .SetBasePath(Path.GetFullPath("WarehouseManagement"))
+        .AddJsonFile("appsettings.json", optional: true)
+        .AddJsonFile("appsettings.Development.json", optional: true)
+        .AddUserSecrets<AuthController>(optional: true)
+        .AddEnvironmentVariables().Build();
+    var connection = configuration.GetConnectionString("WarehouseDb") ?? throw new InvalidOperationException("Missing database connection.");
+    await using var sqlDb = new WarehouseDbContext(new DbContextOptionsBuilder<WarehouseDbContext>().UseSqlServer(connection)
+        .AddInterceptors(new ReadOnlyCheckInterceptor()).Options);
+    var source = await sqlDb.ExportOrders.AsNoTracking().Include(o => o.ExportOrderDetails)
+        .FirstOrDefaultAsync(o => o.Status == "DRAFT" && o.ExportOrderDetails.Any());
+    if (source is null) throw new InvalidOperationException("No draft export with details available for the read-only check.");
+    var line = source.ExportOrderDetails.First();
+    var inventory = await sqlDb.Inventories.AsNoTracking().Where(i => i.ProductId == line.ProductId).Select(i => (int?)i.Quantity).SingleOrDefaultAsync();
+    if (inventory == int.MaxValue) throw new InvalidOperationException("Stock is too large for the read-only check.");
+    var request = new UpdateExportOrderRequest
+    {
+        ExportDate = source.ExportDate, Destination = source.Destination, Reason = source.Reason,
+        Details = [new() { Id = line.Id, Quantity = int.MaxValue, UnitPrice = line.UnitPrice }]
+    };
+    var result = await new OrderRepository(sqlDb).UpdateExportAsync(source.Id, request, true);
+    if (result != UpdateOrderResult.InsufficientStock) throw new InvalidOperationException($"Expected insufficient stock, got {result}.");
+    var unchanged = await sqlDb.ExportOrderDetails.AsNoTracking().SingleAsync(d => d.Id == line.Id);
+    if (unchanged.Quantity != line.Quantity || unchanged.UnitPrice != line.UnitPrice) throw new InvalidOperationException("Read-only check changed the order.");
+    Console.WriteLine("PASS: real SQL repository rejects an over-stock edit and preserves the original line.");
+    return;
+}
 
 // Tests use the real MVC controllers, Razor views, cookie handler and password hasher,
 // with in-memory repositories and a no-op transaction instead of SQL Server.
@@ -66,6 +98,8 @@ builder.Services.AddScoped<UserAccountService>();
 builder.Services.AddScoped<SupplierService>();
 builder.Services.AddScoped<UnitService>();
 builder.Services.AddScoped<ProductService>();
+builder.Services.AddScoped<OrderRepository>();
+builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<CategoryRepository>();
 builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped(typeof(CatalogRepository<>));
@@ -83,6 +117,93 @@ using var employee = Client(address);
 var passed = 0;
 try
 {
+    await Check("Export stock validation combines product lines and handles missing stock", () =>
+    {
+        var stock = new Dictionary<int, int> { [1] = 10, [2] = 3 };
+        Assert(OrderStockPolicy.FitsAvailableStock([(1, 4), (1, 6), (2, 3)], stock), "Available stock rejected.");
+        Assert(!OrderStockPolicy.FitsAvailableStock([(1, 5), (1, 6)], stock), "Combined quantity exceeded stock.");
+        Assert(!OrderStockPolicy.FitsAvailableStock([(3, 1)], stock), "Missing inventory accepted.");
+        Assert(!OrderStockPolicy.FitsAvailableStock([(1, int.MaxValue), (1, int.MaxValue)], stock), "Large combined quantity accepted.");
+        return Task.CompletedTask;
+    });
+    await Check("Reject requires manager role and a nonblank reason", async () =>
+    {
+        var service = new OrderService(null!);
+        ClaimsPrincipal UserWithRole(string role) => new(new ClaimsIdentity(new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, "1"), new Claim(ClaimTypes.Role, role)
+        }, "test"));
+        foreach (var isImport in new[] { true, false })
+        {
+            Assert(await service.RejectAsync(1, "reason", UserWithRole("EMPLOYEE"), isImport) == RejectOrderResult.Forbidden, "Employee could reject.");
+            Assert(await service.RejectAsync(1, " \t ", UserWithRole("MANAGER"), isImport) == RejectOrderResult.InvalidReason, "Blank reason accepted.");
+            Assert(await service.RejectAsync(1, new string('x', 501), UserWithRole("ADMIN"), isImport) == RejectOrderResult.InvalidReason, "Overlong reason accepted.");
+        }
+    });
+    await Check("Employee cannot approve import or export orders", async () =>
+    {
+        var service = new OrderService(null!);
+        var user = new ClaimsPrincipal(new ClaimsIdentity(new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, "2"), new Claim(ClaimTypes.Role, "EMPLOYEE")
+        }, "test"));
+        Assert(await service.ApproveAsync(1, user, true) == ApproveOrderResult.Forbidden, "Employee could approve imports.");
+        Assert(await service.ApproveAsync(1, user, false) == ApproveOrderResult.Forbidden, "Employee could approve exports.");
+    });
+    await Check("Order status policy allows only the specified transitions", () =>
+    {
+        string[] statuses = ["DRAFT", "PENDING", "APPROVED", "REJECTED", "CANCELLED"];
+        var allowed = new HashSet<(string, string)>
+        {
+            ("DRAFT", "PENDING"), ("PENDING", "APPROVED"), ("PENDING", "REJECTED"),
+            ("REJECTED", "DRAFT"), ("APPROVED", "CANCELLED")
+        };
+        foreach (var current in statuses)
+        {
+            Assert(OrderStatus.IsValid(current), $"Valid status {current} was rejected.");
+            foreach (var next in statuses)
+                Assert(OrderStatus.CanTransition(current, next) == allowed.Contains((current, next)), $"Incorrect transition {current} -> {next}.");
+        }
+        Assert(!OrderStatus.IsValid(null) && !OrderStatus.IsValid("UNKNOWN") && !OrderStatus.IsValid("draft"), "Invalid status was accepted.");
+        Assert(!OrderStatus.CanTransition(null, "PENDING") && !OrderStatus.CanTransition("DRAFT", "UNKNOWN"), "Invalid transition was accepted.");
+        return Task.CompletedTask;
+    });
+    await Check("New order details reject nonpositive quantities", async () =>
+    {
+        var service = new OrderService(null!);
+        var user = new ClaimsPrincipal(new ClaimsIdentity(new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, "1"), new Claim(ClaimTypes.Role, "EMPLOYEE")
+        }, "test"));
+        var import = new AddImportDetailsRequest { Details = [new() { ProductId = 1, Quantity = 0, UnitPrice = 10 }] };
+        var export = new AddExportDetailsRequest { Details = [new() { ProductId = 1, Quantity = -1 }] };
+        Assert(await service.AddImportDetailsAsync(1, import, user) == AddDetailsResult.Invalid, "Import accepted zero quantity.");
+        Assert(await service.AddExportDetailsAsync(1, export, user) == AddDetailsResult.Invalid, "Export accepted negative quantity.");
+    });
+    await Check("Order updates reject nonpositive detail quantities before storage", async () =>
+    {
+        var service = new OrderService(null!);
+        var user = new ClaimsPrincipal(new ClaimsIdentity(new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, "1"), new Claim(ClaimTypes.Role, "EMPLOYEE")
+        }, "test"));
+        var import = new UpdateImportOrderRequest { SupplierId = 1, ImportDate = DateOnly.FromDateTime(DateTime.Today), Details = [new() { Id = 1, Quantity = 0 }] };
+        var export = new UpdateExportOrderRequest { ExportDate = DateOnly.FromDateTime(DateTime.Today), Details = [new() { Id = 1, Quantity = -1 }] };
+        Assert(await service.UpdateImportAsync(1, import, user) == UpdateOrderResult.Invalid, "Import accepted zero quantity.");
+        Assert(await service.UpdateExportAsync(1, export, user) == UpdateOrderResult.Invalid, "Export accepted negative quantity.");
+    });
+    await Check("Anonymous users cannot submit orders", async () =>
+    {
+        using var anonymous = Client(address);
+        Assert((await Post(anonymous, "/ImportOrder/Submit/1", new())).StatusCode == HttpStatusCode.Redirect, "Anonymous import submit was not rejected.");
+        Assert((await Post(anonymous, "/ExportOrder/Submit/1", new())).StatusCode == HttpStatusCode.Redirect, "Anonymous export submit was not rejected.");
+        Assert((await Post(anonymous, "/ImportOrder/Copy/1", new())).StatusCode == HttpStatusCode.Redirect, "Anonymous import copy was not rejected.");
+        Assert((await Post(anonymous, "/ExportOrder/Copy/1", new())).StatusCode == HttpStatusCode.Redirect, "Anonymous export copy was not rejected.");
+        Assert((await Post(anonymous, "/ImportOrder/Delete/1", new())).StatusCode == HttpStatusCode.Redirect, "Anonymous import delete was not rejected.");
+        Assert((await Post(anonymous, "/ExportOrder/Delete/1", new())).StatusCode == HttpStatusCode.Redirect, "Anonymous export delete was not rejected.");
+        Assert((await Post(anonymous, "/ImportOrder/Update/1", new())).StatusCode == HttpStatusCode.Redirect, "Anonymous import update was not rejected.");
+        Assert((await Post(anonymous, "/ExportOrder/Update/1", new())).StatusCode == HttpStatusCode.Redirect, "Anonymous export update was not rejected.");
+    });
     await Check("Login page uses a normal MVC form; POST requires antiforgery", async () =>
     {
         var html = await admin.GetStringAsync("/Auth/Login");
@@ -703,4 +824,11 @@ sealed class CheckTransaction : IDbContextTransaction
     public Task RollbackAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     public void Dispose() { }
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+
+sealed class ReadOnlyCheckInterceptor : SaveChangesInterceptor
+{
+    public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+        DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+        throw new InvalidOperationException("Database writes are forbidden during this read-only check.");
 }

@@ -5,24 +5,24 @@
 <div class="page-header">
     <div>
         <h1 class="page-title">Phiếu Xuất Giao Hàng</h1>
-        <p class="page-subtitle">Xuất kho phân phối hàng hóa đến các chi nhánh, đại lý hoặc điểm giao nhận</p>
+        <p class="page-subtitle">Quản lý lập phiếu xuất nháp, gửi duyệt và xuất kho đến điểm giao nhận</p>
     </div>
-    <button class="btn btn-primary" onclick="openModal('createExportModal')">
+    <button type="button" class="btn btn-primary" onclick="openDraftModal('createExportModal')">
         <i class="fa-solid fa-plus"></i> Tạo phiếu xuất kho
     </button>
 </div>
 
-<!-- THANH TÌM KIẾM & BỘ LỌC -->
 <div class="card toolbar-card">
     <div class="toolbar">
         <div class="search-box">
             <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
-            <input type="text" id="searchExportInput" placeholder="Tìm theo mã PX, điểm đến, người nhận..." onkeyup="filterExports()" />
+            <input type="text" id="searchExportInput" placeholder="Tìm theo mã PX, nơi nhận, người lập..." onkeyup="filterExports()" />
         </div>
         <div class="filters">
             <select id="exportStatusFilter" onchange="filterExports()" class="form-select">
                 <option value="">Tất cả trạng thái</option>
-                <option value="pending">Chờ xuất kho</option>
+                <option value="draft">Nháp</option>
+                <option value="pending">Chờ duyệt</option>
                 <option value="completed">Đã xuất kho</option>
                 <option value="cancelled">Đã hủy</option>
             </select>
@@ -30,14 +30,13 @@
     </div>
 </div>
 
-<!-- BẢNG DỮ LIỆU PHIẾU XUẤT -->
 <div class="card table-card">
     <div class="table-responsive">
         <table class="data-table">
             <thead>
                 <tr>
                     <th>MÃ PHIẾU</th>
-                    <th>NƠI ĐẾN (ĐIỂM GIAO)</th>
+                    <th>NƠI NHẬN (ĐIỂM GIAO)</th>
                     <th>NGÀY XUẤT</th>
                     <th>NGƯỜI LẬP</th>
                     <th>TỔNG SỐ LƯỢNG</th>
@@ -46,20 +45,40 @@
                 </tr>
             </thead>
             <tbody id="exportTableBody">
-                <tr data-status="pending">
+                <tr data-id="16"
+                    data-code="PX-2026-016"
+                    data-status="draft"
+                    data-destination="Chi nhánh Quận 7"
+                    data-product="Coca Cola Lon 330ml"
+                    data-quantity="200"
+                    data-note="Giao buổi sáng">
+                    <td class="font-mono"><strong>PX-2026-016</strong></td>
+                    <td class="font-medium">Chi nhánh Quận 7</td>
+                    <td style="color:#64748b;">03/12/2026</td>
+                    <td>Nguyễn Quản Trị</td>
+                    <td><strong>200 Lon</strong></td>
+                    <td><span class="status-badge" style="background:#e2e8f0; color:#334155;">Nháp</span></td>
+                    <td class="text-right">
+                        <button type="button" class="btn-action edit" title="Sửa phiếu nháp" onclick="openEditExportDraftModal(this)">
+                            <i class="fa-solid fa-pen-to-square"></i>
+                        </button>
+                        <button type="button" class="btn-action delete" title="Xóa phiếu nháp" onclick="openDeleteExportDraftModal(this)">
+                            <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
+                        </button>
+                    </td>
+                </tr>
+                <tr data-id="15" data-code="PX-2026-015" data-status="pending">
                     <td class="font-mono"><strong>PX-2026-015</strong></td>
                     <td class="font-medium">Đại lý Miền Đông - Thủ Đức</td>
                     <td style="color:#64748b;">13/10/2026</td>
                     <td>Lê Hoàng Nam</td>
                     <td><strong>350 Lon / Thùng</strong></td>
-                    <td><span class="status-badge status-pending">Chờ xuất kho</span></td>
+                    <td><span class="status-badge status-pending">Chờ duyệt</span></td>
                     <td class="text-right">
-                        <button class="btn-action" title="Xác nhận xuất kho" onclick="alert('Đã trừ tồn kho và hoàn tất xuất hàng!')"><i class="fa-solid fa-check" style="color:#16a34a;"></i></button>
-                        <button class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
-                        <button class="btn-action delete" title="Hủy"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
+                        <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
                     </td>
                 </tr>
-                <tr data-status="completed">
+                <tr data-id="14" data-code="PX-2026-014" data-status="completed">
                     <td class="font-mono"><strong>PX-2026-014</strong></td>
                     <td class="font-medium">Chi nhánh Cửa hàng Quận 1</td>
                     <td style="color:#64748b;">11/10/2026</td>
@@ -67,57 +86,33 @@
                     <td><strong>800 Thùng</strong></td>
                     <td><span class="status-badge status-completed">Đã xuất kho</span></td>
                     <td class="text-right">
-                        <button class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
-                        <button class="btn-action" title="In phiếu giao"><i class="fa-solid fa-print"></i></button>
-                    </td>
-                </tr>
-                <tr data-status="completed">
-                    <td class="font-mono"><strong>PX-2026-013</strong></td>
-                    <td class="font-medium">Kho trung chuyển Bình Dương</td>
-                    <td style="color:#64748b;">08/10/2026</td>
-                    <td>Trần Thị B</td>
-                    <td><strong>1,200 Lon</strong></td>
-                    <td><span class="status-badge status-completed">Đã xuất kho</span></td>
-                    <td class="text-right">
-                        <button class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
-                        <button class="btn-action" title="In phiếu giao"><i class="fa-solid fa-print"></i></button>
+                        <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
                     </td>
                 </tr>
             </tbody>
         </table>
     </div>
-
-    <!-- PHÂN TRANG -->
-    <div class="table-pagination">
-        <span class="pagination-info">Hiển thị 3 trên 3 phiếu xuất</span>
-        <div class="pagination-buttons">
-            <button class="btn-page" disabled><i class="fa-solid fa-chevron-left"></i></button>
-            <button class="btn-page active">1</button>
-            <button class="btn-page" disabled><i class="fa-solid fa-chevron-right"></i></button>
-        </div>
-    </div>
 </div>
 
-<!-- MODAL TẠO PHIẾU XUẤT -->
+<!-- MODAL TẠO PHIẾU XUẤT NHÁP -->
 <div id="createExportModal" class="modal-overlay">
     <div class="modal-container" style="max-width: 700px;">
         <div class="modal-header">
-            <h3>Lập phiếu xuất giao hàng mới</h3>
-            <button class="modal-close" onclick="closeModal('createExportModal')">&times;</button>
+            <h3>Lập phiếu xuất giao hàng nháp</h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('createExportModal')">&times;</button>
         </div>
-        <form onsubmit="handleSaveExport(event)">
+        <form onsubmit="handleCreateExportDemo(event)">
             <div class="modal-body">
                 <div class="form-row">
                     <div class="form-group flex-1">
                         <label class="form-label">Mã phiếu xuất</label>
-                        <input type="text" class="form-input" value="PX-2026-016" readonly style="background:#f1f5f9;" />
+                        <input type="text" class="form-input" value="PX-2026-017" readonly style="background:#f1f5f9;" />
                     </div>
                     <div class="form-group flex-2">
                         <label class="form-label">Nơi nhận / Điểm giao hàng <span class="required">*</span></label>
                         <input type="text" class="form-input" placeholder="Tên chi nhánh, đại lý, địa chỉ nhận..." required />
                     </div>
                 </div>
-
                 <div class="form-row">
                     <div class="form-group flex-2">
                         <label class="form-label">Sản phẩm xuất kho</label>
@@ -132,46 +127,110 @@
                         <input type="number" class="form-input" placeholder="0" min="1" required />
                     </div>
                 </div>
-
                 <div class="form-group">
                     <label class="form-label">Ghi chú vận chuyển</label>
                     <input type="text" class="form-input" placeholder="Biển số xe, người vận chuyển..." />
                 </div>
             </div>
-
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('createExportModal')">Hủy</button>
-                <button type="submit" class="btn btn-primary">Xác nhận tạo phiếu</button>
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('createExportModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary">Lưu phiếu Nháp</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL SỬA PHIẾU XUẤT NHÁP (UI-08) -->
+<div id="editExportModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 700px;">
+        <div class="modal-header">
+            <h3>Sửa phiếu xuất giao hàng nháp <span id="editExportCodeLabel" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('editExportModal')">&times;</button>
+        </div>
+        <form id="editExportForm" method="post" asp-controller="ExportOrder" asp-action="EditDraft" novalidate onsubmit="return validateExportDraftForm(event)">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="editExportId" name="Id" value="" />
+            <div class="modal-body">
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label class="form-label">Trạng thái</label>
+                        <div><span class="status-badge" style="background:#e2e8f0; color:#334155;">Nháp</span></div>
+                    </div>
+                    <div class="form-group flex-2">
+                        <label for="editExportDestination" class="form-label">Nơi nhận / Điểm giao hàng <span class="required">*</span></label>
+                        <input type="text" id="editExportDestination" name="Destination" class="form-input" oninput="clearDraftFieldError(this)" />
+                        <small class="text-danger field-error d-block" id="editExportDestinationError"></small>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group flex-2">
+                        <label for="editExportProduct" class="form-label">Sản phẩm xuất kho <span class="required">*</span></label>
+                        <select id="editExportProduct" name="ProductName" class="form-select" onchange="updateExportAvailableStock(this); clearDraftFieldError(this);">
+                            <option value="" data-stock="0">-- Chọn sản phẩm --</option>
+                            <option value="Coca Cola Lon 330ml" data-stock="1250">Coca Cola Lon 330ml</option>
+                            <option value="Mì Hảo Hảo Chua Cay" data-stock="18">Mì Hảo Hảo Chua Cay</option>
+                            <option value="Nước Mắm Nam Ngư 500ml" data-stock="340">Nước Mắm Nam Ngư 500ml</option>
+                        </select>
+                        <small class="text-muted d-block" id="editExportAvailableStock">Tồn khả dụng: 0</small>
+                        <small class="text-danger field-error d-block" id="editExportProductError"></small>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label for="editExportQuantity" class="form-label">Số lượng xuất <span class="required">*</span></label>
+                        <input type="number" id="editExportQuantity" name="Quantity" class="form-input" min="1" step="1" oninput="clearDraftFieldError(this)" />
+                        <small class="text-danger field-error d-block" id="editExportQuantityError"></small>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="editExportNote" class="form-label">Ghi chú vận chuyển</label>
+                    <input type="text" id="editExportNote" name="Note" class="form-input" />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('editExportModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary">Lưu thay đổi nháp</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL XÁC NHẬN XÓA PHIẾU XUẤT NHÁP -->
+<div id="deleteExportDraftModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 460px;">
+        <div class="modal-header">
+            <h3>Xác nhận xóa phiếu Nháp</h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('deleteExportDraftModal')">&times;</button>
+        </div>
+        <form id="deleteExportDraftForm" method="post" asp-controller="ExportOrder" asp-action="DeleteDraft">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="deleteExportId" name="Id" value="" />
+            <div class="modal-body">
+                <p>Bạn có chắc chắn muốn xóa phiếu xuất nháp <strong id="deleteExportCodeLabel"></strong> không? Thao tác này không thể hoàn tác.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('deleteExportDraftModal')">Hủy</button>
+                <button type="submit" class="btn btn-danger">Xóa phiếu Nháp</button>
             </div>
         </form>
     </div>
 </div>
 
 @section Scripts {
-<script>
-    function openModal(id) { document.getElementById(id).classList.add('show'); }
-    function closeModal(id) { document.getElementById(id).classList.remove('show'); }
-
-    function filterExports() {
-        const keyword = document.getElementById('searchExportInput').value.toLowerCase();
-        const status = document.getElementById('exportStatusFilter').value;
-        const rows = document.querySelectorAll('#exportTableBody tr');
-
-        rows.forEach(row => {
-            const text = row.innerText.toLowerCase();
-            const rowStatus = row.getAttribute('data-status');
-
-            const matchText = text.includes(keyword);
-            const matchStatus = !status || rowStatus === status;
-
-            row.style.display = (matchText && matchStatus) ? '' : 'none';
-        });
-    }
-
-    function handleSaveExport(e) {
-        e.preventDefault();
-        alert('Đã tạo phiếu xuất kho thành công!');
-        closeModal('createExportModal');
-    }
-</script>
+    <script src="~/js/draft-order-management.js" asp-append-version="true"></script>
+    <script>
+        function filterExports() {
+            const keyword = document.getElementById('searchExportInput').value.toLowerCase();
+            const status = document.getElementById('exportStatusFilter').value;
+            document.querySelectorAll('#exportTableBody tr').forEach(row => {
+                const matchText = row.innerText.toLowerCase().includes(keyword);
+                const matchStatus = !status || row.dataset.status === status;
+                row.style.display = (matchText && matchStatus) ? '' : 'none';
+            });
+        }
+        function handleCreateExportDemo(e) {
+            e.preventDefault();
+            closeDraftModal('createExportModal');
+        }
+    </script>
 }

@@ -5,14 +5,13 @@
 <div class="page-header">
     <div>
         <h1 class="page-title">Phiếu Nhập Kho</h1>
-        <p class="page-subtitle">Quy trình nhập kho 2 bước: Lập đơn & Xác nhận kiểm đếm nhập hàng thực tế</p>
+        <p class="page-subtitle">Quản lý lập phiếu nháp, gửi duyệt và xác nhận nhập hàng thực tế</p>
     </div>
-    <button class="btn btn-primary" onclick="openModal('createImportModal')">
+    <button type="button" class="btn btn-primary" onclick="openDraftModal('createImportModal')">
         <i class="fa-solid fa-plus"></i> Tạo phiếu nhập kho
     </button>
 </div>
 
-<!-- THANH TÌM KIẾM & BỘ LỌC -->
 <div class="card toolbar-card">
     <div class="toolbar">
         <div class="search-box">
@@ -22,7 +21,8 @@
         <div class="filters">
             <select id="importStatusFilter" onchange="filterImports()" class="form-select">
                 <option value="">Tất cả trạng thái</option>
-                <option value="pending">Chờ kiểm đếm / Chờ duyệt</option>
+                <option value="draft">Nháp</option>
+                <option value="pending">Chờ duyệt</option>
                 <option value="completed">Đã nhập kho</option>
                 <option value="cancelled">Đã hủy</option>
             </select>
@@ -30,7 +30,6 @@
     </div>
 </div>
 
-<!-- BẢNG DỮ LIỆU PHIẾU NHẬP -->
 <div class="card table-card">
     <div class="table-responsive">
         <table class="data-table">
@@ -47,21 +46,45 @@
                 </tr>
             </thead>
             <tbody id="importTableBody">
-                <tr data-status="pending">
+                <tr data-id="6"
+                    data-code="PN-2026-006"
+                    data-status="draft"
+                    data-supplier="Acecook Việt Nam"
+                    data-product="Mì Hảo Hảo Chua Cay (SKU-MI-HAOHAO)"
+                    data-quantity="120"
+                    data-price="95000"
+                    data-mfg="2026-11-15"
+                    data-exp="2027-05-15"
+                    data-note="Nhập bổ sung hàng tuần">
+                    <td class="font-mono"><strong>PN-2026-006</strong></td>
+                    <td class="font-medium">Acecook Việt Nam</td>
+                    <td style="color:#64748b;">03/12/2026</td>
+                    <td>Nguyễn Quản Trị</td>
+                    <td><strong>120 Thùng</strong></td>
+                    <td>11,400,000 ₫</td>
+                    <td><span class="status-badge" style="background:#e2e8f0; color:#334155;">Nháp</span></td>
+                    <td class="text-right">
+                        <button type="button" class="btn-action edit" title="Sửa phiếu nháp" onclick="openEditImportDraftModal(this)">
+                            <i class="fa-solid fa-pen-to-square"></i>
+                        </button>
+                        <button type="button" class="btn-action delete" title="Xóa phiếu nháp" onclick="openDeleteImportDraftModal(this)">
+                            <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
+                        </button>
+                    </td>
+                </tr>
+                <tr data-id="5" data-code="PN-2026-005" data-status="pending">
                     <td class="font-mono"><strong>PN-2026-005</strong></td>
                     <td class="font-medium">Acecook Việt Nam</td>
                     <td style="color:#64748b;">12/10/2026</td>
                     <td>Nguyễn Văn A</td>
                     <td><strong>500 Thùng</strong></td>
                     <td>56,000,000 ₫</td>
-                    <td><span class="status-badge status-pending">Chờ kiểm đếm</span></td>
+                    <td><span class="status-badge status-pending">Chờ duyệt</span></td>
                     <td class="text-right">
-                        <button class="btn-action" title="Duyệt nhập kho" onclick="alert('Đã duyệt xác nhận nhập kho!')"><i class="fa-solid fa-check" style="color:#16a34a;"></i></button>
-                        <button class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
-                        <button class="btn-action delete" title="Hủy phiếu"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
+                        <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
                     </td>
                 </tr>
-                <tr data-status="completed">
+                <tr data-id="4" data-code="PN-2026-004" data-status="completed">
                     <td class="font-mono"><strong>PN-2026-004</strong></td>
                     <td class="font-medium">Coca-Cola VN</td>
                     <td style="color:#64748b;">10/10/2026</td>
@@ -70,24 +93,10 @@
                     <td>17,000,000 ₫</td>
                     <td><span class="status-badge status-completed">Đã nhập kho</span></td>
                     <td class="text-right">
-                        <button class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
-                        <button class="btn-action" title="In phiếu"><i class="fa-solid fa-print"></i></button>
+                        <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
                     </td>
                 </tr>
-                <tr data-status="completed">
-                    <td class="font-mono"><strong>PN-2026-003</strong></td>
-                    <td class="font-medium">Orion Vina</td>
-                    <td style="color:#64748b;">05/10/2026</td>
-                    <td>Trần Thị B</td>
-                    <td><strong>300 Hộp</strong></td>
-                    <td>14,400,000 ₫</td>
-                    <td><span class="status-badge status-completed">Đã nhập kho</span></td>
-                    <td class="text-right">
-                        <button class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
-                        <button class="btn-action" title="In phiếu"><i class="fa-solid fa-print"></i></button>
-                    </td>
-                </tr>
-                <tr data-status="cancelled">
+                <tr data-id="2" data-code="PN-2026-002" data-status="cancelled">
                     <td class="font-mono"><strong>PN-2026-002</strong></td>
                     <td class="font-medium">Coca-Cola VN</td>
                     <td style="color:#64748b;">01/10/2026</td>
@@ -96,37 +105,27 @@
                     <td>850,000 ₫</td>
                     <td><span class="status-badge status-cancelled">Đã hủy</span></td>
                     <td class="text-right">
-                        <button class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
+                        <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
                     </td>
                 </tr>
             </tbody>
         </table>
     </div>
-
-    <!-- PHÂN TRANG -->
-    <div class="table-pagination">
-        <span class="pagination-info">Hiển thị 4 trên 4 phiếu nhập</span>
-        <div class="pagination-buttons">
-            <button class="btn-page" disabled><i class="fa-solid fa-chevron-left"></i></button>
-            <button class="btn-page active">1</button>
-            <button class="btn-page" disabled><i class="fa-solid fa-chevron-right"></i></button>
-        </div>
-    </div>
 </div>
 
-<!-- MODAL TẠO PHIẾU NHẬP -->
+<!-- MODAL TẠO PHIẾU NHẬP NHÁP -->
 <div id="createImportModal" class="modal-overlay">
     <div class="modal-container" style="max-width: 700px;">
         <div class="modal-header">
-            <h3>Tạo phiếu nhập kho mới</h3>
-            <button class="modal-close" onclick="closeModal('createImportModal')">&times;</button>
+            <h3>Tạo phiếu nhập kho nháp</h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('createImportModal')">&times;</button>
         </div>
-        <form onsubmit="handleSaveImport(event)">
+        <form onsubmit="handleCreateImportDemo(event)">
             <div class="modal-body">
                 <div class="form-row">
                     <div class="form-group flex-1">
                         <label class="form-label">Mã phiếu nhập</label>
-                        <input type="text" class="form-input" value="PN-2026-006" readonly style="background:#f1f5f9;" />
+                        <input type="text" class="form-input" value="PN-2026-007" readonly style="background:#f1f5f9;" />
                     </div>
                     <div class="form-group flex-2">
                         <label class="form-label">Chọn Nhà cung cấp <span class="required">*</span></label>
@@ -138,7 +137,6 @@
                         </select>
                     </div>
                 </div>
-
                 <div class="form-row">
                     <div class="form-group flex-2">
                         <label class="form-label">Sản phẩm nhập</label>
@@ -149,60 +147,146 @@
                         </select>
                     </div>
                     <div class="form-group flex-1">
-                        <label class="form-label">Số lượng nhập</label>
+                        <label class="form-label">Số lượng nhập <span class="required">*</span></label>
                         <input type="number" class="form-input" placeholder="0" min="1" required />
                     </div>
                     <div class="form-group flex-1">
                         <label class="form-label">Đơn giá nhập</label>
-                        <input type="number" class="form-input" placeholder="0" />
+                        <input type="number" class="form-input" placeholder="0" min="0" />
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label class="form-label">NSX (nếu có HSD)</label>
+                        <input type="date" class="form-input" />
+                    </div>
+                    <div class="form-group flex-1">
+                        <label class="form-label">HSD (nếu có HSD)</label>
+                        <input type="date" class="form-input" />
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('createImportModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary">Lưu phiếu Nháp</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL SỬA PHIẾU NHẬP NHÁP (UI-07) -->
+<div id="editImportModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 720px;">
+        <div class="modal-header">
+            <h3>Sửa phiếu nhập nháp <span id="editImportCodeLabel" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('editImportModal')">&times;</button>
+        </div>
+        <form id="editImportForm" method="post" asp-controller="ImportOrder" asp-action="EditDraft" novalidate onsubmit="return validateImportDraftForm(event)">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="editImportId" name="Id" value="" />
+            <div class="modal-body">
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label class="form-label">Trạng thái</label>
+                        <div><span class="status-badge" style="background:#e2e8f0; color:#334155;">Nháp</span></div>
+                    </div>
+                    <div class="form-group flex-2">
+                        <label for="editImportSupplier" class="form-label">Nhà cung cấp <span class="required">*</span></label>
+                        <select id="editImportSupplier" name="SupplierName" class="form-select" onchange="clearDraftFieldError(this)">
+                            <option value="">-- Chọn nhà cung cấp --</option>
+                            <option value="Coca-Cola Việt Nam">Coca-Cola Việt Nam</option>
+                            <option value="Acecook Việt Nam">Acecook Việt Nam</option>
+                            <option value="Orion Vina">Orion Vina</option>
+                        </select>
+                        <small class="text-danger field-error d-block" id="editImportSupplierError"></small>
                     </div>
                 </div>
 
                 <div class="form-row">
-                    <div class="form-group flex-1">
-                        <label class="form-label">Hạn sử dụng lô hàng (Nếu có)</label>
-                        <input type="date" class="form-input" />
-                    </div>
                     <div class="form-group flex-2">
-                        <label class="form-label">Ghi chú phiếu nhập</label>
-                        <input type="text" class="form-input" placeholder="Lý do nhập, số hóa đơn đỏ..." />
+                        <label for="editImportProduct" class="form-label">Sản phẩm nhập <span class="required">*</span></label>
+                        <select id="editImportProduct" name="ProductName" class="form-select" onchange="toggleImportExpiryFields(this); clearDraftFieldError(this);">
+                            <option value="" data-has-expiry="false">-- Chọn sản phẩm --</option>
+                            <option value="Coca Cola Lon 330ml (SKU-COCA-330)" data-has-expiry="false">Coca Cola Lon 330ml (SKU-COCA-330)</option>
+                            <option value="Mì Hảo Hảo Chua Cay (SKU-MI-HAOHAO)" data-has-expiry="true">Mì Hảo Hảo Chua Cay (SKU-MI-HAOHAO) - Có HSD</option>
+                            <option value="Bánh Chocopie 12 Cái (SKU-BANH-CHOCO)" data-has-expiry="true">Bánh Chocopie 12 Cái (SKU-BANH-CHOCO) - Có HSD</option>
+                        </select>
+                        <small class="text-danger field-error d-block" id="editImportProductError"></small>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label for="editImportQuantity" class="form-label">Số lượng nhập <span class="required">*</span></label>
+                        <input type="number" id="editImportQuantity" name="Quantity" class="form-input" min="1" step="1" oninput="clearDraftFieldError(this)" />
+                        <small class="text-danger field-error d-block" id="editImportQuantityError"></small>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label for="editImportPrice" class="form-label">Đơn giá nhập</label>
+                        <input type="number" id="editImportPrice" name="UnitPrice" class="form-input" min="0" oninput="clearDraftFieldError(this)" />
+                        <small class="text-danger field-error d-block" id="editImportPriceError"></small>
                     </div>
                 </div>
-            </div>
 
+                <div class="form-row" id="editImportExpiryRow">
+                    <div class="form-group flex-1">
+                        <label for="editImportMfgDate" class="form-label">NSX <span class="required expiry-req" style="display:none;">*</span></label>
+                        <input type="date" id="editImportMfgDate" name="ManufactureDate" class="form-input" onchange="clearDraftFieldError(this)" />
+                        <small class="text-danger field-error d-block" id="editImportMfgDateError"></small>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label for="editImportExpDate" class="form-label">HSD <span class="required expiry-req" style="display:none;">*</span></label>
+                        <input type="date" id="editImportExpDate" name="ExpiryDate" class="form-input" onchange="clearDraftFieldError(this)" />
+                        <small class="text-danger field-error d-block" id="editImportExpDateError"></small>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="editImportNote" class="form-label">Ghi chú phiếu nhập</label>
+                    <input type="text" id="editImportNote" name="Note" class="form-input" />
+                </div>
+            </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('createImportModal')">Hủy</button>
-                <button type="submit" class="btn btn-primary">Lưu phiếu nhập (Chờ duyệt)</button>
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('editImportModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary">Lưu thay đổi nháp</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL XÁC NHẬN XÓA PHIẾU NHẬP NHÁP -->
+<div id="deleteImportDraftModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 460px;">
+        <div class="modal-header">
+            <h3>Xác nhận xóa phiếu Nháp</h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('deleteImportDraftModal')">&times;</button>
+        </div>
+        <form id="deleteImportDraftForm" method="post" asp-controller="ImportOrder" asp-action="DeleteDraft">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="deleteImportId" name="Id" value="" />
+            <div class="modal-body">
+                <p>Bạn có chắc chắn muốn xóa phiếu nhập nháp <strong id="deleteImportCodeLabel"></strong> không? Thao tác này không thể hoàn tác.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('deleteImportDraftModal')">Hủy</button>
+                <button type="submit" class="btn btn-danger">Xóa phiếu Nháp</button>
             </div>
         </form>
     </div>
 </div>
 
 @section Scripts {
-<script>
-    function openModal(id) { document.getElementById(id).classList.add('show'); }
-    function closeModal(id) { document.getElementById(id).classList.remove('show'); }
-
-    function filterImports() {
-        const keyword = document.getElementById('searchImportInput').value.toLowerCase();
-        const status = document.getElementById('importStatusFilter').value;
-        const rows = document.querySelectorAll('#importTableBody tr');
-
-        rows.forEach(row => {
-            const text = row.innerText.toLowerCase();
-            const rowStatus = row.getAttribute('data-status');
-
-            const matchText = text.includes(keyword);
-            const matchStatus = !status || rowStatus === status;
-
-            row.style.display = (matchText && matchStatus) ? '' : 'none';
-        });
-    }
-
-    function handleSaveImport(e) {
-        e.preventDefault();
-        alert('Tạo phiếu nhập kho thành công! Đang ở trạng thái Chờ kiểm đếm.');
-        closeModal('createImportModal');
-    }
-</script>
+    <script src="~/js/draft-order-management.js" asp-append-version="true"></script>
+    <script>
+        function filterImports() {
+            const keyword = document.getElementById('searchImportInput').value.toLowerCase();
+            const status = document.getElementById('importStatusFilter').value;
+            document.querySelectorAll('#importTableBody tr').forEach(row => {
+                const matchText = row.innerText.toLowerCase().includes(keyword);
+                const matchStatus = !status || row.dataset.status === status;
+                row.style.display = (matchText && matchStatus) ? '' : 'none';
+            });
+        }
+        function handleCreateImportDemo(e) {
+            e.preventDefault();
+            closeDraftModal('createImportModal');
+        }
+    </script>
 }

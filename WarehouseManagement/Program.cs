@@ -24,6 +24,8 @@ builder.Services.AddScoped<CategoryRepository>();
 builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped<IProductStore, ProductRepository>();
 builder.Services.AddScoped<ProductService>();
+builder.Services.AddScoped<OrderRepository>();
+builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<ISupplierStore, SupplierRepository>();
 builder.Services.AddScoped<SupplierService>();
 builder.Services.AddScoped<IUnitStore, UnitRepository>();

@@ -1,5 +1,3 @@
-@model List<WarehouseManagement.Models.Unit>
-
 @{
     ViewData["Title"] = "Nhóm hàng & Đơn vị tính";
 }
@@ -93,49 +91,58 @@
             <table class="data-table">
                 <thead>
                     <tr>
+                        <th>MÃ ĐVT</th>
                         <th>TÊN ĐƠN VỊ TÍNH</th>
-                        <th>TRẠNG THÁI</th>
+                        <th>GHI CHÚ / MÔ TẢ</th>
                         <th class="text-right">THAO TÁC</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var unit in Model)
-                    {
-                        <tr>
-                            <td class="font-medium">@unit.Name</td>
-                            <td>
-                                @if (unit.Status == "ACTIVE")
-                                {
-                                    <span class="badge badge-success">Đang sử dụng</span>
-                                }
-                                else
-                                {
-                                    <span class="badge badge-gray">Ngừng sử dụng</span>
-                                }
-                            </td>
-                            <td class="text-right">
-                                <button type="button"
-                                        class="btn-action edit"
-                                        onclick="openEditUnit(@unit.Id, '@Html.Raw(System.Text.Json.JsonSerializer.Serialize(unit.Name))', '@unit.Status')">
-                                    <i class="fa-solid fa-pen-to-square"></i>
-                                </button>
-
-                                @if (unit.Status == "ACTIVE")
-                                {
-                                    <form asp-controller="Unit"
-                                          asp-action="Deactivate"
-                                          asp-route-id="@unit.Id"
-                                          method="post"
-                                          style="display:inline">
-                                        <button type="submit" class="btn-action delete"
-                                                onclick="return confirm('Ngừng sử dụng đơn vị tính này?')">
-                                            Ngừng sử dụng
-                                        </button>
-                                    </form>
-                                }
-                            </td>
-                        </tr>
-                    }
+                    <tr>
+                        <td class="font-mono"><strong>UNIT-LON</strong></td>
+                        <td class="font-medium">Lon</td>
+                        <td>Đơn vị cho đồ uống đóng lon (330ml)</td>
+                        <td class="text-right">
+                            <button class="btn-action edit"><i class="fa-solid fa-pen-to-square"></i></button>
+                            <button class="btn-action delete"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="font-mono"><strong>UNIT-CHAI</strong></td>
+                        <td class="font-medium">Chai</td>
+                        <td>Chai thủy tinh hoặc chai nhựa</td>
+                        <td class="text-right">
+                            <button class="btn-action edit"><i class="fa-solid fa-pen-to-square"></i></button>
+                            <button class="btn-action delete"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="font-mono"><strong>UNIT-THUNG</strong></td>
+                        <td class="font-medium">Thùng</td>
+                        <td>Quy cách đóng thùng carton (24 lon hoặc 30 gói)</td>
+                        <td class="text-right">
+                            <button class="btn-action edit"><i class="fa-solid fa-pen-to-square"></i></button>
+                            <button class="btn-action delete"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="font-mono"><strong>UNIT-HOP</strong></td>
+                        <td class="font-medium">Hộp</td>
+                        <td>Hộp giấy hoặc hộp thiếc</td>
+                        <td class="text-right">
+                            <button class="btn-action edit"><i class="fa-solid fa-pen-to-square"></i></button>
+                            <button class="btn-action delete"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="font-mono"><strong>UNIT-KG</strong></td>
+                        <td class="font-medium">Kg</td>
+                        <td>Kilogram (Cân đo trọng lượng)</td>
+                        <td class="text-right">
+                            <button class="btn-action edit"><i class="fa-solid fa-pen-to-square"></i></button>
+                            <button class="btn-action delete"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
+                        </td>
+                    </tr>
                 </tbody>
             </table>
         </div>
@@ -179,79 +186,29 @@
             <h3>Thêm đơn vị tính mới</h3>
             <button class="modal-close" onclick="closeModal('createUnitModal')">&times;</button>
         </div>
-        <form asp-controller="Unit" asp-action="Create" method="post">
-    <div class="modal-body">
-        <div class="form-group">
-            <label class="form-label" for="createUnitName">
-                Tên đơn vị tính <span class="required">*</span>
-            </label>
-            <input id="createUnitName"
-                   name="Create.Name"
-                   class="form-input"
-                   maxlength="50"
-                   required />
-            <span class="validation-error" data-valmsg-for="Create.Name"></span>
-        </div>
-
-        <div class="form-group">
-            <label class="form-label" for="createUnitStatus">Trạng thái</label>
-            <select id="createUnitStatus" name="Create.Status" class="form-select">
-                <option value="ACTIVE">Đang sử dụng</option>
-                <option value="INACTIVE">Ngừng sử dụng</option>
-            </select>
-        </div>
-    </div>
-
-    <div class="modal-footer">
-        <button type="button" class="btn btn-secondary"
-                onclick="closeModal('createUnitModal')">Hủy</button>
-        <button type="submit" class="btn btn-primary">Lưu đơn vị tính</button>
-    </div>
-</form>
-    </div>
-</div>
-@* Sua don vi tinh *@
-<div id="editUnitModal" class="modal-overlay">
-    <div class="modal-container">
-        <div class="modal-header">
-            <h3>Sửa đơn vị tính</h3>
-            <button type="button" class="modal-close"
-                    onclick="closeModal('editUnitModal')">
-                &times;
-            </button>
-        </div>
-
-        <form id="editUnitForm" method="post">
+        <form onsubmit="handleSaveUnit(event)">
             <div class="modal-body">
                 <div class="form-group">
-                    <label class="form-label" for="editUnitName">Tên đơn vị tính</label>
-                    <input id="editUnitName"
-                           name="Edit.Name"
-                           class="form-input"
-                           maxlength="50"
-                           required />
-                    <span class="validation-error" data-valmsg-for="Edit.Name"></span>
+                    <label class="form-label">Mã đơn vị tính <span class="required">*</span></label>
+                    <input type="text" class="form-input" placeholder="VD: UNIT-GOI" required />
                 </div>
-
                 <div class="form-group">
-                    <label class="form-label" for="editUnitStatus">Trạng thái</label>
-                    <select id="editUnitStatus" name="Edit.Status" class="form-select">
-                        <option value="ACTIVE">Đang sử dụng</option>
-                        <option value="INACTIVE">Ngừng sử dụng</option>
-                    </select>
+                    <label class="form-label">Tên đơn vị tính <span class="required">*</span></label>
+                    <input type="text" class="form-input" placeholder="VD: Gói, Bịch, Bao..." required />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Ghi chú</label>
+                    <input type="text" class="form-input" placeholder="Mô tả quy cách..." />
                 </div>
             </div>
-
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary"
-                        onclick="closeModal('editUnitModal')">
-                    Hủy
-                </button>
-                <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal('createUnitModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary">Lưu đơn vị tính</button>
             </div>
         </form>
     </div>
 </div>
+
 @section Scripts {
 <script>
     function openModal(id) { document.getElementById(id).classList.add('show'); }
@@ -277,19 +234,16 @@
         }
     }
 
+    function handleSaveCategory(e) {
+        e.preventDefault();
+        alert('Đã lưu nhóm hàng thành công!');
+        closeModal('createCategoryModal');
+    }
+
     function handleSaveUnit(e) {
         e.preventDefault();
         alert('Đã lưu đơn vị tính thành công!');
         closeModal('createUnitModal');
     }
-            function openEditUnit(id, name, status) {
-            const form = document.getElementById('editUnitForm');
-            form.action = `/Unit/Update/${id}`;
-
-            document.getElementById('editUnitName').value = name;
-            document.getElementById('editUnitStatus').value = status;
-
-            openModal('editUnitModal');
-        }
 </script>
 }

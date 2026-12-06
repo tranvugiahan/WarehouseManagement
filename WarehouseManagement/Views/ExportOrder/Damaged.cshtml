@@ -1,34 +1,44 @@
+@model WarehouseManagement.Models.ExportOrderPageViewModel
 @{
     ViewData["Title"] = "Phiếu Xuất Hủy / Hỏng Hàng";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/order-management.css" asp-append-version="true" />
 }
 
 <div class="page-header">
     <div>
         <h1 class="page-title">Xuất Hủy & Hỏng Hàng</h1>
-        <p class="page-subtitle">Quản lý phiếu nháp và ghi nhận hàng hóa hư hỏng, vỡ bao bì hoặc hết hạn sử dụng</p>
+        <p class="page-subtitle">Quản lý phiếu nháp, nhập chi tiết, gửi duyệt và sao chép phiếu hàng hư hỏng hoặc hết hạn</p>
     </div>
-    <button type="button" class="btn btn-primary" onclick="openDraftModal('createDamagedModal')">
+    <button type="button" class="btn btn-primary" onclick="openCreateDamagedModal()">
         <i class="fa-solid fa-plus"></i> Lập phiếu hủy hàng
     </button>
 </div>
+
+@if (TempData["SuccessMessage"] is string success) { <p role="status" style="margin-bottom: 12px; color: #15803d; font-weight: 500;">@success</p> }
+@if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger" style="margin-bottom: 12px; color: #dc2626; font-weight: 500;">@error</p> }
 
 <div class="card toolbar-card">
     <div class="toolbar">
         <div class="search-box">
             <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
-            <input type="text" id="searchDamagedInput" placeholder="Tìm theo mã phiếu PH, tên sản phẩm, lý do..." onkeyup="filterDamaged()" />
+            <input type="text" id="searchDamagedInput" placeholder="Tìm theo mã phiếu PH, loại xuất..." oninput="filterOrderTable('damagedTableBody', 'searchDamagedInput', 'damagedStatusFilter', 'damagedTypeFilter', 'damagedEmptyRow')" />
         </div>
         <div class="filters">
-            <select id="damagedStatusFilter" onchange="filterDamaged()" class="form-select">
+            <select id="damagedStatusFilter" onchange="filterOrderTable('damagedTableBody', 'searchDamagedInput', 'damagedStatusFilter', 'damagedTypeFilter', 'damagedEmptyRow')" class="form-select">
                 <option value="">Tất cả trạng thái</option>
-                <option value="draft">Nháp</option>
-                <option value="completed">Đã duyệt</option>
+                <option value="DRAFT">Nháp</option>
+                <option value="PENDING">Chờ duyệt</option>
+                <option value="APPROVED">Đã duyệt</option>
+                <option value="REJECTED">Bị từ chối</option>
+                <option value="CANCELLED">Đã hủy</option>
             </select>
-            <select id="damagedReasonFilter" onchange="filterDamaged()" class="form-select">
-                <option value="">Tất cả lý do</option>
-                <option value="Hết hạn">Hết hạn sử dụng</option>
-                <option value="Hỏng bao bì">Rách / Vỡ bao bì</option>
-                <option value="Lỗi bảo quản">Ẩm mốc / Lỗi bảo quản</option>
+            <select id="damagedTypeFilter" onchange="filterOrderTable('damagedTableBody', 'searchDamagedInput', 'damagedStatusFilter', 'damagedTypeFilter', 'damagedEmptyRow')" class="form-select">
+                <option value="">Tất cả loại phiếu</option>
+                <option value="DAMAGE">Hư hỏng (DAMAGE)</option>
+                <option value="EXPIRED">Hết hạn (EXPIRED)</option>
             </select>
         </div>
     </div>
@@ -40,62 +50,83 @@
             <thead>
                 <tr>
                     <th>MÃ PHIẾU</th>
-                    <th>SẢN PHẨM TIÊU HỦY</th>
-                    <th>SỐ LƯỢNG</th>
-                    <th>LÝ DO TIÊU HỦY</th>
+                    <th>LOẠI PHIẾU</th>
                     <th>NGÀY LẬP</th>
-                    <th>NGƯỜI XÁC NHẬN</th>
+                    <th>SỐ DÒNG</th>
+                    <th>TỔNG SỐ LƯỢNG</th>
+                    <th>TỔNG GIÁ TRỊ</th>
                     <th>TRẠNG THÁI</th>
                     <th class="text-right">THAO TÁC</th>
                 </tr>
             </thead>
             <tbody id="damagedTableBody">
-                <tr data-id="4"
-                    data-code="PH-2026-004"
-                    data-status="draft"
-                    data-type="EXPIRED"
-                    data-product="Mì Hảo Hảo Chua Cay"
-                    data-quantity="12"
-                    data-reason="Hết hạn sử dụng"
-                    data-note="Lô kiểm kê cuối tháng">
-                    <td class="font-mono"><strong>PH-2026-004</strong></td>
-                    <td class="font-medium">Mì Hảo Hảo Chua Cay</td>
-                    <td><span class="stock-badge out-stock">12 Gói</span></td>
-                    <td><span class="badge" style="background:#fee2e2; color:#b91c1c;">Hết hạn sử dụng</span></td>
-                    <td style="color:#64748b;">03/12/2026</td>
-                    <td>Nguyễn Quản Trị</td>
-                    <td><span class="status-badge" style="background:#e2e8f0; color:#334155;">Nháp</span></td>
-                    <td class="text-right">
-                        <button type="button" class="btn-action edit" title="Sửa phiếu nháp" onclick="openEditDamagedDraftModal(this)">
-                            <i class="fa-solid fa-pen-to-square"></i>
-                        </button>
-                        <button type="button" class="btn-action delete" title="Xóa phiếu nháp" onclick="openDeleteDamagedDraftModal(this)">
-                            <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
-                        </button>
-                    </td>
-                </tr>
-                <tr data-id="3" data-code="PH-2026-003" data-status="completed" data-reason="Hết hạn">
-                    <td class="font-mono"><strong>PH-2026-003</strong></td>
-                    <td class="font-medium">Sữa Tươi Tiệt Trùng 1L</td>
-                    <td><span class="stock-badge out-stock">15 Hộp</span></td>
-                    <td><span class="badge" style="background:#fee2e2; color:#b91c1c;">Hết hạn sử dụng</span></td>
-                    <td style="color:#64748b;">12/10/2026</td>
-                    <td>Nguyễn Văn A</td>
-                    <td><span class="status-badge status-completed">Đã hủy kho</span></td>
-                    <td class="text-right">
-                        <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
-                    </td>
-                </tr>
-                <tr data-id="2" data-code="PH-2026-002" data-status="completed" data-reason="Hỏng bao bì">
-                    <td class="font-mono"><strong>PH-2026-002</strong></td>
-                    <td class="font-medium">Coca Cola Lon 330ml</td>
-                    <td><span class="stock-badge out-stock">24 Lon</span></td>
-                    <td><span class="badge" style="background:#fef3c7; color:#b45309;">Móp méo khi vận chuyển</span></td>
-                    <td style="color:#64748b;">08/10/2026</td>
-                    <td>Trần Thị B</td>
-                    <td><span class="status-badge status-completed">Đã hủy kho</span></td>
-                    <td class="text-right">
-                        <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
+                @foreach (var order in Model.Orders)
+                {
+                    var status = order.Status.ToUpperInvariant();
+                    var type = order.Type.ToUpperInvariant();
+                    var lineCount = order.LineCount ?? 0;
+                    var (statusClass, statusText) = status switch
+                    {
+                        "DRAFT" => ("status-draft", "Nháp"),
+                        "PENDING" => ("status-pending", "Chờ duyệt"),
+                        "APPROVED" => ("status-approved", "Đã duyệt"),
+                        "REJECTED" => ("status-rejected", "Bị từ chối"),
+                        "CANCELLED" => ("status-cancelled", "Đã hủy"),
+                        _ => ("status-draft", order.Status)
+                    };
+                    <tr class="order-row"
+                        data-id="@order.Id"
+                        data-code="@order.Code"
+                        data-status="@status.ToLowerInvariant()"
+                        data-type="@type"
+                        data-line-count="@lineCount">
+                        <td class="font-mono"><strong>@order.Code</strong></td>
+                        <td>
+                            @if (type == "EXPIRED")
+                            {
+                                <span class="badge" style="background:#fee2e2; color:#b91c1c;">Hết hạn (EXPIRED)</span>
+                            }
+                            else
+                            {
+                                <span class="badge" style="background:#fef3c7; color:#b45309;">Hư hỏng (DAMAGE)</span>
+                            }
+                        </td>
+                        <td style="color:#64748b;">@order.ExportDate.ToString("dd/MM/yyyy")</td>
+                        <td>@lineCount dòng</td>
+                        <td><strong>@order.TotalQuantity.ToString("N0")</strong></td>
+                        <td><strong>@order.TotalAmount.ToString("N0") ₫</strong></td>
+                        <td><span class="status-badge @statusClass">@statusText</span></td>
+                        <td class="text-right">
+                            @if (status == "DRAFT")
+                            {
+                                <button type="button" class="btn-action" title="Thêm chi tiết phiếu" aria-label="Thêm chi tiết @order.Code" onclick="openAddDetailsModal(this, 'addExportDetailsModal', false)">
+                                    <i class="fa-solid fa-list-check" style="color:#2563eb;"></i>
+                                </button>
+                                <form asp-controller="ExportOrder" asp-action="Submit" asp-route-id="@order.Id" method="post" class="inline-action-form" onsubmit="return confirmSubmitOrder('@order.Code', @lineCount)">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn-action" title="Gửi duyệt" aria-label="Gửi duyệt @order.Code">
+                                        <i class="fa-solid fa-paper-plane" style="color:#16a34a;"></i>
+                                    </button>
+                                </form>
+                                <button type="button" class="btn-action edit" title="Sửa phiếu nháp" onclick="openEditDamagedDraftModal(this)">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                </button>
+                                <button type="button" class="btn-action delete" title="Xóa phiếu nháp" onclick="openDeleteDamagedDraftModal(this)">
+                                    <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
+                                </button>
+                            }
+                            <form asp-controller="ExportOrder" asp-action="Copy" asp-route-id="@order.Id" method="post" class="inline-action-form" onsubmit="return confirm('Sao chép phiếu @order.Code thành phiếu Nháp mới?')">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn-action" title="Sao chép thành phiếu Nháp" aria-label="Sao chép @order.Code">
+                                    <i class="fa-regular fa-copy" style="color:#475569;"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                <tr id="damagedEmptyRow" style="@(Model.Orders.Count == 0 ? "" : "display: none;")">
+                    <td colspan="8" class="empty-state-cell">
+                        <i class="fa-regular fa-folder-open"></i> Không có phiếu hư hỏng / hết hạn nào.
                     </td>
                 </tr>
             </tbody>
@@ -103,43 +134,40 @@
     </div>
 </div>
 
-<!-- MODAL TẠO PHIẾU HỦY NHÁP -->
+<!-- MODAL TẠO PHIẾU HỦY NHÁP (UI-09) -->
 <div id="createDamagedModal" class="modal-overlay">
-    <div class="modal-container">
+    <div class="modal-container" style="max-width: 560px;">
         <div class="modal-header">
             <h3>Lập phiếu hủy / hỏng hàng nháp</h3>
             <button type="button" class="modal-close" onclick="closeDraftModal('createDamagedModal')">&times;</button>
         </div>
-        <form onsubmit="handleCreateDamagedDemo(event)">
+        <form id="createDamagedForm" asp-controller="ExportOrder" asp-action="Create" method="post" novalidate onsubmit="return validateCreateDamagedForm()">
+            @Html.AntiForgeryToken()
             <div class="modal-body">
-                <div class="form-group">
-                    <label class="form-label">Chọn sản phẩm cần hủy <span class="required">*</span></label>
-                    <select class="form-select" required>
-                        <option value="">-- Chọn mặt hàng --</option>
-                        <option>Coca Cola Lon 330ml (Tồn: 1,250)</option>
-                        <option>Mì Hảo Hảo Chua Cay (Tồn: 18)</option>
-                        <option>Bánh Chocopie 12 Cái (Tồn: 0)</option>
-                    </select>
-                </div>
                 <div class="form-row">
                     <div class="form-group flex-1">
-                        <label class="form-label">Số lượng tiêu hủy <span class="required">*</span></label>
-                        <input type="number" class="form-input" placeholder="0" min="1" required />
+                        <label class="form-label" for="createDamagedType">Loại phiếu <span class="required">*</span></label>
+                        <select id="createDamagedType" name="Type" class="form-select" onchange="validateCreateDamagedField('createDamagedType')">
+                            <option value="">-- Chọn loại phiếu --</option>
+                            <option value="DAMAGE">Hư hỏng (DAMAGE)</option>
+                            <option value="EXPIRED">Hết hạn (EXPIRED)</option>
+                        </select>
+                        <span class="validation-error" id="err-createDamagedType"></span>
                     </div>
                     <div class="form-group flex-1">
-                        <label class="form-label">Lý do tiêu hủy <span class="required">*</span></label>
-                        <select class="form-select" required>
-                            <option>Hết hạn sử dụng</option>
-                            <option>Rách / Vỡ bao bì</option>
-                            <option>Hàng lỗi chất lượng</option>
-                            <option>Ẩm mốc / Lỗi bảo quản</option>
-                        </select>
+                        <label class="form-label" for="createDamagedDate">Ngày lập phiếu <span class="required">*</span></label>
+                        <input type="date" id="createDamagedDate" name="ExportDate" class="form-input" onchange="validateCreateDamagedField('createDamagedDate')" />
+                        <span class="validation-error" id="err-createDamagedDate"></span>
                     </div>
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Biện pháp xử lý / Ghi chú</label>
-                    <textarea class="form-input" rows="3" placeholder="Đổ bỏ, trả về nhà máy tái chế..."></textarea>
+                    <label class="form-label" for="createDamagedReason">Lý do tiêu hủy / xử lý <span class="required">*</span></label>
+                    <textarea id="createDamagedReason" name="Reason" class="form-input" rows="3" maxlength="500" placeholder="Hết hạn sử dụng, rách vỡ bao bì, ẩm mốc..." oninput="validateCreateDamagedField('createDamagedReason')"></textarea>
+                    <span class="validation-error" id="err-createDamagedReason"></span>
                 </div>
+                <p style="font-size: 13px; color: #64748b;">
+                    <i class="fa-solid fa-circle-info"></i> Sau khi tạo phiếu ở trạng thái <strong>Nháp</strong>, bấm biểu tượng <i class="fa-solid fa-list-check" style="color:#2563eb;"></i> trên dòng phiếu để thêm nhiều dòng sản phẩm và tính tổng.
+                </p>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" onclick="closeDraftModal('createDamagedModal')">Hủy</button>
@@ -148,6 +176,8 @@
         </form>
     </div>
 </div>
+
+@await Html.PartialAsync("~/Views/ExportOrder/Partials/_AddExportDetailsModal.cshtml")
 
 <!-- MODAL SỬA PHIẾU HƯ HỎNG / HẾT HẠN NHÁP (UI-09) -->
 <div id="editDamagedModal" class="modal-overlay">
@@ -163,7 +193,7 @@
                 <div class="form-row">
                     <div class="form-group flex-1">
                         <label class="form-label">Trạng thái</label>
-                        <div><span class="status-badge" style="background:#e2e8f0; color:#334155;">Nháp</span></div>
+                        <div><span class="status-badge status-draft">Nháp</span></div>
                     </div>
                     <div class="form-group flex-1">
                         <label for="editDamagedType" class="form-label">Loại phiếu <span class="required">*</span></label>
@@ -180,9 +210,10 @@
                     <label for="editDamagedProduct" class="form-label">Sản phẩm <span class="required">*</span></label>
                     <select id="editDamagedProduct" name="ProductName" class="form-select" onchange="clearDraftFieldError(this)">
                         <option value="">-- Chọn mặt hàng --</option>
-                        <option value="Coca Cola Lon 330ml">Coca Cola Lon 330ml</option>
-                        <option value="Mì Hảo Hảo Chua Cay">Mì Hảo Hảo Chua Cay</option>
-                        <option value="Bánh Chocopie 12 Cái">Bánh Chocopie 12 Cái</option>
+                        @foreach (var product in Model.ActiveProducts)
+                        {
+                            <option value="@product.Name">@product.Name (@product.Sku)</option>
+                        }
                     </select>
                     <small class="text-danger field-error d-block" id="editDamagedProductError"></small>
                 </div>
@@ -220,9 +251,9 @@
             <h3>Xác nhận xóa phiếu Nháp</h3>
             <button type="button" class="modal-close" onclick="closeDraftModal('deleteDamagedDraftModal')">&times;</button>
         </div>
-        <form id="deleteDamagedDraftForm" method="post" asp-controller="ExportOrder" asp-action="DeleteDamagedDraft">
+        <form id="deleteDamagedDraftForm" method="post" asp-controller="ExportOrder" asp-action="Delete">
             @Html.AntiForgeryToken()
-            <input type="hidden" id="deleteDamagedId" name="Id" value="" />
+            <input type="hidden" id="deleteDamagedId" name="id" value="" />
             <div class="modal-body">
                 <p>Bạn có chắc chắn muốn xóa phiếu nháp <strong id="deleteDamagedCodeLabel"></strong> không? Thao tác này không thể hoàn tác.</p>
             </div>
@@ -236,22 +267,5 @@
 
 @section Scripts {
     <script src="~/js/draft-order-management.js" asp-append-version="true"></script>
-    <script>
-        function filterDamaged() {
-            const keyword = document.getElementById('searchDamagedInput').value.toLowerCase();
-            const status = document.getElementById('damagedStatusFilter').value;
-            const reason = document.getElementById('damagedReasonFilter').value.toLowerCase();
-            document.querySelectorAll('#damagedTableBody tr').forEach(row => {
-                const matchText = row.innerText.toLowerCase().includes(keyword);
-                const matchStatus = !status || row.dataset.status === status;
-                const rowReason = (row.dataset.reason || row.innerText).toLowerCase();
-                const matchReason = !reason || rowReason.includes(reason);
-                row.style.display = (matchText && matchStatus && matchReason) ? '' : 'none';
-            });
-        }
-        function handleCreateDamagedDemo(e) {
-            e.preventDefault();
-            closeDraftModal('createDamagedModal');
-        }
-    </script>
+    <script src="~/js/order-management.js" asp-append-version="true"></script>
 }

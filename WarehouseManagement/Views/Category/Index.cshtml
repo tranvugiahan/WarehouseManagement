@@ -1,4 +1,4 @@
-@model List<WarehouseManagement.Models.Unit>
+@model WarehouseManagement.Models.CategoryPageViewModel
 @{
     ViewData["Title"] = "Nhóm hàng & Đơn vị tính";
 }
@@ -22,10 +22,13 @@
     </div>
 </div>
 
+@if (TempData["SuccessMessage"] is string success) { <p role="status" style="margin-bottom: 12px; color: #15803d; font-weight: 500;">@success</p> }
+@if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger" style="margin-bottom: 12px; color: #dc2626; font-weight: 500;">@error</p> }
+
 <!-- THANH CHUYỂN TAB -->
 <div class="tab-container">
-    <button type="button" class="tab-btn active" onclick="switchTab('categories')"><i class="fa-solid fa-folder"></i> Danh mục hàng hóa (<span id="categoryTotalCount">4</span>)</button>
-    <button type="button" class="tab-btn" onclick="switchTab('units')"><i class="fa-solid fa-ruler-combined"></i> Đơn vị tính (@Model.Count)</button>
+    <button type="button" class="tab-btn active" onclick="switchTab('categories')"><i class="fa-solid fa-folder"></i> Danh mục hàng hóa (@Model.Categories.Count)</button>
+    <button type="button" class="tab-btn" onclick="switchTab('units')"><i class="fa-solid fa-ruler-combined"></i> Đơn vị tính (@Model.Units.Count)</button>
 </div>
 
 <!-- TAB 1: DANH MỤC HÀNG HÓA -->
@@ -63,59 +66,36 @@
                         <th class="text-right">THAO TÁC</th>
                     </tr>
                 </thead>
-                <tbody id="categoryTableBody">
-                    <tr class="category-row" data-id="1" data-code="CAT-001" data-name="Đồ uống" data-status="ACTIVE">
-                        <td class="font-mono"><strong>CAT-001</strong></td>
-                        <td class="font-medium col-name">Đồ uống</td>
-                        <td class="col-status"><span class="status-badge status-active">Đang sử dụng</span></td>
-                        <td class="text-right action-cell">
-                            <button type="button" class="btn-action edit" title="Chỉnh sửa nhóm hàng" aria-label="Chỉnh sửa Đồ uống" onclick="openEditCategoryModal(this)">
-                                <i class="fa-solid fa-pen-to-square"></i>
-                            </button>
-                            <button type="button" class="btn-action delete" title="Ngừng sử dụng nhóm hàng" aria-label="Ngừng sử dụng Đồ uống" onclick="openDeactivateCategoryModal(this)">
-                                <i class="fa-solid fa-ban" style="color:#ef4444;"></i>
-                            </button>
-                        </td>
-                    </tr>
-                    <tr class="category-row" data-id="2" data-code="CAT-002" data-name="Bánh kẹo" data-status="ACTIVE">
-                        <td class="font-mono"><strong>CAT-002</strong></td>
-                        <td class="font-medium col-name">Bánh kẹo</td>
-                        <td class="col-status"><span class="status-badge status-active">Đang sử dụng</span></td>
-                        <td class="text-right action-cell">
-                            <button type="button" class="btn-action edit" title="Chỉnh sửa nhóm hàng" aria-label="Chỉnh sửa Bánh kẹo" onclick="openEditCategoryModal(this)">
-                                <i class="fa-solid fa-pen-to-square"></i>
-                            </button>
-                            <button type="button" class="btn-action delete" title="Ngừng sử dụng nhóm hàng" aria-label="Ngừng sử dụng Bánh kẹo" onclick="openDeactivateCategoryModal(this)">
-                                <i class="fa-solid fa-ban" style="color:#ef4444;"></i>
-                            </button>
-                        </td>
-                    </tr>
-                    <tr class="category-row" data-id="3" data-code="CAT-003" data-name="Gia vị" data-status="ACTIVE">
-                        <td class="font-mono"><strong>CAT-003</strong></td>
-                        <td class="font-medium col-name">Gia vị</td>
-                        <td class="col-status"><span class="status-badge status-active">Đang sử dụng</span></td>
-                        <td class="text-right action-cell">
-                            <button type="button" class="btn-action edit" title="Chỉnh sửa nhóm hàng" aria-label="Chỉnh sửa Gia vị" onclick="openEditCategoryModal(this)">
-                                <i class="fa-solid fa-pen-to-square"></i>
-                            </button>
-                            <button type="button" class="btn-action delete" title="Ngừng sử dụng nhóm hàng" aria-label="Ngừng sử dụng Gia vị" onclick="openDeactivateCategoryModal(this)">
-                                <i class="fa-solid fa-ban" style="color:#ef4444;"></i>
-                            </button>
-                        </td>
-                    </tr>
-                    <tr class="category-row" data-id="4" data-code="CAT-004" data-name="Đồ gia dụng" data-status="ACTIVE">
-                        <td class="font-mono"><strong>CAT-004</strong></td>
-                        <td class="font-medium col-name">Đồ gia dụng</td>
-                        <td class="col-status"><span class="status-badge status-active">Đang sử dụng</span></td>
-                        <td class="text-right action-cell">
-                            <button type="button" class="btn-action edit" title="Chỉnh sửa nhóm hàng" aria-label="Chỉnh sửa Đồ gia dụng" onclick="openEditCategoryModal(this)">
-                                <i class="fa-solid fa-pen-to-square"></i>
-                            </button>
-                            <button type="button" class="btn-action delete" title="Ngừng sử dụng nhóm hàng" aria-label="Ngừng sử dụng Đồ gia dụng" onclick="openDeactivateCategoryModal(this)">
-                                <i class="fa-solid fa-ban" style="color:#ef4444;"></i>
-                            </button>
-                        </td>
-                    </tr>
+                <tbody id="categoryTableBody" data-open-modal="@Model.ActiveModal">
+                    @foreach (var category in Model.Categories)
+                    {
+                        var isActive = category.Status == "ACTIVE";
+                        var code = $"CAT-{category.Id:D3}";
+                        <tr class="category-row"
+                            data-id="@category.Id"
+                            data-code="@code"
+                            data-name="@category.Name"
+                            data-status="@category.Status">
+                            <td class="font-mono"><strong>@code</strong></td>
+                            <td class="font-medium col-name">@category.Name</td>
+                            <td class="col-status">
+                                <span class="status-badge @(isActive ? "status-active" : "status-inactive")">
+                                    @(isActive ? "Đang sử dụng" : "Ngừng sử dụng")
+                                </span>
+                            </td>
+                            <td class="text-right action-cell">
+                                <button type="button" class="btn-action edit" title="Chỉnh sửa nhóm hàng" aria-label="Chỉnh sửa @category.Name" onclick="openEditCategoryModal(this)">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                </button>
+                                @if (isActive)
+                                {
+                                    <button type="button" class="btn-action delete" title="Ngừng sử dụng nhóm hàng" aria-label="Ngừng sử dụng @category.Name" onclick="openDeactivateCategoryModal(this)">
+                                        <i class="fa-solid fa-ban" style="color:#ef4444;"></i>
+                                    </button>
+                                }
+                            </td>
+                        </tr>
+                    }
                     <tr id="categoryEmptyRow" style="display: none;">
                         <td colspan="4" class="empty-state-cell">
                             <i class="fa-regular fa-folder-open"></i> Không tìm thấy nhóm hàng phù hợp.
@@ -145,7 +125,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @if (Model.Count == 0)
+                    @if (Model.Units.Count == 0)
                     {
                         <tr>
                             <td colspan="3" class="text-center">Chưa có đơn vị tính nào.</td>
@@ -153,7 +133,7 @@
                     }
                     else
                     {
-                        foreach (var unit in Model)
+                        foreach (var unit in Model.Units)
                         {
                             <tr data-id="@unit.Id"
                                 data-name="@unit.Name"
@@ -186,9 +166,9 @@
     </div>
 </div>
 
-<partial name="Partials/_CreateCategoryModal" />
-<partial name="Partials/_EditCategoryModal" />
-<partial name="Partials/_DeactivateCategoryModal" />
+@await Html.PartialAsync("~/Views/Category/Partials/_CreateCategoryModal.cshtml")
+@await Html.PartialAsync("~/Views/Category/Partials/_EditCategoryModal.cshtml")
+@await Html.PartialAsync("~/Views/Category/Partials/_DeactivateCategoryModal.cshtml")
 
 <!-- MODAL THÊM ĐƠN VỊ TÍNH -->
 <div id="createUnitModal" class="modal-overlay">

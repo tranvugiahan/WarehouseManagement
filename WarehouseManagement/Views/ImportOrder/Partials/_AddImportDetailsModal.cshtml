@@ -1,0 +1,69 @@
+@model WarehouseManagement.Models.ImportOrderPageViewModel
+
+<div id="addImportDetailsModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 920px;">
+        <div class="modal-header">
+            <h3>Thêm chi tiết phiếu nhập <span id="addImportDetailsCodeLabel" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('addImportDetailsModal')">&times;</button>
+        </div>
+        <form id="addImportDetailsForm" asp-controller="ImportOrder" asp-action="AddDetails" method="post" novalidate onsubmit="return validateAddDetailsForm('addImportDetailsForm', 'importDetailsBody', true)">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="addImportDetailsOrderId" name="id" />
+            <div class="modal-body">
+                <div class="order-details-toolbar">
+                    <span style="font-size: 13px; color: #64748b;">
+                        Chọn sản phẩm, nhập số lượng (&gt; 0), đơn giá nhập và NSX/HSD (nếu sản phẩm có quản lý HSD).
+                    </span>
+                    <button type="button" class="btn btn-secondary" onclick="addOrderDetailRow('importDetailsBody', true)">
+                        <i class="fa-solid fa-plus"></i> Thêm sản phẩm
+                    </button>
+                </div>
+
+                <template id="importProductOptionsTemplate">
+                    <option value="">-- Chọn sản phẩm --</option>
+                    @foreach (var product in Model.ActiveProducts)
+                    {
+                        <option value="@product.Id"
+                                data-cost="@product.CostPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                data-has-expiry="@product.HasExpiry.ToString().ToLowerInvariant()">
+                            @product.Name (@product.Sku)@(product.HasExpiry ? " - Có HSD" : "")
+                        </option>
+                    }
+                </template>
+
+                <div class="order-details-table-wrap">
+                    <table class="order-details-table">
+                        <thead>
+                            <tr>
+                                <th style="min-width: 220px;">SẢN PHẨM <span class="required">*</span></th>
+                                <th style="width: 110px;">SỐ LƯỢNG <span class="required">*</span></th>
+                                <th style="width: 135px;">ĐƠN GIÁ <span class="required">*</span></th>
+                                <th style="width: 140px;">NGÀY SX</th>
+                                <th style="width: 140px;">HẠN SỬ DỤNG</th>
+                                <th style="width: 120px;">THÀNH TIỀN</th>
+                                <th style="width: 48px;"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="importDetailsBody"></tbody>
+                    </table>
+                </div>
+                <span class="validation-error" id="err-importDetailsRows" style="margin-bottom: 10px;"></span>
+
+                <div class="order-summary-box">
+                    <div class="order-summary-item">
+                        <span class="order-summary-label">Tổng số lượng thêm</span>
+                        <span class="order-summary-value" id="importDetailsTotalQty">0</span>
+                    </div>
+                    <div class="order-summary-item">
+                        <span class="order-summary-label">Tổng giá trị</span>
+                        <span class="order-summary-value" id="importDetailsTotalAmount">0 ₫</span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('addImportDetailsModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Lưu chi tiết phiếu</button>
+            </div>
+        </form>
+    </div>
+</div>

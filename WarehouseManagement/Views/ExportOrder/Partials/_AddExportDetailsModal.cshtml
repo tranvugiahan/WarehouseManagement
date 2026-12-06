@@ -1,0 +1,76 @@
+@model WarehouseManagement.Models.ExportOrderPageViewModel
+@{
+    var canEditExportPrice = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
+}
+
+<div id="addExportDetailsModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 800px;">
+        <div class="modal-header">
+            <h3>Thêm chi tiết phiếu xuất <span id="addExportDetailsCodeLabel" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('addExportDetailsModal')">&times;</button>
+        </div>
+        <form id="addExportDetailsForm" asp-controller="ExportOrder" asp-action="AddDetails" method="post" data-can-edit-price="@(canEditExportPrice ? "true" : "false")" novalidate onsubmit="return validateAddDetailsForm('addExportDetailsForm', 'exportDetailsBody', false)">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="addExportDetailsOrderId" name="id" />
+            <div class="modal-body">
+                <div class="order-details-toolbar">
+                    <span style="font-size: 13px; color: #64748b;">
+                        @if (canEditExportPrice)
+                        {
+                            <text>Chọn sản phẩm và nhập số lượng (&gt; 0), đơn giá xuất cho từng dòng.</text>
+                        }
+                        else
+                        {
+                            <text>Chọn sản phẩm và nhập số lượng (&gt; 0). Đơn giá tự động lấy theo giá xuất mặc định.</text>
+                        }
+                    </span>
+                    <button type="button" class="btn btn-secondary" onclick="addOrderDetailRow('exportDetailsBody', false)">
+                        <i class="fa-solid fa-plus"></i> Thêm sản phẩm
+                    </button>
+                </div>
+
+                <template id="exportProductOptionsTemplate">
+                    <option value="">-- Chọn sản phẩm --</option>
+                    @foreach (var product in Model.ActiveProducts)
+                    {
+                        <option value="@product.Id"
+                                data-export="@product.ExportPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                            @product.Name (@product.Sku)
+                        </option>
+                    }
+                </template>
+
+                <div class="order-details-table-wrap">
+                    <table class="order-details-table">
+                        <thead>
+                            <tr>
+                                <th style="min-width: 240px;">SẢN PHẨM <span class="required">*</span></th>
+                                <th style="width: 120px;">SỐ LƯỢNG <span class="required">*</span></th>
+                                <th style="width: 150px;">ĐƠN GIÁ <span class="required">*</span></th>
+                                <th style="width: 130px;">THÀNH TIỀN</th>
+                                <th style="width: 48px;"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="exportDetailsBody"></tbody>
+                    </table>
+                </div>
+                <span class="validation-error" id="err-exportDetailsRows" style="margin-bottom: 10px;"></span>
+
+                <div class="order-summary-box">
+                    <div class="order-summary-item">
+                        <span class="order-summary-label">Tổng số lượng thêm</span>
+                        <span class="order-summary-value" id="exportDetailsTotalQty">0</span>
+                    </div>
+                    <div class="order-summary-item">
+                        <span class="order-summary-label">Tổng giá trị</span>
+                        <span class="order-summary-value" id="exportDetailsTotalAmount">0 ₫</span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('addExportDetailsModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Lưu chi tiết phiếu</button>
+            </div>
+        </form>
+    </div>
+</div>

@@ -1,30 +1,39 @@
+@model WarehouseManagement.Models.ExportOrderPageViewModel
 @{
     ViewData["Title"] = "Phiếu Xuất Giao Hàng";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/order-management.css" asp-append-version="true" />
 }
 
 <div class="page-header">
     <div>
         <h1 class="page-title">Phiếu Xuất Giao Hàng</h1>
-        <p class="page-subtitle">Quản lý lập phiếu xuất nháp, gửi duyệt và xuất kho đến điểm giao nhận</p>
+        <p class="page-subtitle">Quản lý lập phiếu xuất nháp, nhập chi tiết, gửi duyệt và sao chép phiếu xuất</p>
     </div>
-    <button type="button" class="btn btn-primary" onclick="openDraftModal('createExportModal')">
+    <button type="button" class="btn btn-primary" onclick="openCreateExportModal()">
         <i class="fa-solid fa-plus"></i> Tạo phiếu xuất kho
     </button>
 </div>
+
+@if (TempData["SuccessMessage"] is string success) { <p role="status" style="margin-bottom: 12px; color: #15803d; font-weight: 500;">@success</p> }
+@if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger" style="margin-bottom: 12px; color: #dc2626; font-weight: 500;">@error</p> }
 
 <div class="card toolbar-card">
     <div class="toolbar">
         <div class="search-box">
             <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
-            <input type="text" id="searchExportInput" placeholder="Tìm theo mã PX, nơi nhận, người lập..." onkeyup="filterExports()" />
+            <input type="text" id="searchExportInput" placeholder="Tìm theo mã PX, nơi nhận..." oninput="filterOrderTable('exportTableBody', 'searchExportInput', 'exportStatusFilter', null, 'exportEmptyRow')" />
         </div>
         <div class="filters">
-            <select id="exportStatusFilter" onchange="filterExports()" class="form-select">
+            <select id="exportStatusFilter" onchange="filterOrderTable('exportTableBody', 'searchExportInput', 'exportStatusFilter', null, 'exportEmptyRow')" class="form-select">
                 <option value="">Tất cả trạng thái</option>
-                <option value="draft">Nháp</option>
-                <option value="pending">Chờ duyệt</option>
-                <option value="completed">Đã xuất kho</option>
-                <option value="cancelled">Đã hủy</option>
+                <option value="DRAFT">Nháp</option>
+                <option value="PENDING">Chờ duyệt</option>
+                <option value="APPROVED">Đã duyệt</option>
+                <option value="REJECTED">Bị từ chối</option>
+                <option value="CANCELLED">Đã hủy</option>
             </select>
         </div>
     </div>
@@ -38,55 +47,71 @@
                     <th>MÃ PHIẾU</th>
                     <th>NƠI NHẬN (ĐIỂM GIAO)</th>
                     <th>NGÀY XUẤT</th>
-                    <th>NGƯỜI LẬP</th>
+                    <th>SỐ DÒNG</th>
                     <th>TỔNG SỐ LƯỢNG</th>
+                    <th>TỔNG GIÁ TRỊ</th>
                     <th>TRẠNG THÁI</th>
                     <th class="text-right">THAO TÁC</th>
                 </tr>
             </thead>
             <tbody id="exportTableBody">
-                <tr data-id="16"
-                    data-code="PX-2026-016"
-                    data-status="draft"
-                    data-destination="Chi nhánh Quận 7"
-                    data-product="Coca Cola Lon 330ml"
-                    data-quantity="200"
-                    data-note="Giao buổi sáng">
-                    <td class="font-mono"><strong>PX-2026-016</strong></td>
-                    <td class="font-medium">Chi nhánh Quận 7</td>
-                    <td style="color:#64748b;">03/12/2026</td>
-                    <td>Nguyễn Quản Trị</td>
-                    <td><strong>200 Lon</strong></td>
-                    <td><span class="status-badge" style="background:#e2e8f0; color:#334155;">Nháp</span></td>
-                    <td class="text-right">
-                        <button type="button" class="btn-action edit" title="Sửa phiếu nháp" onclick="openEditExportDraftModal(this)">
-                            <i class="fa-solid fa-pen-to-square"></i>
-                        </button>
-                        <button type="button" class="btn-action delete" title="Xóa phiếu nháp" onclick="openDeleteExportDraftModal(this)">
-                            <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
-                        </button>
-                    </td>
-                </tr>
-                <tr data-id="15" data-code="PX-2026-015" data-status="pending">
-                    <td class="font-mono"><strong>PX-2026-015</strong></td>
-                    <td class="font-medium">Đại lý Miền Đông - Thủ Đức</td>
-                    <td style="color:#64748b;">13/10/2026</td>
-                    <td>Lê Hoàng Nam</td>
-                    <td><strong>350 Lon / Thùng</strong></td>
-                    <td><span class="status-badge status-pending">Chờ duyệt</span></td>
-                    <td class="text-right">
-                        <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
-                    </td>
-                </tr>
-                <tr data-id="14" data-code="PX-2026-014" data-status="completed">
-                    <td class="font-mono"><strong>PX-2026-014</strong></td>
-                    <td class="font-medium">Chi nhánh Cửa hàng Quận 1</td>
-                    <td style="color:#64748b;">11/10/2026</td>
-                    <td>Nguyễn Văn A</td>
-                    <td><strong>800 Thùng</strong></td>
-                    <td><span class="status-badge status-completed">Đã xuất kho</span></td>
-                    <td class="text-right">
-                        <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
+                @foreach (var order in Model.Orders)
+                {
+                    var status = order.Status.ToUpperInvariant();
+                    var lineCount = order.LineCount ?? 0;
+                    var (statusClass, statusText) = status switch
+                    {
+                        "DRAFT" => ("status-draft", "Nháp"),
+                        "PENDING" => ("status-pending", "Chờ duyệt"),
+                        "APPROVED" => ("status-approved", "Đã duyệt"),
+                        "REJECTED" => ("status-rejected", "Bị từ chối"),
+                        "CANCELLED" => ("status-cancelled", "Đã hủy"),
+                        _ => ("status-draft", order.Status)
+                    };
+                    <tr class="order-row"
+                        data-id="@order.Id"
+                        data-code="@order.Code"
+                        data-status="@status.ToLowerInvariant()"
+                        data-destination="@order.Destination"
+                        data-line-count="@lineCount">
+                        <td class="font-mono"><strong>@order.Code</strong></td>
+                        <td class="font-medium">@(string.IsNullOrWhiteSpace(order.Destination) ? "—" : order.Destination)</td>
+                        <td style="color:#64748b;">@order.ExportDate.ToString("dd/MM/yyyy")</td>
+                        <td>@lineCount dòng</td>
+                        <td><strong>@order.TotalQuantity.ToString("N0")</strong></td>
+                        <td><strong>@order.TotalAmount.ToString("N0") ₫</strong></td>
+                        <td><span class="status-badge @statusClass">@statusText</span></td>
+                        <td class="text-right">
+                            @if (status == "DRAFT")
+                            {
+                                <button type="button" class="btn-action" title="Thêm chi tiết phiếu" aria-label="Thêm chi tiết @order.Code" onclick="openAddDetailsModal(this, 'addExportDetailsModal', false)">
+                                    <i class="fa-solid fa-list-check" style="color:#2563eb;"></i>
+                                </button>
+                                <form asp-controller="ExportOrder" asp-action="Submit" asp-route-id="@order.Id" method="post" class="inline-action-form" onsubmit="return confirmSubmitOrder('@order.Code', @lineCount)">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn-action" title="Gửi duyệt" aria-label="Gửi duyệt @order.Code">
+                                        <i class="fa-solid fa-paper-plane" style="color:#16a34a;"></i>
+                                    </button>
+                                </form>
+                                <button type="button" class="btn-action edit" title="Sửa phiếu nháp" onclick="openEditExportDraftModal(this)">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                </button>
+                                <button type="button" class="btn-action delete" title="Xóa phiếu nháp" onclick="openDeleteExportDraftModal(this)">
+                                    <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
+                                </button>
+                            }
+                            <form asp-controller="ExportOrder" asp-action="Copy" asp-route-id="@order.Id" method="post" class="inline-action-form" onsubmit="return confirm('Sao chép phiếu @order.Code thành phiếu Nháp mới?')">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn-action" title="Sao chép thành phiếu Nháp" aria-label="Sao chép @order.Code">
+                                    <i class="fa-regular fa-copy" style="color:#475569;"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                <tr id="exportEmptyRow" style="@(Model.Orders.Count == 0 ? "" : "display: none;")">
+                    <td colspan="8" class="empty-state-cell">
+                        <i class="fa-regular fa-folder-open"></i> Không có phiếu xuất nào.
                     </td>
                 </tr>
             </tbody>
@@ -94,43 +119,30 @@
     </div>
 </div>
 
-<!-- MODAL TẠO PHIẾU XUẤT NHÁP -->
+<!-- MODAL TẠO PHIẾU XUẤT NHÁP (UI-08) -->
 <div id="createExportModal" class="modal-overlay">
-    <div class="modal-container" style="max-width: 700px;">
+    <div class="modal-container" style="max-width: 560px;">
         <div class="modal-header">
             <h3>Lập phiếu xuất giao hàng nháp</h3>
             <button type="button" class="modal-close" onclick="closeDraftModal('createExportModal')">&times;</button>
         </div>
-        <form onsubmit="handleCreateExportDemo(event)">
+        <form id="createExportForm" asp-controller="ExportOrder" asp-action="Create" method="post" novalidate onsubmit="return validateCreateExportForm()">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="Type" value="DELIVERY" />
             <div class="modal-body">
-                <div class="form-row">
-                    <div class="form-group flex-1">
-                        <label class="form-label">Mã phiếu xuất</label>
-                        <input type="text" class="form-input" value="PX-2026-017" readonly style="background:#f1f5f9;" />
-                    </div>
-                    <div class="form-group flex-2">
-                        <label class="form-label">Nơi nhận / Điểm giao hàng <span class="required">*</span></label>
-                        <input type="text" class="form-input" placeholder="Tên chi nhánh, đại lý, địa chỉ nhận..." required />
-                    </div>
-                </div>
-                <div class="form-row">
-                    <div class="form-group flex-2">
-                        <label class="form-label">Sản phẩm xuất kho</label>
-                        <select class="form-select">
-                            <option>Coca Cola Lon 330ml (Tồn: 1,250)</option>
-                            <option>Mì Hảo Hảo Chua Cay (Tồn: 18)</option>
-                            <option>Nước Mắm Nam Ngư 500ml (Tồn: 340)</option>
-                        </select>
-                    </div>
-                    <div class="form-group flex-1">
-                        <label class="form-label">Số lượng xuất <span class="required">*</span></label>
-                        <input type="number" class="form-input" placeholder="0" min="1" required />
-                    </div>
+                <div class="form-group">
+                    <label class="form-label" for="createExportDestination">Nơi nhận / Điểm giao hàng <span class="required">*</span></label>
+                    <input type="text" id="createExportDestination" name="Destination" class="form-input" maxlength="255" placeholder="Tên chi nhánh, đại lý, địa chỉ nhận..." oninput="validateCreateExportField('createExportDestination')" />
+                    <span class="validation-error" id="err-createExportDestination"></span>
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Ghi chú vận chuyển</label>
-                    <input type="text" class="form-input" placeholder="Biển số xe, người vận chuyển..." />
+                    <label class="form-label" for="createExportDate">Ngày xuất kho <span class="required">*</span></label>
+                    <input type="date" id="createExportDate" name="ExportDate" class="form-input" onchange="validateCreateExportField('createExportDate')" />
+                    <span class="validation-error" id="err-createExportDate"></span>
                 </div>
+                <p style="font-size: 13px; color: #64748b;">
+                    <i class="fa-solid fa-circle-info"></i> Sau khi tạo phiếu ở trạng thái <strong>Nháp</strong>, bấm biểu tượng <i class="fa-solid fa-list-check" style="color:#2563eb;"></i> trên dòng phiếu để thêm nhiều dòng sản phẩm và tính tổng.
+                </p>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" onclick="closeDraftModal('createExportModal')">Hủy</button>
@@ -139,6 +151,8 @@
         </form>
     </div>
 </div>
+
+@await Html.PartialAsync("~/Views/ExportOrder/Partials/_AddExportDetailsModal.cshtml")
 
 <!-- MODAL SỬA PHIẾU XUẤT NHÁP (UI-08) -->
 <div id="editExportModal" class="modal-overlay">
@@ -154,7 +168,7 @@
                 <div class="form-row">
                     <div class="form-group flex-1">
                         <label class="form-label">Trạng thái</label>
-                        <div><span class="status-badge" style="background:#e2e8f0; color:#334155;">Nháp</span></div>
+                        <div><span class="status-badge status-draft">Nháp</span></div>
                     </div>
                     <div class="form-group flex-2">
                         <label for="editExportDestination" class="form-label">Nơi nhận / Điểm giao hàng <span class="required">*</span></label>
@@ -168,9 +182,10 @@
                         <label for="editExportProduct" class="form-label">Sản phẩm xuất kho <span class="required">*</span></label>
                         <select id="editExportProduct" name="ProductName" class="form-select" onchange="updateExportAvailableStock(this); clearDraftFieldError(this);">
                             <option value="" data-stock="0">-- Chọn sản phẩm --</option>
-                            <option value="Coca Cola Lon 330ml" data-stock="1250">Coca Cola Lon 330ml</option>
-                            <option value="Mì Hảo Hảo Chua Cay" data-stock="18">Mì Hảo Hảo Chua Cay</option>
-                            <option value="Nước Mắm Nam Ngư 500ml" data-stock="340">Nước Mắm Nam Ngư 500ml</option>
+                            @foreach (var product in Model.ActiveProducts)
+                            {
+                                <option value="@product.Name" data-stock="100">@product.Name (@product.Sku)</option>
+                            }
                         </select>
                         <small class="text-muted d-block" id="editExportAvailableStock">Tồn khả dụng: 0</small>
                         <small class="text-danger field-error d-block" id="editExportProductError"></small>
@@ -202,9 +217,9 @@
             <h3>Xác nhận xóa phiếu Nháp</h3>
             <button type="button" class="modal-close" onclick="closeDraftModal('deleteExportDraftModal')">&times;</button>
         </div>
-        <form id="deleteExportDraftForm" method="post" asp-controller="ExportOrder" asp-action="DeleteDraft">
+        <form id="deleteExportDraftForm" method="post" asp-controller="ExportOrder" asp-action="Delete">
             @Html.AntiForgeryToken()
-            <input type="hidden" id="deleteExportId" name="Id" value="" />
+            <input type="hidden" id="deleteExportId" name="id" value="" />
             <div class="modal-body">
                 <p>Bạn có chắc chắn muốn xóa phiếu xuất nháp <strong id="deleteExportCodeLabel"></strong> không? Thao tác này không thể hoàn tác.</p>
             </div>
@@ -218,19 +233,5 @@
 
 @section Scripts {
     <script src="~/js/draft-order-management.js" asp-append-version="true"></script>
-    <script>
-        function filterExports() {
-            const keyword = document.getElementById('searchExportInput').value.toLowerCase();
-            const status = document.getElementById('exportStatusFilter').value;
-            document.querySelectorAll('#exportTableBody tr').forEach(row => {
-                const matchText = row.innerText.toLowerCase().includes(keyword);
-                const matchStatus = !status || row.dataset.status === status;
-                row.style.display = (matchText && matchStatus) ? '' : 'none';
-            });
-        }
-        function handleCreateExportDemo(e) {
-            e.preventDefault();
-            closeDraftModal('createExportModal');
-        }
-    </script>
+    <script src="~/js/order-management.js" asp-append-version="true"></script>
 }

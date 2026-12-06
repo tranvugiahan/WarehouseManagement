@@ -12,7 +12,8 @@
     font-weight: 500;
 }
 
-.validation-error.show {
+.validation-error.show,
+.validation-error.field-validation-error {
     display: block;
 }
 

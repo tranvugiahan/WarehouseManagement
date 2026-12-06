@@ -1,16 +1,29 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WarehouseManagement.Models;
 using WarehouseManagement.Models.Requests;
 using WarehouseManagement.Services;
 
 namespace WarehouseManagement.Controllers;
 
 [Authorize(AuthenticationSchemes = "MvcCookie")]
-public class ExportOrderController(OrderService orders) : Controller
+public class ExportOrderController(OrderService orders, ProductService products) : Controller
 {
-    public async Task<IActionResult> Index() => View(await orders.GetExportTotalsAsync(false));
+    public async Task<IActionResult> Index() => View(await BuildPageModelAsync(false));
+
     [Authorize(Roles = "ADMIN,MANAGER")]
-    public async Task<IActionResult> Damaged() => View(await orders.GetExportTotalsAsync(true));
+    public async Task<IActionResult> Damaged() => View(await BuildPageModelAsync(true));
+
+    private async Task<ExportOrderPageViewModel> BuildPageModelAsync(bool isDamaged)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return new ExportOrderPageViewModel
+        {
+            Orders = await orders.GetExportTotalsAsync(isDamaged),
+            ActiveProducts = (await products.GetAllAsync()).Where(p => p.Status == "ACTIVE").ToList(),
+            IsDamaged = isDamaged
+        };
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]

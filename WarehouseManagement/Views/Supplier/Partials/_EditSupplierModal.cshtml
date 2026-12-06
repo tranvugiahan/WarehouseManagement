@@ -1,0 +1,59 @@
+@model WarehouseManagement.Models.SupplierPageViewModel
+
+<div id="editSupplierModal" class="modal-overlay">
+    <div class="modal-container">
+        <div class="modal-header">
+            <h3><i class="fa-solid fa-pen-to-square" style="margin-right:8px;"></i> Cập nhật nhà cung cấp</h3>
+            <button type="button" class="modal-close" onclick="closeModal('editSupplierModal')">&times;</button>
+        </div>
+        <form id="editSupplierForm" asp-controller="Supplier" asp-action="Update" method="post" novalidate onsubmit="return validateSupplierForm('edit')">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="editSupplierId" name="id" value="@Model.EditingSupplierId" />
+            <div class="modal-body">
+                @if (Model.ActiveModal == "editSupplierModal")
+                {
+                    <div asp-validation-summary="ModelOnly" role="alert" class="validation-error show" style="margin-bottom: 12px;"></div>
+                }
+                <div class="form-row">
+                    <div class="form-group flex-2">
+                        <label class="form-label" for="editSupplierName">Tên nhà cung cấp <span class="required">*</span></label>
+                        <input type="text" id="editSupplierName" name="Edit.Name" value="@Model.Edit.Name" class="form-input" maxlength="150" placeholder="Nhập tên đối tác / công ty..." oninput="validateSupplierField('edit', 'Name')" />
+                        <span class="validation-error" id="err-editSupplierName" asp-validation-for="Edit.Name"></span>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="editSupplierStatus">Trạng thái sử dụng <span class="required">*</span></label>
+                        <select id="editSupplierStatus" name="Edit.Status" class="form-select" onchange="validateSupplierField('edit', 'Status')">
+                            <option value="ACTIVE" selected="@(Model.Edit.Status != "INACTIVE" ? "selected" : null)">Đang sử dụng (ACTIVE)</option>
+                            <option value="INACTIVE" selected="@(Model.Edit.Status == "INACTIVE" ? "selected" : null)">Ngừng sử dụng (INACTIVE)</option>
+                        </select>
+                        <span class="validation-error" id="err-editSupplierStatus" asp-validation-for="Edit.Status"></span>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="editSupplierPhone">Số điện thoại</label>
+                        <input type="tel" id="editSupplierPhone" name="Edit.Phone" value="@Model.Edit.Phone" class="form-input" maxlength="20" placeholder="028..." oninput="validateSupplierField('edit', 'Phone')" />
+                        <span class="validation-error" id="err-editSupplierPhone" asp-validation-for="Edit.Phone"></span>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="editSupplierEmail">Email</label>
+                        <input type="email" id="editSupplierEmail" name="Edit.Email" value="@Model.Edit.Email" class="form-input" maxlength="150" placeholder="email@congty.com" oninput="validateSupplierField('edit', 'Email')" />
+                        <span class="validation-error" id="err-editSupplierEmail" asp-validation-for="Edit.Email"></span>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="editSupplierAddress">Địa chỉ</label>
+                    <input type="text" id="editSupplierAddress" name="Edit.Address" value="@Model.Edit.Address" class="form-input" maxlength="255" placeholder="Số nhà, đường, quận/huyện, tỉnh/thành..." oninput="validateSupplierField('edit', 'Address')" />
+                    <span class="validation-error" id="err-editSupplierAddress" asp-validation-for="Edit.Address"></span>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('editSupplierModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Cập nhật nhà cung cấp</button>
+            </div>
+        </form>
+    </div>
+</div>

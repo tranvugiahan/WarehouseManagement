@@ -1,5 +1,3 @@
-let editingCategoryRow = null;
-let deactivateCategoryRow = null;
 let currentCategoryPage = 1;
 
 function openModal(id) { document.getElementById(id).classList.add('show'); }
@@ -32,10 +30,20 @@ function setFieldError(id, message) {
     input.classList.toggle('is-invalid', !!message);
     error.textContent = message;
     error.classList.toggle('show', !!message);
+    if (!message) error.classList.remove('field-validation-error');
 }
 
 function clearFormValidation(ids) {
     ids.forEach(id => setFieldError(id, ''));
+}
+
+function clearModalSummaryError(formId) {
+    const form = document.getElementById(formId);
+    if (!form) return;
+    form.querySelectorAll('[role="alert"].validation-error').forEach(el => {
+        el.innerHTML = '';
+        el.classList.remove('show');
+    });
 }
 
 function isCategoryNameDuplicate(name, excludeId) {
@@ -60,177 +68,70 @@ function validateCategoryNameInput(id, excludeId) {
     return !message;
 }
 
+function validateCategoryStatusSelect(id) {
+    const status = document.getElementById(id).value;
+    const message = (status === 'ACTIVE' || status === 'INACTIVE') ? '' : 'Trạng thái không hợp lệ.';
+    setFieldError(id, message);
+    return !message;
+}
+
 function validateCreateCategoryName() {
     return validateCategoryNameInput('createCategoryName', null);
 }
 
+function validateCreateCategoryStatus() {
+    return validateCategoryStatusSelect('createCategoryStatus');
+}
+
+function validateCreateCategoryForm() {
+    const validName = validateCreateCategoryName();
+    const validStatus = validateCreateCategoryStatus();
+    return validName && validStatus;
+}
+
 function validateEditCategoryField(id) {
     if (id === 'editCategoryName') {
-        const excludeId = editingCategoryRow ? editingCategoryRow.dataset.id : null;
+        const excludeId = document.getElementById('editCategoryId').value || null;
         return validateCategoryNameInput('editCategoryName', excludeId);
     }
     if (id === 'editCategoryStatus') {
-        const status = document.getElementById('editCategoryStatus').value;
-        const message = (status === 'ACTIVE' || status === 'INACTIVE') ? '' : 'Trạng thái không hợp lệ.';
-        setFieldError(id, message);
-        return !message;
+        return validateCategoryStatusSelect('editCategoryStatus');
     }
     return true;
 }
 
-function createActionButton(className, title, ariaLabel, iconClass, iconColor, onClick) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = className;
-    button.title = title;
-    button.setAttribute('aria-label', ariaLabel);
-    button.onclick = onClick;
-
-    const icon = document.createElement('i');
-    icon.className = iconClass;
-    if (iconColor) icon.style.color = iconColor;
-    button.appendChild(icon);
-    return button;
-}
-
-function updateRowDisplay(row, name, status) {
-    const isActive = status === 'ACTIVE';
-    row.dataset.name = name;
-    row.dataset.status = status;
-
-    row.querySelector('.col-name').textContent = name;
-
-    const statusBadge = document.createElement('span');
-    statusBadge.className = 'status-badge ' + (isActive ? 'status-active' : 'status-inactive');
-    statusBadge.textContent = isActive ? 'Đang sử dụng' : 'Ngừng sử dụng';
-    row.querySelector('.col-status').replaceChildren(statusBadge);
-
-    const actionCell = row.querySelector('.action-cell');
-    actionCell.replaceChildren(
-        createActionButton(
-            'btn-action edit',
-            'Chỉnh sửa nhóm hàng',
-            'Chỉnh sửa ' + name,
-            'fa-solid fa-pen-to-square',
-            '',
-            function () { openEditCategoryModal(this); }
-        )
-    );
-    if (isActive) {
-        actionCell.appendChild(
-            createActionButton(
-                'btn-action delete',
-                'Ngừng sử dụng nhóm hàng',
-                'Ngừng sử dụng ' + name,
-                'fa-solid fa-ban',
-                '#ef4444',
-                function () { openDeactivateCategoryModal(this); }
-            )
-        );
-    }
-}
-
-function updateCategoryTotalCount() {
-    const countEl = document.getElementById('categoryTotalCount');
-    if (countEl) {
-        countEl.textContent = String(document.querySelectorAll('#categoryTableBody tr.category-row').length);
-    }
-}
-
-function getNextCategoryId() {
-    const ids = Array.from(document.querySelectorAll('#categoryTableBody tr.category-row'))
-        .map(row => parseInt(row.dataset.id, 10) || 0);
-    return (ids.length ? Math.max(...ids) : 0) + 1;
+function validateEditCategoryForm() {
+    const validName = validateEditCategoryField('editCategoryName');
+    const validStatus = validateEditCategoryField('editCategoryStatus');
+    return validName && validStatus;
 }
 
 function openCreateCategoryModal() {
     document.getElementById('createCategoryForm').reset();
-    clearFormValidation(['createCategoryName']);
+    document.getElementById('createCategoryName').value = '';
+    document.getElementById('createCategoryStatus').value = 'ACTIVE';
+    clearFormValidation(['createCategoryName', 'createCategoryStatus']);
+    clearModalSummaryError('createCategoryForm');
     openModal('createCategoryModal');
     document.getElementById('createCategoryName').focus();
 }
 
-function handleCreateCategory(event) {
-    event.preventDefault();
-    if (!validateCreateCategoryName()) return;
-
-    const name = document.getElementById('createCategoryName').value.trim();
-    const id = getNextCategoryId();
-    const code = 'CAT-' + String(id).padStart(3, '0');
-
-    const row = document.createElement('tr');
-    row.className = 'category-row';
-    row.dataset.id = String(id);
-    row.dataset.code = code;
-
-    const codeCell = document.createElement('td');
-    codeCell.className = 'font-mono';
-    const strong = document.createElement('strong');
-    strong.textContent = code;
-    codeCell.appendChild(strong);
-
-    const nameCell = document.createElement('td');
-    nameCell.className = 'font-medium col-name';
-
-    const statusCell = document.createElement('td');
-    statusCell.className = 'col-status';
-
-    const actionCell = document.createElement('td');
-    actionCell.className = 'text-right action-cell';
-
-    row.append(codeCell, nameCell, statusCell, actionCell);
-    updateRowDisplay(row, name, 'ACTIVE');
-
-    const tbody = document.getElementById('categoryTableBody');
-    const emptyRow = document.getElementById('categoryEmptyRow');
-    tbody.insertBefore(row, emptyRow);
-
-    updateCategoryTotalCount();
-    renderCategoryTable();
-    closeModal('createCategoryModal');
-    alert('Thêm nhóm hàng thành công.');
-}
-
 function openEditCategoryModal(button) {
-    editingCategoryRow = button.closest('tr');
-    document.getElementById('editCategoryForm').reset();
+    const row = button.closest('tr');
     clearFormValidation(['editCategoryName', 'editCategoryStatus']);
-    document.getElementById('editCategoryName').value = editingCategoryRow.dataset.name;
-    document.getElementById('editCategoryStatus').value = editingCategoryRow.dataset.status;
+    clearModalSummaryError('editCategoryForm');
+    document.getElementById('editCategoryId').value = row.dataset.id;
+    document.getElementById('editCategoryName').value = row.dataset.name;
+    document.getElementById('editCategoryStatus').value = row.dataset.status;
     openModal('editCategoryModal');
     document.getElementById('editCategoryName').focus();
 }
 
-function handleUpdateCategory(event) {
-    event.preventDefault();
-    if (!editingCategoryRow) return;
-
-    const validName = validateEditCategoryField('editCategoryName');
-    const validStatus = validateEditCategoryField('editCategoryStatus');
-    if (!validName || !validStatus) return;
-
-    const name = document.getElementById('editCategoryName').value.trim();
-    const status = document.getElementById('editCategoryStatus').value;
-    updateRowDisplay(editingCategoryRow, name, status);
-
-    renderCategoryTable();
-    closeModal('editCategoryModal');
-    alert('Cập nhật nhóm hàng thành công.');
-}
-
 function openDeactivateCategoryModal(button) {
-    deactivateCategoryRow = button.closest('tr');
-    document.getElementById('deactivateCategoryName').textContent = deactivateCategoryRow.dataset.name;
+    const row = button.closest('tr');
+    document.getElementById('deactivateCategoryId').value = row.dataset.id;
+    document.getElementById('deactivateCategoryName').textContent = row.dataset.name;
     openModal('deactivateCategoryModal');
-}
-
-function confirmDeactivateCategory() {
-    if (!deactivateCategoryRow) return;
-
-    updateRowDisplay(deactivateCategoryRow, deactivateCategoryRow.dataset.name, 'INACTIVE');
-    renderCategoryTable();
-    closeModal('deactivateCategoryModal');
-    alert('Đã ngừng sử dụng nhóm hàng.');
 }
 
 function onCategoryFilterChange() {
@@ -312,10 +213,8 @@ function renderCategoryPagination(totalPages, totalItems) {
     container.appendChild(nextBtn);
 }
 
-function handleSaveUnit(e) {
-    e.preventDefault();
-    alert('Đã lưu đơn vị tính thành công!');
-    closeModal('createUnitModal');
-}
-
-document.addEventListener('DOMContentLoaded', renderCategoryTable);
+document.addEventListener('DOMContentLoaded', () => {
+    renderCategoryTable();
+    const activeModal = document.getElementById('categoryTableBody')?.dataset.openModal;
+    if (activeModal) openModal(activeModal);
+});

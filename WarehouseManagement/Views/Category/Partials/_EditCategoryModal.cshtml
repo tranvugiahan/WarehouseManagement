@@ -1,23 +1,31 @@
+@model WarehouseManagement.Models.CategoryPageViewModel
+
 <div id="editCategoryModal" class="modal-overlay">
     <div class="modal-container">
         <div class="modal-header">
             <h3>Cập nhật nhóm hàng</h3>
             <button type="button" class="modal-close" onclick="closeModal('editCategoryModal')">&times;</button>
         </div>
-        <form id="editCategoryForm" novalidate onsubmit="handleUpdateCategory(event)">
+        <form id="editCategoryForm" asp-controller="Category" asp-action="Update" method="post" novalidate onsubmit="return validateEditCategoryForm()">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="editCategoryId" name="id" value="@Model.EditingCategoryId" />
             <div class="modal-body">
+                @if (Model.ActiveModal == "editCategoryModal")
+                {
+                    <div asp-validation-summary="ModelOnly" role="alert" class="validation-error show" style="margin-bottom: 12px;"></div>
+                }
                 <div class="form-group">
                     <label class="form-label" for="editCategoryName">Tên nhóm hàng <span class="required">*</span></label>
-                    <input type="text" id="editCategoryName" class="form-input" maxlength="100" placeholder="Nhập tên nhóm hàng..." oninput="validateEditCategoryField('editCategoryName')" />
-                    <span class="validation-error" id="err-editCategoryName"></span>
+                    <input type="text" id="editCategoryName" name="Edit.Name" value="@Model.Edit.Name" class="form-input" maxlength="100" placeholder="Nhập tên nhóm hàng..." oninput="validateEditCategoryField('editCategoryName')" />
+                    <span class="validation-error" id="err-editCategoryName" asp-validation-for="Edit.Name"></span>
                 </div>
                 <div class="form-group">
                     <label class="form-label" for="editCategoryStatus">Trạng thái sử dụng <span class="required">*</span></label>
-                    <select id="editCategoryStatus" class="form-select" onchange="validateEditCategoryField('editCategoryStatus')">
-                        <option value="ACTIVE">Đang sử dụng (ACTIVE)</option>
-                        <option value="INACTIVE">Ngừng sử dụng (INACTIVE)</option>
+                    <select id="editCategoryStatus" name="Edit.Status" class="form-select" onchange="validateEditCategoryField('editCategoryStatus')">
+                        <option value="ACTIVE" selected="@(Model.Edit.Status != "INACTIVE" ? "selected" : null)">Đang sử dụng (ACTIVE)</option>
+                        <option value="INACTIVE" selected="@(Model.Edit.Status == "INACTIVE" ? "selected" : null)">Ngừng sử dụng (INACTIVE)</option>
                     </select>
-                    <span class="validation-error" id="err-editCategoryStatus"></span>
+                    <span class="validation-error" id="err-editCategoryStatus" asp-validation-for="Edit.Status"></span>
                 </div>
             </div>
             <div class="modal-footer">

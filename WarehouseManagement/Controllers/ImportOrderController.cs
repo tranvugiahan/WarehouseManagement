@@ -1,14 +1,25 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WarehouseManagement.Models;
 using WarehouseManagement.Models.Requests;
 using WarehouseManagement.Services;
 
 namespace WarehouseManagement.Controllers;
 
 [Authorize(AuthenticationSchemes = "MvcCookie")]
-public class ImportOrderController(OrderService orders) : Controller
+public class ImportOrderController(OrderService orders, SupplierService suppliers, ProductService products) : Controller
 {
-    public async Task<IActionResult> Index() => View(await orders.GetImportTotalsAsync());
+    public async Task<IActionResult> Index()
+    {
+        Response.Headers.CacheControl = "no-store";
+        var model = new ImportOrderPageViewModel
+        {
+            Orders = await orders.GetImportTotalsAsync(),
+            ActiveSuppliers = (await suppliers.GetAllAsync()).Where(s => s.Status == "ACTIVE").ToList(),
+            ActiveProducts = (await products.GetAllAsync()).Where(p => p.Status == "ACTIVE").ToList()
+        };
+        return View(model);
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]

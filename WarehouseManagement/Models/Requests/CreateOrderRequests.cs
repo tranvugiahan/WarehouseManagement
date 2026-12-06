@@ -4,6 +4,9 @@ namespace WarehouseManagement.Models.Requests;
 
 public sealed class CreateImportOrderRequest
 {
+    [StringLength(30)]
+    public string? Code { get; set; }
+
     [Range(1, int.MaxValue)]
     public int SupplierId { get; set; }
 

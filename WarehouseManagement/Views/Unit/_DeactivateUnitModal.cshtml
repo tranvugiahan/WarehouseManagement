@@ -1,0 +1,23 @@
+﻿<div class="modal fade" id="deactivateUnitModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="deactivateUnitForm" method="post" asp-controller="Unit" asp-action="Deactivate">
+                @Html.AntiForgeryToken()
+                <input type="hidden" id="deactivateUnitId" name="id" value="" />
+                <div class="modal-header">
+                    <h5 class="modal-title">Xác nhận ngừng sử dụng</h5>
+                    <button type="button" class="btn-close" onclick="closeModal('deactivateUnitModal')" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-0">
+                        Bạn có chắc chắn muốn ngừng sử dụng đơn vị tính <strong id="deactivateUnitName"></strong> không?
+                    </p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('deactivateUnitModal')">Hủy</button>
+                    <button type="submit" class="btn btn-danger">Ngừng sử dụng</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

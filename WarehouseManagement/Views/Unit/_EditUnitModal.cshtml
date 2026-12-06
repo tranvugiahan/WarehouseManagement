@@ -1,0 +1,54 @@
+﻿@{
+    var editId = ViewData["Edit.Id"]?.ToString() ?? ViewData["id"]?.ToString() ?? "";
+    var editName = ViewData["Edit.Name"] as string ?? "";
+    var editStatus = ViewData["Edit.Status"] as string ?? "ACTIVE";
+    var editNameError = ViewData.ModelState["Edit.Name"]?.Errors.FirstOrDefault()?.ErrorMessage
+        ?? ViewData.ModelState["Name"]?.Errors.FirstOrDefault()?.ErrorMessage
+        ?? "";
+    var editStatusError = ViewData.ModelState["Edit.Status"]?.Errors.FirstOrDefault()?.ErrorMessage
+        ?? ViewData.ModelState["Status"]?.Errors.FirstOrDefault()?.ErrorMessage
+        ?? "";
+}
+
+<div class="modal fade" id="editUnitModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="editUnitForm" method="post" asp-controller="Unit" asp-action="Update" novalidate>
+                @Html.AntiForgeryToken()
+                <input type="hidden" id="editUnitRouteId" name="id" value="@editId" />
+                <input type="hidden" id="editUnitId" name="Edit.Id" value="@editId" />
+                <div class="modal-header">
+                    <h5 class="modal-title">Cập nhật đơn vị tính</h5>
+                    <button type="button" class="btn-close" onclick="closeModal('editUnitModal')" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="editUnitName" class="form-label">Tên đơn vị tính <span class="text-danger">*</span></label>
+                        <input type="text"
+                               id="editUnitName"
+                               name="Edit.Name"
+                               value="@editName"
+                               class="form-control @(string.IsNullOrEmpty(editNameError) ? "" : "is-invalid")"
+                               maxlength="50" />
+                        <div class="invalid-feedback d-block" id="editUnitNameError">@editNameError</div>
+                    </div>
+
+                    <div class="mb-2">
+                        <label for="editUnitStatus" class="form-label">Trạng thái sử dụng</label>
+                        <select id="editUnitStatus"
+                                name="Edit.Status"
+                                class="form-select @(string.IsNullOrEmpty(editStatusError) ? "" : "is-invalid")">
+                            <option value="ACTIVE" selected="@(editStatus == "ACTIVE")">Đang sử dụng</option>
+                            <option value="INACTIVE" selected="@(editStatus == "INACTIVE")">Ngừng sử dụng</option>
+                        </select>
+                        <div class="invalid-feedback d-block" id="editUnitStatusError">@editStatusError</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('editUnitModal')">Hủy</button>
+                    <button type="submit" class="btn btn-primary">Cập nhật</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

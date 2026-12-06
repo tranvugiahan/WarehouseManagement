@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WarehouseManagement.Services;
-namespace WarehouseManagement.Controllers;
 
+namespace WarehouseManagement.Controllers;
 
 [Authorize(AuthenticationSchemes = "MvcCookie", Roles = "ADMIN,MANAGER")]
 public class CategoryController(UnitService units) : Controller

@@ -1,0 +1,129 @@
+﻿@model dynamic
+@{
+    ViewData["Title"] = "Quản lý Đơn vị tính";
+    var units = ViewBag.Units as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+    var openModal = ViewBag.OpenModal as string ?? "";
+    var searchKeyword = ViewBag.SearchKeyword as string ?? "";
+    var statusFilter = ViewBag.StatusFilter as string ?? "";
+    var successMessage = TempData["SuccessMessage"] as string ?? ViewBag.SuccessMessage as string ?? "";
+    var errorMessage = TempData["ErrorMessage"] as string ?? ViewBag.ErrorMessage as string ?? "";
+}
+
+@if (!string.IsNullOrWhiteSpace(successMessage))
+{
+    <div class="alert alert-success alert-dismissible fade show mb-3" role="alert">
+        @successMessage
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="alert alert-danger alert-dismissible fade show mb-3" role="alert">
+        @errorMessage
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+    </div>
+}
+
+<div class="page-header d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h2 class="page-title mb-1">Quản lý Đơn vị tính</h2>
+        <p class="page-subtitle text-muted mb-0">Danh mục đơn vị tính và trạng thái sử dụng trong hệ thống</p>
+    </div>
+    <button type="button" class="btn btn-primary" onclick="openCreateUnitModal()">
+        + Thêm đơn vị tính
+    </button>
+</div>
+
+<div class="card filter-card mb-3">
+    <div class="card-body">
+        <div class="row g-2 align-items-center">
+            <div class="col-md-6">
+                <input type="text"
+                       id="searchUnitInput"
+                       class="form-control"
+                       placeholder="Tìm theo tên đơn vị tính..."
+                       value="@searchKeyword"
+                       oninput="filterUnits()" />
+            </div>
+            <div class="col-md-3">
+                <select id="unitStatusFilter" class="form-select" onchange="filterUnits()">
+                    <option value="">Tất cả trạng thái</option>
+                    <option value="ACTIVE" selected="@(statusFilter == "ACTIVE")">Đang sử dụng</option>
+                    <option value="INACTIVE" selected="@(statusFilter == "INACTIVE")">Ngừng sử dụng</option>
+                </select>
+            </div>
+            <div class="col-md-3 text-md-end">
+                <button type="button" class="btn btn-outline-secondary" onclick="resetUnitFilters()">
+                    Đặt lại bộ lọc
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card table-card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" id="unitTable">
+                <thead>
+                    <tr>
+                        <th style="width: 80px;">#</th>
+                        <th>Tên đơn vị tính</th>
+                        <th style="width: 180px;">Trạng thái sử dụng</th>
+                        <th style="width: 190px;" class="text-end">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody id="unitTableBody" data-open-modal="@openModal">
+                    @foreach (var item in units)
+                    {
+                        var isActive = string.Equals((string)item.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase);
+                        <tr data-id="@item.Id"
+                            data-name="@item.Name"
+                            data-status="@(isActive ? "ACTIVE" : "INACTIVE")">
+                            <td class="col-id">@item.Id</td>
+                            <td class="col-name fw-medium">@item.Name</td>
+                            <td class="col-status">
+                                @if (isActive)
+                                {
+                                    <span class="badge bg-success-subtle text-success">Đang sử dụng</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary-subtle text-secondary">Ngừng sử dụng</span>
+                                }
+                            </td>
+                            <td class="col-action text-end">
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-primary me-1"
+                                        onclick="openEditUnitModal(this)">
+                                    Sửa
+                                </button>
+                                @if (isActive)
+                                {
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-danger"
+                                            onclick="openDeactivateUnitModal(this)">
+                                        Ngừng sử dụng
+                                    </button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div id="unitPaginationInfo" class="text-muted small"></div>
+        <div id="unitPaginationControls" class="btn-group btn-group-sm"></div>
+    </div>
+</div>
+
+<partial name="_CreateUnitModal" />
+<partial name="_EditUnitModal" />
+<partial name="_DeactivateUnitModal" />
+
+@section Scripts {
+    <script src="~/js/unit-management.js" asp-append-version="true"></script>
+}

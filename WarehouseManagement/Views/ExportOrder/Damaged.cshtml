@@ -5,7 +5,7 @@
 <div class="page-header">
     <div>
         <h1 class="page-title">Xuất Hủy & Hỏng Hàng</h1>
-        <p class="page-subtitle">Quản lý phiếu nháp và ghi nhận hàng hóa hư hỏng, vỡ bao bì hoặc hết hạn sử dụng</p>
+        <p class="page-subtitle">Quản lý phiếu nháp, duyệt/từ chối và ghi nhận hàng hóa hư hỏng, vỡ bao bì hoặc hết hạn sử dụng</p>
     </div>
     <button type="button" class="btn btn-primary" onclick="openDraftModal('createDamagedModal')">
         <i class="fa-solid fa-plus"></i> Lập phiếu hủy hàng
@@ -22,6 +22,8 @@
             <select id="damagedStatusFilter" onchange="filterDamaged()" class="form-select">
                 <option value="">Tất cả trạng thái</option>
                 <option value="draft">Nháp</option>
+                <option value="pending">Chờ duyệt</option>
+                <option value="rejected">Bị từ chối</option>
                 <option value="completed">Đã duyệt</option>
             </select>
             <select id="damagedReasonFilter" onchange="filterDamaged()" class="form-select">
@@ -72,6 +74,48 @@
                         <button type="button" class="btn-action delete" title="Xóa phiếu nháp" onclick="openDeleteDamagedDraftModal(this)">
                             <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
                         </button>
+                    </td>
+                </tr>
+                <tr data-id="5"
+                    data-code="PH-2026-005"
+                    data-status="pending"
+                    data-reason="Hỏng bao bì"
+                    data-quantity="20"
+                    data-available-stock="8">
+                    <td class="font-mono"><strong>PH-2026-005</strong></td>
+                    <td class="font-medium">Bánh Chocopie 12 Cái</td>
+                    <td><span class="stock-badge out-stock">20 Hộp</span></td>
+                    <td><span class="badge" style="background:#fef3c7; color:#b45309;">Rách / Vỡ bao bì</span></td>
+                    <td style="color:#64748b;">04/12/2026</td>
+                    <td>Trần Thị B</td>
+                    <td><span class="status-badge status-pending">Chờ duyệt</span></td>
+                    <td class="text-right">
+                        <button type="button" class="btn-action approve" title="Duyệt phiếu hủy" onclick="openDamagedApproveModal(this)">
+                            <i class="fa-solid fa-check" style="color:#16a34a;"></i>
+                        </button>
+                        <button type="button" class="btn-action reject" title="Từ chối phiếu hủy" onclick="openDamagedRejectModal(this)">
+                            <i class="fa-solid fa-xmark" style="color:#ef4444;"></i>
+                        </button>
+                        <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
+                    </td>
+                </tr>
+                <tr data-id="1"
+                    data-code="PH-2026-001"
+                    data-status="rejected"
+                    data-reason="Lỗi bảo quản"
+                    data-reject-reason="Cần đối chiếu biên bản ẩm mốc kho phụ trước khi duyệt">
+                    <td class="font-mono"><strong>PH-2026-001</strong></td>
+                    <td class="font-medium">Bánh Chocopie 12 Cái</td>
+                    <td><span class="stock-badge out-stock">6 Hộp</span></td>
+                    <td><span class="badge" style="background:#fef3c7; color:#b45309;">Ẩm mốc / Lỗi bảo quản</span></td>
+                    <td style="color:#64748b;">02/12/2026</td>
+                    <td>Nguyễn Văn A</td>
+                    <td><span class="status-badge status-cancelled">Bị từ chối</span></td>
+                    <td class="text-right">
+                        <button type="button" class="btn-action return-draft" title="Trả về Nháp" onclick="openDamagedReturnDraftModal(this)">
+                            <i class="fa-solid fa-rotate-left" style="color:#2563eb;"></i>
+                        </button>
+                        <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
                     </td>
                 </tr>
                 <tr data-id="3" data-code="PH-2026-003" data-status="completed" data-reason="Hết hạn">
@@ -214,44 +258,3 @@
 </div>
 
 <!-- MODAL XÁC NHẬN XÓA PHIẾU HƯ HỎNG / HẾT HẠN NHÁP -->
-<div id="deleteDamagedDraftModal" class="modal-overlay">
-    <div class="modal-container" style="max-width: 460px;">
-        <div class="modal-header">
-            <h3>Xác nhận xóa phiếu Nháp</h3>
-            <button type="button" class="modal-close" onclick="closeDraftModal('deleteDamagedDraftModal')">&times;</button>
-        </div>
-        <form id="deleteDamagedDraftForm" method="post" asp-controller="ExportOrder" asp-action="DeleteDamagedDraft">
-            @Html.AntiForgeryToken()
-            <input type="hidden" id="deleteDamagedId" name="Id" value="" />
-            <div class="modal-body">
-                <p>Bạn có chắc chắn muốn xóa phiếu nháp <strong id="deleteDamagedCodeLabel"></strong> không? Thao tác này không thể hoàn tác.</p>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('deleteDamagedDraftModal')">Hủy</button>
-                <button type="submit" class="btn btn-danger">Xóa phiếu Nháp</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-@section Scripts {
-    <script src="~/js/draft-order-management.js" asp-append-version="true"></script>
-    <script>
-        function filterDamaged() {
-            const keyword = document.getElementById('searchDamagedInput').value.toLowerCase();
-            const status = document.getElementById('damagedStatusFilter').value;
-            const reason = document.getElementById('damagedReasonFilter').value.toLowerCase();
-            document.querySelectorAll('#damagedTableBody tr').forEach(row => {
-                const matchText = row.innerText.toLowerCase().includes(keyword);
-                const matchStatus = !status || row.dataset.status === status;
-                const rowReason = (row.dataset.reason || row.innerText).toLowerCase();
-                const matchReason = !reason || rowReason.includes(reason);
-                row.style.display = (matchText && matchStatus && matchReason) ? '' : 'none';
-            });
-        }
-        function handleCreateDamagedDemo(e) {
-            e.preventDefault();
-            closeDraftModal('createDamagedModal');
-        }
-    </script>
-}

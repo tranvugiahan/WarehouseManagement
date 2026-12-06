@@ -5,7 +5,7 @@
 <div class="page-header">
     <div>
         <h1 class="page-title">Phiếu Xuất Giao Hàng</h1>
-        <p class="page-subtitle">Quản lý lập phiếu xuất nháp, gửi duyệt và xuất kho đến điểm giao nhận</p>
+        <p class="page-subtitle">Quản lý lập phiếu xuất nháp, duyệt/từ chối và xuất kho đến điểm giao nhận</p>
     </div>
     <button type="button" class="btn btn-primary" onclick="openDraftModal('createExportModal')">
         <i class="fa-solid fa-plus"></i> Tạo phiếu xuất kho
@@ -23,6 +23,7 @@
                 <option value="">Tất cả trạng thái</option>
                 <option value="draft">Nháp</option>
                 <option value="pending">Chờ duyệt</option>
+                <option value="rejected">Bị từ chối</option>
                 <option value="completed">Đã xuất kho</option>
                 <option value="cancelled">Đã hủy</option>
             </select>
@@ -67,7 +68,11 @@
                         </button>
                     </td>
                 </tr>
-                <tr data-id="15" data-code="PX-2026-015" data-status="pending">
+                <tr data-id="15"
+                    data-code="PX-2026-015"
+                    data-status="pending"
+                    data-quantity="350"
+                    data-available-stock="120">
                     <td class="font-mono"><strong>PX-2026-015</strong></td>
                     <td class="font-medium">Đại lý Miền Đông - Thủ Đức</td>
                     <td style="color:#64748b;">13/10/2026</td>
@@ -75,6 +80,29 @@
                     <td><strong>350 Lon / Thùng</strong></td>
                     <td><span class="status-badge status-pending">Chờ duyệt</span></td>
                     <td class="text-right">
+                        <button type="button" class="btn-action approve" title="Duyệt phiếu xuất" onclick="openExportApproveModal(this)">
+                            <i class="fa-solid fa-check" style="color:#16a34a;"></i>
+                        </button>
+                        <button type="button" class="btn-action reject" title="Từ chối phiếu xuất" onclick="openExportRejectModal(this)">
+                            <i class="fa-solid fa-xmark" style="color:#ef4444;"></i>
+                        </button>
+                        <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
+                    </td>
+                </tr>
+                <tr data-id="13"
+                    data-code="PX-2026-013"
+                    data-status="rejected"
+                    data-reject-reason="Sai địa chỉ điểm giao nhận tại Quận 4">
+                    <td class="font-mono"><strong>PX-2026-013</strong></td>
+                    <td class="font-medium">Chi nhánh Quận 4</td>
+                    <td style="color:#64748b;">02/12/2026</td>
+                    <td>Lê Hoàng Nam</td>
+                    <td><strong>150 Lon</strong></td>
+                    <td><span class="status-badge status-cancelled">Bị từ chối</span></td>
+                    <td class="text-right">
+                        <button type="button" class="btn-action return-draft" title="Trả về Nháp" onclick="openExportReturnDraftModal(this)">
+                            <i class="fa-solid fa-rotate-left" style="color:#2563eb;"></i>
+                        </button>
                         <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
                     </td>
                 </tr>
@@ -216,8 +244,78 @@
     </div>
 </div>
 
+<!-- MODAL DUYỆT PHIẾU XUẤT KHO (FR5.3, FR7.3, UI-08) -->
+<div id="approveExportModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 500px;">
+        <div class="modal-header">
+            <h3>Xác nhận duyệt phiếu xuất <span id="approveExportCodeLabel" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" onclick="closeApprovalModal('approveExportModal')">&times;</button>
+        </div>
+        <form id="approveExportForm" method="post" asp-controller="ExportOrder" asp-action="Approve">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="approveExportId" name="Id" value="" />
+            <div class="modal-body">
+                <p>Xác nhận duyệt phiếu xuất <strong id="approveExportCodeText"></strong> và trừ tồn kho thực tế?</p>
+                <div id="approveExportStockAlert" class="text-danger field-error d-block" style="display:none; font-weight:600;"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeApprovalModal('approveExportModal')">Hủy</button>
+                <button type="submit" id="approveExportSubmitBtn" class="btn btn-primary">Xác nhận Duyệt</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL TỪ CHỐI PHIẾU XUẤT KHO (FR5.4, BR-07, UI-08) -->
+<div id="rejectExportModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 500px;">
+        <div class="modal-header">
+            <h3>Từ chối phiếu xuất <span id="rejectExportCodeLabel" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" onclick="closeApprovalModal('rejectExportModal')">&times;</button>
+        </div>
+        <form id="rejectExportForm" method="post" asp-controller="ExportOrder" asp-action="Reject" novalidate onsubmit="return validateRejectOrderForm(event, 'rejectExportReason')">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="rejectExportId" name="Id" value="" />
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="rejectExportReason" class="form-label">Lý do từ chối <span class="required">*</span></label>
+                    <textarea id="rejectExportReason" name="RejectReason" class="form-input" rows="3" placeholder="Nhập lý do từ chối phiếu xuất..." oninput="clearApprovalFieldError(this)"></textarea>
+                    <small class="text-danger field-error d-block" id="rejectExportReasonError"></small>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeApprovalModal('rejectExportModal')">Hủy</button>
+                <button type="submit" class="btn btn-danger">Xác nhận Từ chối</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL TRẢ PHIẾU XUẤT BỊ TỪ CHỐI VỀ NHÁP (FR5.5) -->
+<div id="returnExportDraftModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 500px;">
+        <div class="modal-header">
+            <h3>Trả phiếu về Nháp <span id="returnExportCodeLabel" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" onclick="closeApprovalModal('returnExportDraftModal')">&times;</button>
+        </div>
+        <form id="returnExportDraftForm" method="post" asp-controller="ExportOrder" asp-action="ReturnToDraft">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="returnExportId" name="Id" value="" />
+            <div class="modal-body">
+                <p>Chuyển phiếu <strong id="returnExportCodeText"></strong> về trạng thái <strong>Nháp</strong> để chỉnh sửa và gửi duyệt lại?</p>
+                <p style="color:#b91c1c; font-size:0.9rem;">Lý do từ chối trước đó: <span id="returnExportRejectReason"></span></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeApprovalModal('returnExportDraftModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary">Trả về Nháp</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 @section Scripts {
     <script src="~/js/draft-order-management.js" asp-append-version="true"></script>
+    <script src="~/js/approval-order-management.js" asp-append-version="true"></script>
     <script>
         function filterExports() {
             const keyword = document.getElementById('searchExportInput').value.toLowerCase();
@@ -231,6 +329,36 @@
         function handleCreateExportDemo(e) {
             e.preventDefault();
             closeDraftModal('createExportModal');
+        }
+        function openExportApproveModal(btn) {
+            const row = btn.closest('tr');
+            document.getElementById('approveExportCodeText').textContent = row.dataset.code || '';
+            openApproveOrderModal(btn, {
+                modalId: 'approveExportModal',
+                idInputId: 'approveExportId',
+                codeLabelId: 'approveExportCodeLabel',
+                stockAlertId: 'approveExportStockAlert',
+                submitBtnId: 'approveExportSubmitBtn',
+                checkStock: true
+            });
+        }
+        function openExportRejectModal(btn) {
+            openRejectOrderModal(btn, {
+                modalId: 'rejectExportModal',
+                idInputId: 'rejectExportId',
+                codeLabelId: 'rejectExportCodeLabel',
+                reasonInputId: 'rejectExportReason'
+            });
+        }
+        function openExportReturnDraftModal(btn) {
+            const row = btn.closest('tr');
+            document.getElementById('returnExportCodeText').textContent = row.dataset.code || '';
+            openReturnToDraftModal(btn, {
+                modalId: 'returnExportDraftModal',
+                idInputId: 'returnExportId',
+                codeLabelId: 'returnExportCodeLabel',
+                rejectReasonLabelId: 'returnExportRejectReason'
+            });
         }
     </script>
 }

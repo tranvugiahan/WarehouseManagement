@@ -5,7 +5,7 @@
 <div class="page-header">
     <div>
         <h1 class="page-title">Phiếu Nhập Kho</h1>
-        <p class="page-subtitle">Quản lý lập phiếu nháp, gửi duyệt và xác nhận nhập hàng thực tế</p>
+        <p class="page-subtitle">Quản lý lập phiếu nháp, duyệt/từ chối và xác nhận nhập hàng thực tế</p>
     </div>
     <button type="button" class="btn btn-primary" onclick="openDraftModal('createImportModal')">
         <i class="fa-solid fa-plus"></i> Tạo phiếu nhập kho
@@ -23,6 +23,7 @@
                 <option value="">Tất cả trạng thái</option>
                 <option value="draft">Nháp</option>
                 <option value="pending">Chờ duyệt</option>
+                <option value="rejected">Bị từ chối</option>
                 <option value="completed">Đã nhập kho</option>
                 <option value="cancelled">Đã hủy</option>
             </select>
@@ -72,7 +73,10 @@
                         </button>
                     </td>
                 </tr>
-                <tr data-id="5" data-code="PN-2026-005" data-status="pending">
+                <tr data-id="5"
+                    data-code="PN-2026-005"
+                    data-status="pending"
+                    data-quantity="500">
                     <td class="font-mono"><strong>PN-2026-005</strong></td>
                     <td class="font-medium">Acecook Việt Nam</td>
                     <td style="color:#64748b;">12/10/2026</td>
@@ -81,6 +85,30 @@
                     <td>56,000,000 ₫</td>
                     <td><span class="status-badge status-pending">Chờ duyệt</span></td>
                     <td class="text-right">
+                        <button type="button" class="btn-action approve" title="Duyệt phiếu nhập" onclick="openImportApproveModal(this)">
+                            <i class="fa-solid fa-check" style="color:#16a34a;"></i>
+                        </button>
+                        <button type="button" class="btn-action reject" title="Từ chối phiếu nhập" onclick="openImportRejectModal(this)">
+                            <i class="fa-solid fa-xmark" style="color:#ef4444;"></i>
+                        </button>
+                        <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
+                    </td>
+                </tr>
+                <tr data-id="1"
+                    data-code="PN-2026-001"
+                    data-status="rejected"
+                    data-reject-reason="Chưa đính kèm chứng từ NSX/HSD rõ ràng">
+                    <td class="font-mono"><strong>PN-2026-001</strong></td>
+                    <td class="font-medium">Orion Vina</td>
+                    <td style="color:#64748b;">02/12/2026</td>
+                    <td>Nguyễn Văn A</td>
+                    <td><strong>80 Thùng</strong></td>
+                    <td>9,600,000 ₫</td>
+                    <td><span class="status-badge status-cancelled">Bị từ chối</span></td>
+                    <td class="text-right">
+                        <button type="button" class="btn-action return-draft" title="Trả về Nháp" onclick="openImportReturnDraftModal(this)">
+                            <i class="fa-solid fa-rotate-left" style="color:#2563eb;"></i>
+                        </button>
                         <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
                     </td>
                 </tr>
@@ -272,8 +300,77 @@
     </div>
 </div>
 
+<!-- MODAL DUYỆT PHIẾU NHẬP (FR5.3, UI-07) -->
+<div id="approveImportModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 480px;">
+        <div class="modal-header">
+            <h3>Xác nhận duyệt phiếu nhập <span id="approveImportCodeLabel" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" onclick="closeApprovalModal('approveImportModal')">&times;</button>
+        </div>
+        <form id="approveImportForm" method="post" asp-controller="ImportOrder" asp-action="Approve">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="approveImportId" name="Id" value="" />
+            <div class="modal-body">
+                <p>Xác nhận duyệt phiếu nhập <strong id="approveImportCodeText"></strong> và ghi nhận nhập kho?</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeApprovalModal('approveImportModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary">Xác nhận Duyệt</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL TỪ CHỐI PHIẾU NHẬP (FR5.4, BR-07, UI-07) -->
+<div id="rejectImportModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 500px;">
+        <div class="modal-header">
+            <h3>Từ chối phiếu nhập <span id="rejectImportCodeLabel" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" onclick="closeApprovalModal('rejectImportModal')">&times;</button>
+        </div>
+        <form id="rejectImportForm" method="post" asp-controller="ImportOrder" asp-action="Reject" novalidate onsubmit="return validateRejectOrderForm(event, 'rejectImportReason')">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="rejectImportId" name="Id" value="" />
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="rejectImportReason" class="form-label">Lý do từ chối <span class="required">*</span></label>
+                    <textarea id="rejectImportReason" name="RejectReason" class="form-input" rows="3" placeholder="Nhập lý do từ chối phiếu nhập..." oninput="clearApprovalFieldError(this)"></textarea>
+                    <small class="text-danger field-error d-block" id="rejectImportReasonError"></small>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeApprovalModal('rejectImportModal')">Hủy</button>
+                <button type="submit" class="btn btn-danger">Xác nhận Từ chối</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL TRẢ PHIẾU NHẬP BỊ TỪ CHỐI VỀ NHÁP (FR5.5) -->
+<div id="returnImportDraftModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 500px;">
+        <div class="modal-header">
+            <h3>Trả phiếu về Nháp <span id="returnImportCodeLabel" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" onclick="closeApprovalModal('returnImportDraftModal')">&times;</button>
+        </div>
+        <form id="returnImportDraftForm" method="post" asp-controller="ImportOrder" asp-action="ReturnToDraft">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="returnImportId" name="Id" value="" />
+            <div class="modal-body">
+                <p>Chuyển phiếu <strong id="returnImportCodeText"></strong> về trạng thái <strong>Nháp</strong> để chỉnh sửa và gửi duyệt lại?</p>
+                <p style="color:#b91c1c; font-size:0.9rem;">Lý do từ chối trước đó: <span id="returnImportRejectReason"></span></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeApprovalModal('returnImportDraftModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary">Trả về Nháp</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 @section Scripts {
     <script src="~/js/draft-order-management.js" asp-append-version="true"></script>
+    <script src="~/js/approval-order-management.js" asp-append-version="true"></script>
     <script>
         function filterImports() {
             const keyword = document.getElementById('searchImportInput').value.toLowerCase();
@@ -287,6 +384,34 @@
         function handleCreateImportDemo(e) {
             e.preventDefault();
             closeDraftModal('createImportModal');
+        }
+        function openImportApproveModal(btn) {
+            const row = btn.closest('tr');
+            document.getElementById('approveImportCodeText').textContent = row.dataset.code || '';
+            openApproveOrderModal(btn, {
+                modalId: 'approveImportModal',
+                idInputId: 'approveImportId',
+                codeLabelId: 'approveImportCodeLabel',
+                checkStock: false
+            });
+        }
+        function openImportRejectModal(btn) {
+            openRejectOrderModal(btn, {
+                modalId: 'rejectImportModal',
+                idInputId: 'rejectImportId',
+                codeLabelId: 'rejectImportCodeLabel',
+                reasonInputId: 'rejectImportReason'
+            });
+        }
+        function openImportReturnDraftModal(btn) {
+            const row = btn.closest('tr');
+            document.getElementById('returnImportCodeText').textContent = row.dataset.code || '';
+            openReturnToDraftModal(btn, {
+                modalId: 'returnImportDraftModal',
+                idInputId: 'returnImportId',
+                codeLabelId: 'returnImportCodeLabel',
+                rejectReasonLabelId: 'returnImportRejectReason'
+            });
         }
     </script>
 }

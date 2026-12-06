@@ -9,6 +9,21 @@ namespace WarehouseManagement.AppData.Repositories;
 
 public sealed class OrderRepository(WarehouseDbContext db)
 {
+    public async Task<(bool Exists, bool Restricted)> GetHistoryAccessAsync(int id, bool isImport)
+    {
+        if (isImport)
+            return (await db.ImportOrders.AsNoTracking().AnyAsync(o => o.Id == id), false);
+
+        var type = await db.ExportOrders.AsNoTracking().Where(o => o.Id == id)
+            .Select(o => o.Type).SingleOrDefaultAsync();
+        return (type is not null, type is not null && type != "DELIVERY");
+    }
+
+    public Task<List<StatusHistory>> GetStatusHistoryAsync(int id, bool isImport) =>
+        db.StatusHistories.AsNoTracking()
+            .Where(h => h.DocumentType == (isImport ? "IMPORT_ORDER" : "EXPORT_ORDER") && h.DocumentId == id)
+            .OrderBy(h => h.ChangedAt).ThenBy(h => h.Id).ToListAsync();
+
     public Task<List<VImportOrderTotal>> GetImportTotalsAsync() =>
         db.VImportOrderTotals.AsNoTracking().OrderByDescending(o => o.Id).ToListAsync();
 
@@ -20,10 +35,21 @@ public sealed class OrderRepository(WarehouseDbContext db)
     public Task<bool> SupplierIsActiveAsync(int id) =>
         db.Suppliers.AnyAsync(s => s.Id == id && s.Status == "ACTIVE");
 
-    public async Task CreateImportAsync(ImportOrder order)
+    public async Task<bool> CreateImportAsync(ImportOrder order)
     {
         db.ImportOrders.Add(order);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException sql &&
+            (sql.Number == 2601 || sql.Number == 2627) &&
+            sql.Message.Contains("uq_import_orders_code", StringComparison.OrdinalIgnoreCase))
+        {
+            db.Entry(order).State = EntityState.Detached;
+            return false;
+        }
     }
 
     public async Task CreateExportAsync(ExportOrder order)
@@ -303,6 +329,28 @@ public sealed class OrderRepository(WarehouseDbContext db)
         catch (SqlException ex) when (ex.Number is 50050 or 50052)
         {
             return ex.Number == 50050 ? ReopenOrderResult.NotFound : ReopenOrderResult.NotRejected;
+        }
+    }
+
+    public async Task<CancelOrderResult> CancelAsync(int id, int userId, bool isImport, string reason)
+    {
+        try
+        {
+            var documentType = isImport ? "IMPORT_ORDER" : "EXPORT_ORDER";
+            await db.Database.ExecuteSqlInterpolatedAsync($"EXEC dbo.sp_cancel_order @doc={documentType}, @id={id}, @user_id={userId}, @reason={reason}");
+            return CancelOrderResult.Cancelled;
+        }
+        catch (SqlException ex) when (ex.Number is 50001 or 50050 or 50053 or 50055 or 50032 or 50033)
+        {
+            return ex.Number switch
+            {
+                50001 => CancelOrderResult.Forbidden,
+                50050 => CancelOrderResult.NotFound,
+                50053 => CancelOrderResult.InvalidReason,
+                50055 => CancelOrderResult.NotApproved,
+                50032 => CancelOrderResult.InsufficientStock,
+                _ => CancelOrderResult.InventoryUnavailable
+            };
         }
     }
 

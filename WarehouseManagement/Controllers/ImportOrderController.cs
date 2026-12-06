@@ -13,6 +13,25 @@ public class ImportOrderController(OrderService orders) : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "ADMIN,MANAGER")]
+    public async Task<IActionResult> Cancel(int id, string? reason)
+    {
+        var result = await orders.CancelAsync(id, reason, User, true);
+        if (result == CancelOrderResult.Forbidden) return Forbid();
+        if (result == CancelOrderResult.NotFound) return NotFound();
+        if (result == CancelOrderResult.InvalidReason) return BadRequest("Lý do hủy là bắt buộc và không quá 500 ký tự.");
+        TempData[result == CancelOrderResult.Cancelled ? "SuccessMessage" : "ErrorMessage"] = result switch
+        {
+            CancelOrderResult.Cancelled => "Đã hủy phiếu nhập và hoàn tác tồn kho.",
+            CancelOrderResult.NotApproved => "Chỉ phiếu Đã duyệt mới được hủy.",
+            CancelOrderResult.InsufficientStock => "Không thể hủy vì tồn kho sau hoàn tác sẽ âm.",
+            _ => "Không tìm thấy tồn kho cho sản phẩm trong phiếu."
+        };
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = "ADMIN,MANAGER")]
     public async Task<IActionResult> Reject(int id, string? reason)
     {
         var result = await orders.RejectAsync(id, reason, User, true);
@@ -145,6 +164,7 @@ public class ImportOrderController(OrderService orders) : Controller
         if (!ModelState.IsValid) return BadRequest(ModelState);
         var result = await orders.CreateImportAsync(request, User);
         if (result == CreateOrderResult.Forbidden) return Forbid();
+        if (result == CreateOrderResult.DuplicateCode) return BadRequest("Mã phiếu nhập đã tồn tại.");
         if (result != CreateOrderResult.Created) return BadRequest("Thông tin phiếu hoặc nhà cung cấp không hợp lệ.");
         TempData["SuccessMessage"] = "Đã tạo phiếu nhập nháp.";
         return RedirectToAction(nameof(Index));

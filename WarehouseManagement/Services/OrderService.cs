@@ -5,7 +5,7 @@ using WarehouseManagement.Models.Requests;
 
 namespace WarehouseManagement.Services;
 
-public enum CreateOrderResult { Created, Forbidden, Invalid, SupplierUnavailable }
+public enum CreateOrderResult { Created, Forbidden, Invalid, SupplierUnavailable, DuplicateCode }
 public enum SubmitOrderResult { Submitted, Forbidden, NotFound, NotDraft, Empty, InsufficientStock }
 public enum CopyOrderResult { Created, Forbidden, NotFound, SupplierUnavailable, ProductUnavailable, PriceNotAllowed, InsufficientStock }
 public enum DeleteOrderResult { Deleted, Forbidden, NotFound, NotDeletable }
@@ -14,9 +14,25 @@ public enum AddDetailsResult { Added, Forbidden, NotFound, NotDraft, Invalid, Pr
 public enum ApproveOrderResult { Approved, Forbidden, NotFound, NotPending, InsufficientStock, InventoryUnavailable }
 public enum ReopenOrderResult { Reopened, Forbidden, NotFound, NotRejected }
 public enum RejectOrderResult { Rejected, Forbidden, NotFound, NotPending, InvalidReason }
+public enum CancelOrderResult { Cancelled, Forbidden, NotFound, NotApproved, InvalidReason, InsufficientStock, InventoryUnavailable }
+public enum OrderHistoryResult { Found, Forbidden, NotFound }
 
 public sealed class OrderService(OrderRepository orders)
 {
+    public async Task<(OrderHistoryResult Result, IReadOnlyList<StatusHistory> History)> GetStatusHistoryAsync(
+        int id, ClaimsPrincipal user, bool isImport)
+    {
+        if (!TryGetUser(user, out _)) return (OrderHistoryResult.Forbidden, []);
+        if (id <= 0) return (OrderHistoryResult.NotFound, []);
+
+        var access = await orders.GetHistoryAccessAsync(id, isImport);
+        if (!access.Exists) return (OrderHistoryResult.NotFound, []);
+        if (access.Restricted && !user.IsInRole("ADMIN") && !user.IsInRole("MANAGER"))
+            return (OrderHistoryResult.Forbidden, []);
+
+        return (OrderHistoryResult.Found, await orders.GetStatusHistoryAsync(id, isImport));
+    }
+
     public Task<List<VImportOrderTotal>> GetImportTotalsAsync() => orders.GetImportTotalsAsync();
 
     public Task<List<VExportOrderTotal>> GetExportTotalsAsync(bool damaged) => orders.GetExportTotalsAsync(damaged);
@@ -28,15 +44,16 @@ public sealed class OrderService(OrderRepository orders)
     public async Task<CreateOrderResult> CreateImportAsync(CreateImportOrderRequest request, ClaimsPrincipal user)
     {
         if (!TryGetUser(user, out var userId)) return CreateOrderResult.Forbidden;
-        if (request.SupplierId <= 0 || request.ImportDate is null) return CreateOrderResult.Invalid;
+        if (request.SupplierId <= 0 || request.ImportDate is null || request.Code?.Trim().Length > 30 ||
+            (request.Code is not null && string.IsNullOrWhiteSpace(request.Code))) return CreateOrderResult.Invalid;
         if (!await orders.SupplierIsActiveAsync(request.SupplierId)) return CreateOrderResult.SupplierUnavailable;
 
-        await orders.CreateImportAsync(new ImportOrder
+        var created = await orders.CreateImportAsync(new ImportOrder
         {
-            Code = NewCode("PN"), SupplierId = request.SupplierId, ImportDate = request.ImportDate.Value,
+            Code = request.Code?.Trim() ?? NewCode("PN"), SupplierId = request.SupplierId, ImportDate = request.ImportDate.Value,
             CreatedBy = userId, Status = OrderStatus.Draft
         });
-        return CreateOrderResult.Created;
+        return created ? CreateOrderResult.Created : CreateOrderResult.DuplicateCode;
     }
 
     public async Task<CreateOrderResult> CreateExportAsync(CreateExportOrderRequest request, ClaimsPrincipal user)
@@ -77,6 +94,16 @@ public sealed class OrderService(OrderRepository orders)
             return Task.FromResult(ApproveOrderResult.Forbidden);
         if (id <= 0) return Task.FromResult(ApproveOrderResult.NotFound);
         return orders.ApproveAsync(id, userId, isImport);
+    }
+
+    public Task<CancelOrderResult> CancelAsync(int id, string? reason, ClaimsPrincipal user, bool isImport)
+    {
+        if (!TryGetUser(user, out var userId) || (!user.IsInRole("ADMIN") && !user.IsInRole("MANAGER")))
+            return Task.FromResult(CancelOrderResult.Forbidden);
+        if (id <= 0) return Task.FromResult(CancelOrderResult.NotFound);
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500)
+            return Task.FromResult(CancelOrderResult.InvalidReason);
+        return orders.CancelAsync(id, userId, isImport, reason.Trim());
     }
 
     public Task<ReopenOrderResult> ReopenAsync(int id, ClaimsPrincipal user, bool isImport)

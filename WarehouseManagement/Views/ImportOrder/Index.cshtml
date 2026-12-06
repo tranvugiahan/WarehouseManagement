@@ -112,7 +112,11 @@
                         <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
                     </td>
                 </tr>
-                <tr data-id="4" data-code="PN-2026-004" data-status="completed">
+                <tr data-id="4"
+                    data-code="PN-2026-004"
+                    data-status="completed"
+                    data-reversal-qty="2000"
+                    data-projected-stock="-350">
                     <td class="font-mono"><strong>PN-2026-004</strong></td>
                     <td class="font-medium">Coca-Cola VN</td>
                     <td style="color:#64748b;">10/10/2026</td>
@@ -121,10 +125,15 @@
                     <td>17,000,000 ₫</td>
                     <td><span class="status-badge status-completed">Đã nhập kho</span></td>
                     <td class="text-right">
+                        <button type="button" class="btn-action cancel-approved" title="Hủy phiếu đã duyệt" onclick="openImportCancelApprovedModal(this)">
+                            <i class="fa-solid fa-ban" style="color:#dc2626;"></i>
+                        </button>
                         <button type="button" class="btn-action" title="Xem chi tiết"><i class="fa-solid fa-eye"></i></button>
                     </td>
                 </tr>
-                <tr data-id="2" data-code="PN-2026-002" data-status="cancelled">
+                <tr data-id="2"
+                    data-code="PN-2026-002"
+                    data-status="cancelled">
                     <td class="font-mono"><strong>PN-2026-002</strong></td>
                     <td class="font-medium">Coca-Cola VN</td>
                     <td style="color:#64748b;">01/10/2026</td>
@@ -368,9 +377,50 @@
     </div>
 </div>
 
+<!-- MODAL HỦY PHIẾU NHẬP ĐÃ DUYỆT (FR5.6, BR-08, MỤC 8.1) -->
+<div id="cancelImportApprovedModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 520px;">
+        <div class="modal-header">
+            <h3>Xác nhận hủy phiếu nhập <span id="cancelImportCodeLabel" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" onclick="closeCancelOrderModal('cancelImportApprovedModal')">&times;</button>
+        </div>
+        <form id="cancelImportApprovedForm"
+              method="post"
+              asp-controller="ImportOrder"
+              asp-action="CancelApproved"
+              novalidate
+              onsubmit="return validateCancelApprovedOrderForm(event, 'cancelImportReason', 'cancelImportStockAlert')">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="cancelImportId" name="Id" value="" />
+            <div class="modal-body">
+                <p>
+                    Bạn có chắc chắn muốn chuyển phiếu nhập <strong id="cancelImportCodeText"></strong> sang trạng thái
+                    <span class="status-badge status-cancelled">Đã hủy</span> và hoàn tác tồn kho tương ứng không?
+                </p>
+                <div id="cancelImportStockAlert" class="text-danger field-error" style="display:none; font-weight:600; margin-top:8px;"></div>
+                <div class="form-group" style="margin-top:12px;">
+                    <label for="cancelImportReason" class="form-label">Lý do hủy phiếu <span class="required">*</span></label>
+                    <textarea id="cancelImportReason"
+                              name="CancelReason"
+                              class="form-input"
+                              rows="3"
+                              placeholder="Nhập lý do hủy phiếu nhập đã duyệt..."
+                              oninput="clearCancelOrderFieldError(this)"></textarea>
+                    <small class="text-danger field-error" id="cancelImportReasonError" style="display:none;"></small>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeCancelOrderModal('cancelImportApprovedModal')">Đóng</button>
+                <button type="submit" id="cancelImportSubmitBtn" class="btn btn-danger">Xác nhận Hủy phiếu</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 @section Scripts {
     <script src="~/js/draft-order-management.js" asp-append-version="true"></script>
     <script src="~/js/approval-order-management.js" asp-append-version="true"></script>
+    <script src="~/js/cancel-approved-order.js" asp-append-version="true"></script>
     <script>
         function filterImports() {
             const keyword = document.getElementById('searchImportInput').value.toLowerCase();
@@ -411,6 +461,18 @@
                 idInputId: 'returnImportId',
                 codeLabelId: 'returnImportCodeLabel',
                 rejectReasonLabelId: 'returnImportRejectReason'
+            });
+        }
+        function openImportCancelApprovedModal(btn) {
+            openCancelApprovedOrderModal(btn, {
+                modalId: 'cancelImportApprovedModal',
+                idInputId: 'cancelImportId',
+                codeLabelId: 'cancelImportCodeLabel',
+                codeTextId: 'cancelImportCodeText',
+                reasonInputId: 'cancelImportReason',
+                stockAlertId: 'cancelImportStockAlert',
+                submitBtnId: 'cancelImportSubmitBtn',
+                checkReversalStock: true
             });
         }
     </script>

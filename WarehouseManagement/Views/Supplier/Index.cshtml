@@ -1,3 +1,4 @@
+@model IReadOnlyList<WarehouseManagement.Models.Supplier>
 @{
     ViewData["Title"] = "Quản lý Nhà cung cấp";
 }
@@ -46,49 +47,33 @@
                 </tr>
             </thead>
             <tbody id="supplierTableBody">
-                <tr data-status="active">
-                    <td class="font-mono"><strong>NCC-COCA-VN</strong></td>
-                    <td class="font-medium">Công ty TNHH Nước giải khát Coca-Cola VN</td>
-                    <td>028 3896 1000</td>
-                    <td>contact@cocacola.com.vn</td>
-                    <td>TP. Thủ Đức, TP. Hồ Chí Minh</td>
-                    <td><span class="status-badge status-active">Đang hợp tác</span></td>
+                @foreach (var supplier in Model)
+                {
+                <tr data-status="@supplier.Status.ToLowerInvariant()">
+                    <td class="font-mono">@supplier.Id</td>
+                    <td class="font-medium">@supplier.Name</td>
+                    <td>@supplier.Phone</td>
+                    <td>@supplier.Email</td>
+                    <td>@supplier.Address</td>
+                    <td>@(supplier.Status == "ACTIVE" ? "Đang hợp tác" : "Tạm ngưng")</td>
                     <td class="text-right">
-                        <button class="btn-action edit" title="Chỉnh sửa"><i class="fa-solid fa-pen-to-square"></i></button>
-                        <button class="btn-action delete" title="Xóa"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
+                        <button type="button" class="btn-action edit" title="Chỉnh sửa" disabled><i class="fa-solid fa-pen-to-square"></i></button>
+                        @if (supplier.Status == "ACTIVE")
+                        {
+                            <form asp-action="Deactivate" asp-route-id="@supplier.Id" method="post">
+                                <button type="submit" class="btn-action delete" title="Ngừng sử dụng" onclick="return confirm('Ngừng sử dụng nhà cung cấp này?')"><i class="fa-solid fa-ban"></i></button>
+                            </form>
+                        }
                     </td>
                 </tr>
-                <tr data-status="active">
-                    <td class="font-mono"><strong>NCC-ACECOOK</strong></td>
-                    <td class="font-medium">Công ty Cổ phần Acecook Việt Nam</td>
-                    <td>028 3815 4064</td>
-                    <td>info@acecookvietnam.com</td>
-                    <td>KCN Tân Bình, Tân Phú, TP. HCM</td>
-                    <td><span class="status-badge status-active">Đang hợp tác</span></td>
-                    <td class="text-right">
-                        <button class="btn-action edit" title="Chỉnh sửa"><i class="fa-solid fa-pen-to-square"></i></button>
-                        <button class="btn-action delete" title="Xóa"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
-                    </td>
-                </tr>
-                <tr data-status="inactive">
-                    <td class="font-mono"><strong>NCC-ORION-VINA</strong></td>
-                    <td class="font-medium">Công ty TNHH Thực phẩm Orion Vina</td>
-                    <td>0274 378 7999</td>
-                    <td>support@orion.vn</td>
-                    <td>KCN Mỹ Phước 2, Bến Cát, Bình Dương</td>
-                    <td><span class="status-badge status-inactive">Tạm ngưng</span></td>
-                    <td class="text-right">
-                        <button class="btn-action edit" title="Chỉnh sửa"><i class="fa-solid fa-pen-to-square"></i></button>
-                        <button class="btn-action delete" title="Xóa"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
-                    </td>
-                </tr>
+                }
             </tbody>
         </table>
     </div>
 
     <!-- PHÂN TRANG -->
     <div class="table-pagination">
-        <span class="pagination-info">Hiển thị 3 trên 3 nhà cung cấp</span>
+        <span class="pagination-info">Hiển thị @Model.Count nhà cung cấp</span>
         <div class="pagination-buttons">
             <button class="btn-page" disabled><i class="fa-solid fa-chevron-left"></i></button>
             <button class="btn-page active">1</button>
@@ -104,33 +89,34 @@
             <h3><i class="fa-solid fa-building" style="margin-right:8px;"></i> Thêm nhà cung cấp mới</h3>
             <button class="modal-close" onclick="closeModal('createSupplierModal')">&times;</button>
         </div>
-        <form onsubmit="handleSaveSupplier(event)">
+        <form asp-action="Create" method="post">
+            <input type="hidden" name="Create.Status" value="ACTIVE" />
             <div class="modal-body">
                 <div class="form-row">
                     <div class="form-group flex-1">
                         <label class="form-label">Mã NCC <span class="required">*</span></label>
-                        <input type="text" class="form-input" placeholder="VD: NCC-VINAMILK" required />
+                        <input type="text" class="form-input" placeholder="Tự động tạo" disabled />
                     </div>
                     <div class="form-group flex-2">
                         <label class="form-label">Tên nhà cung cấp <span class="required">*</span></label>
-                        <input type="text" class="form-input" placeholder="Nhập tên đối tác / công ty..." required />
+                        <input type="text" name="Create.Name" maxlength="150" class="form-input" placeholder="Nhập tên đối tác / công ty..." required />
                     </div>
                 </div>
 
                 <div class="form-row">
                     <div class="form-group flex-1">
                         <label class="form-label">Số điện thoại <span class="required">*</span></label>
-                        <input type="tel" class="form-input" placeholder="028..." required />
+                        <input type="tel" name="Create.Phone" maxlength="20" class="form-input" placeholder="028..." />
                     </div>
                     <div class="form-group flex-1">
                         <label class="form-label">Email liên hệ</label>
-                        <input type="email" class="form-input" placeholder="email@congty.com" />
+                        <input type="email" name="Create.Email" maxlength="150" class="form-input" placeholder="email@congty.com" />
                     </div>
                 </div>
 
                 <div class="form-group">
                     <label class="form-label">Địa chỉ</label>
-                    <input type="text" class="form-input" placeholder="Số nhà, đường, quận/huyện, tỉnh/thành..." />
+                    <input type="text" name="Create.Address" maxlength="255" class="form-input" placeholder="Số nhà, đường, quận/huyện, tỉnh/thành..." />
                 </div>
             </div>
 
@@ -163,10 +149,5 @@
         });
     }
 
-    function handleSaveSupplier(e) {
-        e.preventDefault();
-        alert('Đã lưu thông tin nhà cung cấp thành công!');
-        closeModal('createSupplierModal');
-    }
 </script>
 }

@@ -8,7 +8,11 @@ namespace WarehouseManagement.Controllers;
 [Authorize(AuthenticationSchemes = "MvcCookie")]
 public class ImportOrderController(OrderService orders) : Controller
 {
-    public async Task<IActionResult> Index() => View(await orders.GetImportTotalsAsync());
+    public async Task<IActionResult> Index()
+    {
+        ViewData["PageData"] = await orders.GetImportPageDataAsync();
+        return View(await orders.GetImportTotalsAsync());
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -146,6 +150,27 @@ public class ImportOrderController(OrderService orders) : Controller
         var result = await orders.CreateImportAsync(request, User);
         if (result == CreateOrderResult.Forbidden) return Forbid();
         if (result != CreateOrderResult.Created) return BadRequest("Thông tin phiếu hoặc nhà cung cấp không hợp lệ.");
+        TempData["SuccessMessage"] = "Đã tạo phiếu nhập nháp.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
+    public async Task<IActionResult> CreateDraft(CreateImportDraftRequest request)
+    {
+        if (!ModelState.IsValid) return BadRequest(ModelState);
+        var result = await orders.CreateImportDraftAsync(request, User);
+        if (result == CreateDraftOrderResult.Forbidden) return Forbid();
+        if (result != CreateDraftOrderResult.Created)
+        {
+            return BadRequest(result switch
+            {
+                CreateDraftOrderResult.SupplierUnavailable => "Nhà cung cấp không tồn tại hoặc đã ngừng sử dụng.",
+                CreateDraftOrderResult.ProductUnavailable => "Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.",
+                _ => "Thông tin phiếu nhập hoặc chi tiết sản phẩm không hợp lệ."
+            });
+        }
         TempData["SuccessMessage"] = "Đã tạo phiếu nhập nháp.";
         return RedirectToAction(nameof(Index));
     }

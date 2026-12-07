@@ -17,6 +17,208 @@ public sealed class OrderRepository(WarehouseDbContext db)
             .Where(o => damaged ? o.Type == "DAMAGE" || o.Type == "EXPIRED" : o.Type == "DELIVERY")
             .OrderByDescending(o => o.Id).ToListAsync();
 
+    public async Task<ImportOrderPageData> GetImportPageDataAsync()
+    {
+        var suppliers = await db.Suppliers.AsNoTracking()
+            .Where(s => s.Status == "ACTIVE")
+            .OrderBy(s => s.Name)
+            .Select(s => new OrderSupplierOption { Id = s.Id, Name = s.Name })
+            .ToListAsync();
+
+        var products = await GetActiveProductOptionsAsync();
+
+        var nonDeletableIds = (await db.StatusHistories.AsNoTracking()
+            .Where(h => h.DocumentType == "IMPORT_ORDER" &&
+                (h.NewStatus != "DRAFT" || (h.OldStatus != null && h.OldStatus != "DRAFT")))
+            .Select(h => h.DocumentId)
+            .Distinct()
+            .ToListAsync()).ToHashSet();
+
+        var orders = await db.ImportOrders.AsNoTracking()
+            .Select(o => new
+            {
+                o.Id,
+                o.CreatedBy,
+                o.Status,
+                CreatedByName = o.CreatedByNavigation.FullName,
+                o.RejectionReason,
+                Details = o.ImportOrderDetails
+                    .OrderBy(d => d.Id)
+                    .Select(d => new ImportOrderDetailView
+                    {
+                        Id = d.Id,
+                        ProductId = d.ProductId,
+                        ProductName = d.Product.Name,
+                        Sku = d.Product.Sku,
+                        UnitName = d.Product.Unit.Name,
+                        Quantity = d.Quantity,
+                        UnitPrice = d.UnitPrice,
+                        ManufacturingDate = d.ManufacturingDate,
+                        ExpiryDate = d.ExpiryDate,
+                        HasExpiry = d.Product.HasExpiry
+                    })
+                    .ToList()
+            })
+            .ToListAsync();
+
+        return new ImportOrderPageData
+        {
+            Suppliers = suppliers,
+            Products = products,
+            OrdersById = orders.ToDictionary(
+                o => o.Id,
+                o => new ImportOrderExtraView
+                {
+                    Id = o.Id,
+                    CreatedBy = o.CreatedBy,
+                    CreatedByName = o.CreatedByName,
+                    RejectionReason = o.RejectionReason,
+                    CanDelete = o.Status == OrderStatus.Draft && !nonDeletableIds.Contains(o.Id),
+                    Details = o.Details
+                })
+        };
+    }
+
+    public async Task<ExportOrderPageData> GetExportPageDataAsync(bool damaged)
+    {
+        var products = await GetActiveProductOptionsAsync();
+
+        var nonDeletableIds = (await db.StatusHistories.AsNoTracking()
+            .Where(h => h.DocumentType == "EXPORT_ORDER" &&
+                (h.NewStatus != "DRAFT" || (h.OldStatus != null && h.OldStatus != "DRAFT")))
+            .Select(h => h.DocumentId)
+            .Distinct()
+            .ToListAsync()).ToHashSet();
+
+        var orders = await db.ExportOrders.AsNoTracking()
+            .Where(o => damaged ? o.Type == "DAMAGE" || o.Type == "EXPIRED" : o.Type == "DELIVERY")
+            .Select(o => new
+            {
+                o.Id,
+                o.CreatedBy,
+                o.Status,
+                CreatedByName = o.CreatedByNavigation.FullName,
+                o.Reason,
+                o.RejectionReason,
+                Details = o.ExportOrderDetails
+                    .OrderBy(d => d.Id)
+                    .Select(d => new ExportOrderDetailView
+                    {
+                        Id = d.Id,
+                        ProductId = d.ProductId,
+                        ProductName = d.Product.Name,
+                        Sku = d.Product.Sku,
+                        UnitName = d.Product.Unit.Name,
+                        Quantity = d.Quantity,
+                        UnitPrice = d.UnitPrice,
+                        AvailableStock = d.Product.Inventory != null ? d.Product.Inventory.Quantity : 0
+                    })
+                    .ToList()
+            })
+            .ToListAsync();
+
+        return new ExportOrderPageData
+        {
+            Products = products,
+            OrdersById = orders.ToDictionary(
+                o => o.Id,
+                o => new ExportOrderExtraView
+                {
+                    Id = o.Id,
+                    CreatedBy = o.CreatedBy,
+                    CreatedByName = o.CreatedByName,
+                    Reason = o.Reason,
+                    RejectionReason = o.RejectionReason,
+                    CanDelete = o.Status == OrderStatus.Draft && !nonDeletableIds.Contains(o.Id),
+                    Details = o.Details
+                })
+        };
+    }
+
+    private Task<List<OrderProductOption>> GetActiveProductOptionsAsync() =>
+        db.Products.AsNoTracking()
+            .Where(p => p.Status == "ACTIVE")
+            .OrderBy(p => p.Name)
+            .Select(p => new OrderProductOption
+            {
+                Id = p.Id,
+                Sku = p.Sku,
+                Name = p.Name,
+                UnitName = p.Unit.Name,
+                CostPrice = p.CostPrice,
+                ExportPrice = p.ExportPrice,
+                HasExpiry = p.HasExpiry,
+                AvailableStock = p.Inventory != null ? p.Inventory.Quantity : 0
+            })
+            .ToListAsync();
+
+    public async Task<CreateDraftOrderResult> CreateImportWithDetailsAsync(ImportOrder order, List<AddImportDetailRequest> lines)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        if (!await SupplierIsActiveAsync(order.SupplierId))
+            return CreateDraftOrderResult.SupplierUnavailable;
+
+        if (lines.Count > 0)
+        {
+            var ids = lines.Select(d => d.ProductId).Distinct().ToArray();
+            var products = await db.Products.Where(p => ids.Contains(p.Id) && p.Status == "ACTIVE").ToDictionaryAsync(p => p.Id);
+            if (products.Count != ids.Length)
+                return CreateDraftOrderResult.ProductUnavailable;
+            if (lines.Any(d => products[d.ProductId].HasExpiry && d.ExpiryDate is null))
+                return CreateDraftOrderResult.Invalid;
+
+            foreach (var d in lines)
+            {
+                order.ImportOrderDetails.Add(new ImportOrderDetail
+                {
+                    ProductId = d.ProductId,
+                    Quantity = d.Quantity,
+                    UnitPrice = d.UnitPrice!.Value,
+                    ManufacturingDate = d.ManufacturingDate,
+                    ExpiryDate = d.ExpiryDate
+                });
+            }
+        }
+
+        db.ImportOrders.Add(order);
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return CreateDraftOrderResult.Created;
+    }
+
+    public async Task<CreateDraftOrderResult> CreateExportWithDetailsAsync(ExportOrder order, List<AddExportDetailRequest> lines, bool canManage)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        if (lines.Count > 0)
+        {
+            var ids = lines.Select(d => d.ProductId).Distinct().ToArray();
+            var products = await db.Products.Where(p => ids.Contains(p.Id) && p.Status == "ACTIVE").ToDictionaryAsync(p => p.Id);
+            if (products.Count != ids.Length)
+                return CreateDraftOrderResult.ProductUnavailable;
+            if (!canManage && lines.Any(d => d.UnitPrice.HasValue && d.UnitPrice != products[d.ProductId].ExportPrice))
+                return CreateDraftOrderResult.Forbidden;
+
+            var stocks = await db.Inventories.Where(i => ids.Contains(i.ProductId)).ToDictionaryAsync(i => i.ProductId, i => i.Quantity);
+            if (!OrderStockPolicy.FitsAvailableStock(lines.Select(d => (d.ProductId, d.Quantity)), stocks))
+                return CreateDraftOrderResult.InsufficientStock;
+
+            foreach (var d in lines)
+            {
+                order.ExportOrderDetails.Add(new ExportOrderDetail
+                {
+                    ProductId = d.ProductId,
+                    Quantity = d.Quantity,
+                    UnitPrice = d.UnitPrice ?? products[d.ProductId].ExportPrice
+                });
+            }
+        }
+
+        db.ExportOrders.Add(order);
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return CreateDraftOrderResult.Created;
+    }
+
     public Task<bool> SupplierIsActiveAsync(int id) =>
         db.Suppliers.AnyAsync(s => s.Id == id && s.Status == "ACTIVE");
 

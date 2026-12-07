@@ -6,6 +6,7 @@ using WarehouseManagement.Models.Requests;
 namespace WarehouseManagement.Services;
 
 public enum CreateOrderResult { Created, Forbidden, Invalid, SupplierUnavailable }
+public enum CreateDraftOrderResult { Created, Forbidden, Invalid, SupplierUnavailable, ProductUnavailable, InsufficientStock }
 public enum SubmitOrderResult { Submitted, Forbidden, NotFound, NotDraft, Empty, InsufficientStock }
 public enum CopyOrderResult { Created, Forbidden, NotFound, SupplierUnavailable, ProductUnavailable, PriceNotAllowed, InsufficientStock }
 public enum DeleteOrderResult { Deleted, Forbidden, NotFound, NotDeletable }
@@ -20,6 +21,66 @@ public sealed class OrderService(OrderRepository orders)
     public Task<List<VImportOrderTotal>> GetImportTotalsAsync() => orders.GetImportTotalsAsync();
 
     public Task<List<VExportOrderTotal>> GetExportTotalsAsync(bool damaged) => orders.GetExportTotalsAsync(damaged);
+
+    public Task<ImportOrderPageData> GetImportPageDataAsync() => orders.GetImportPageDataAsync();
+
+    public Task<ExportOrderPageData> GetExportPageDataAsync(bool damaged) => orders.GetExportPageDataAsync(damaged);
+
+    public async Task<CreateDraftOrderResult> CreateImportDraftAsync(CreateImportDraftRequest request, ClaimsPrincipal user)
+    {
+        if (!TryGetUser(user, out var userId)) return CreateDraftOrderResult.Forbidden;
+        if (request.SupplierId <= 0 || request.ImportDate is null) return CreateDraftOrderResult.Invalid;
+
+        var lines = request.Details ?? [];
+        if (lines.Any(d => d is null || d.ProductId <= 0 || d.Quantity <= 0 || d.UnitPrice is null ||
+            d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m ||
+            (d.ExpiryDate.HasValue && d.ManufacturingDate.HasValue && d.ExpiryDate <= d.ManufacturingDate)))
+            return CreateDraftOrderResult.Invalid;
+
+        var order = new ImportOrder
+        {
+            Code = NewCode("PN"),
+            SupplierId = request.SupplierId,
+            ImportDate = request.ImportDate.Value,
+            CreatedBy = userId,
+            Status = OrderStatus.Draft
+        };
+        return await orders.CreateImportWithDetailsAsync(order, lines);
+    }
+
+    public async Task<CreateDraftOrderResult> CreateExportDraftAsync(CreateExportDraftRequest request, ClaimsPrincipal user)
+    {
+        if (!TryGetUser(user, out var userId)) return CreateDraftOrderResult.Forbidden;
+        var type = request.Type?.Trim().ToUpperInvariant();
+        if (type is not ("DELIVERY" or "DAMAGE" or "EXPIRED") || request.ExportDate is null)
+            return CreateDraftOrderResult.Invalid;
+        var canManage = user.IsInRole("ADMIN") || user.IsInRole("MANAGER");
+        if (type != "DELIVERY" && !canManage)
+            return CreateDraftOrderResult.Forbidden;
+
+        var destination = request.Destination?.Trim();
+        var reason = request.Reason?.Trim();
+        if ((type == "DELIVERY" && (string.IsNullOrWhiteSpace(destination) || destination.Length > 255)) ||
+            (type != "DELIVERY" && (string.IsNullOrWhiteSpace(reason) || reason.Length > 500)))
+            return CreateDraftOrderResult.Invalid;
+
+        var lines = request.Details ?? [];
+        if (lines.Any(d => d is null || d.ProductId <= 0 || d.Quantity <= 0 ||
+            d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m))
+            return CreateDraftOrderResult.Invalid;
+
+        var order = new ExportOrder
+        {
+            Code = NewCode("PX"),
+            Type = type,
+            ExportDate = request.ExportDate.Value,
+            CreatedBy = userId,
+            Status = OrderStatus.Draft,
+            Destination = type == "DELIVERY" ? destination : null,
+            Reason = type == "DELIVERY" ? null : reason
+        };
+        return await orders.CreateExportWithDetailsAsync(order, lines, canManage);
+    }
 
     private static bool TryGetUser(ClaimsPrincipal user, out int id) =>
         int.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out id) && id > 0 &&

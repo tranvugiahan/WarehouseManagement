@@ -8,14 +8,28 @@ namespace WarehouseManagement.Controllers;
 [Authorize(AuthenticationSchemes = "MvcCookie")]
 public class ExportOrderController(OrderService orders) : Controller
 {
-    public async Task<IActionResult> Index() => View(await orders.GetExportTotalsAsync(false));
+    public async Task<IActionResult> Index()
+    {
+        ViewData["PageData"] = await orders.GetExportPageDataAsync(false);
+        return View(await orders.GetExportTotalsAsync(false));
+    }
+
     [Authorize(Roles = "ADMIN,MANAGER")]
-    public async Task<IActionResult> Damaged() => View(await orders.GetExportTotalsAsync(true));
+    public async Task<IActionResult> Damaged()
+    {
+        ViewData["PageData"] = await orders.GetExportPageDataAsync(true);
+        return View(await orders.GetExportTotalsAsync(true));
+    }
+
+    private IActionResult RedirectBack(string? returnUrl) =>
+        !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)
+            ? LocalRedirect(returnUrl)
+            : RedirectToAction(nameof(Index));
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "ADMIN,MANAGER")]
-    public async Task<IActionResult> Reject(int id, string? reason)
+    public async Task<IActionResult> Reject(int id, string? reason, string? returnUrl = null)
     {
         var result = await orders.RejectAsync(id, reason, User, false);
         if (result == RejectOrderResult.Forbidden) return Forbid();
@@ -23,26 +37,26 @@ public class ExportOrderController(OrderService orders) : Controller
         if (result == RejectOrderResult.InvalidReason) return BadRequest("Lý do từ chối là bắt buộc và không quá 500 ký tự.");
         TempData[result == RejectOrderResult.Rejected ? "SuccessMessage" : "ErrorMessage"] =
             result == RejectOrderResult.Rejected ? "Đã từ chối phiếu xuất." : "Chỉ phiếu Chờ duyệt mới được từ chối.";
-        return RedirectToAction(nameof(Index));
+        return RedirectBack(returnUrl);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
-    public async Task<IActionResult> Reopen(int id)
+    public async Task<IActionResult> Reopen(int id, string? returnUrl = null)
     {
         var result = await orders.ReopenAsync(id, User, false);
         if (result == ReopenOrderResult.Forbidden) return Forbid();
         if (result == ReopenOrderResult.NotFound) return NotFound();
         TempData[result == ReopenOrderResult.Reopened ? "SuccessMessage" : "ErrorMessage"] =
             result == ReopenOrderResult.Reopened ? "Đã trả phiếu xuất về Nháp." : "Chỉ phiếu Bị từ chối mới được trả về Nháp.";
-        return RedirectToAction(nameof(Index));
+        return RedirectBack(returnUrl);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "ADMIN,MANAGER")]
-    public async Task<IActionResult> Approve(int id)
+    public async Task<IActionResult> Approve(int id, string? returnUrl = null)
     {
         var result = await orders.ApproveAsync(id, User, false);
         if (result == ApproveOrderResult.Forbidden) return Forbid();
@@ -54,13 +68,13 @@ public class ExportOrderController(OrderService orders) : Controller
             ApproveOrderResult.InsufficientStock => "Không đủ tồn kho để duyệt phiếu xuất.",
             _ => "Không tìm thấy tồn kho cho sản phẩm trong phiếu."
         };
-        return RedirectToAction(nameof(Index));
+        return RedirectBack(returnUrl);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
-    public async Task<IActionResult> AddDetails(int id, AddExportDetailsRequest request)
+    public async Task<IActionResult> AddDetails(int id, AddExportDetailsRequest request, string? returnUrl = null)
     {
         if (!ModelState.IsValid) return BadRequest(ModelState);
         var result = await orders.AddExportDetailsAsync(id, request, User);
@@ -74,13 +88,13 @@ public class ExportOrderController(OrderService orders) : Controller
             _ => "Thông tin chi tiết không hợp lệ."
         });
         TempData["SuccessMessage"] = "Đã thêm chi tiết phiếu xuất.";
-        return RedirectToAction(nameof(Index));
+        return RedirectBack(returnUrl);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
-    public async Task<IActionResult> Update(int id, UpdateExportOrderRequest request)
+    public async Task<IActionResult> Update(int id, UpdateExportOrderRequest request, string? returnUrl = null)
     {
         if (!ModelState.IsValid) return BadRequest(ModelState);
         var result = await orders.UpdateExportAsync(id, request, User);
@@ -90,26 +104,26 @@ public class ExportOrderController(OrderService orders) : Controller
         if (result == UpdateOrderResult.InsufficientStock) return BadRequest("Số lượng xuất vượt quá tồn kho khả dụng.");
         TempData[result == UpdateOrderResult.Updated ? "SuccessMessage" : "ErrorMessage"] =
             result == UpdateOrderResult.Updated ? "Đã cập nhật phiếu xuất Nháp." : "Chỉ được sửa phiếu Nháp.";
-        return RedirectToAction(nameof(Index));
+        return RedirectBack(returnUrl);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
-    public async Task<IActionResult> Delete(int id)
+    public async Task<IActionResult> Delete(int id, string? returnUrl = null)
     {
         var result = await orders.DeleteDraftAsync(id, User, false);
         if (result == DeleteOrderResult.Forbidden) return Forbid();
         if (result == DeleteOrderResult.NotFound) return NotFound();
         TempData[result == DeleteOrderResult.Deleted ? "SuccessMessage" : "ErrorMessage"] =
             result == DeleteOrderResult.Deleted ? "Đã xóa phiếu xuất Nháp." : "Chỉ được xóa phiếu Nháp chưa từng gửi duyệt.";
-        return RedirectToAction(nameof(Index));
+        return RedirectBack(returnUrl);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
-    public async Task<IActionResult> Copy(int id)
+    public async Task<IActionResult> Copy(int id, string? returnUrl = null)
     {
         var result = await orders.CopyAsync(id, User, false);
         if (result == CopyOrderResult.Forbidden) return Forbid();
@@ -121,13 +135,13 @@ public class ExportOrderController(OrderService orders) : Controller
             CopyOrderResult.InsufficientStock => "Số lượng xuất vượt quá tồn kho khả dụng.",
             _ => "Phiếu có sản phẩm đã ngừng kinh doanh hoặc không tồn tại."
         };
-        return RedirectToAction(nameof(Index));
+        return RedirectBack(returnUrl);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
-    public async Task<IActionResult> Submit(int id)
+    public async Task<IActionResult> Submit(int id, string? returnUrl = null)
     {
         var result = await orders.SubmitAsync(id, User, false);
         if (result == SubmitOrderResult.Forbidden) return Forbid();
@@ -140,10 +154,10 @@ public class ExportOrderController(OrderService orders) : Controller
                 SubmitOrderResult.InsufficientStock => "Số lượng xuất vượt quá tồn kho khả dụng.",
                 _ => "Chỉ phiếu Nháp mới được gửi duyệt."
             };
-            return RedirectToAction(nameof(Index));
+            return RedirectBack(returnUrl);
         }
         TempData["SuccessMessage"] = "Đã gửi phiếu xuất để duyệt.";
-        return RedirectToAction(nameof(Index));
+        return RedirectBack(returnUrl);
     }
 
     [HttpPost]
@@ -156,6 +170,29 @@ public class ExportOrderController(OrderService orders) : Controller
         if (result == CreateOrderResult.Forbidden) return Forbid();
         if (result != CreateOrderResult.Created) return BadRequest("Thông tin phiếu xuất không hợp lệ.");
         TempData["SuccessMessage"] = "Đã tạo phiếu xuất nháp.";
+        return RedirectToAction(request.Type.Trim().Equals("DELIVERY", StringComparison.OrdinalIgnoreCase) ? nameof(Index) : nameof(Damaged));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
+    public async Task<IActionResult> CreateDraft(CreateExportDraftRequest request, string? returnUrl = null)
+    {
+        if (!ModelState.IsValid) return BadRequest(ModelState);
+        var result = await orders.CreateExportDraftAsync(request, User);
+        if (result == CreateDraftOrderResult.Forbidden) return Forbid();
+        if (result != CreateDraftOrderResult.Created)
+        {
+            return BadRequest(result switch
+            {
+                CreateDraftOrderResult.ProductUnavailable => "Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.",
+                CreateDraftOrderResult.InsufficientStock => "Số lượng xuất vượt quá tồn kho khả dụng.",
+                _ => "Thông tin phiếu xuất hoặc chi tiết sản phẩm không hợp lệ."
+            });
+        }
+        TempData["SuccessMessage"] = "Đã tạo phiếu xuất nháp.";
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+            return LocalRedirect(returnUrl);
         return RedirectToAction(request.Type.Trim().Equals("DELIVERY", StringComparison.OrdinalIgnoreCase) ? nameof(Index) : nameof(Damaged));
     }
 }

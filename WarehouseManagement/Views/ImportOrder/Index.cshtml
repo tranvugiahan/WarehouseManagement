@@ -24,16 +24,22 @@
     <div class="toolbar">
         <div class="search-box">
             <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
-            <input type="text" id="searchImportInput" placeholder="Tìm theo mã phiếu PN, tên nhà cung cấp..." oninput="filterOrderTable('importTableBody', 'searchImportInput', 'importStatusFilter', null, 'importEmptyRow')" />
+            <input type="text" id="searchImportInput" placeholder="Tìm theo mã phiếu PN, tên nhà cung cấp..." oninput="onOrderFilterChange('importTableBody')" />
         </div>
         <div class="filters">
-            <select id="importStatusFilter" onchange="filterOrderTable('importTableBody', 'searchImportInput', 'importStatusFilter', null, 'importEmptyRow')" class="form-select">
+            <select id="importStatusFilter" onchange="onOrderFilterChange('importTableBody')" class="form-select">
                 <option value="">Tất cả trạng thái</option>
                 <option value="DRAFT">Nháp</option>
                 <option value="PENDING">Chờ duyệt</option>
                 <option value="APPROVED">Đã duyệt</option>
                 <option value="REJECTED">Bị từ chối</option>
                 <option value="CANCELLED">Đã hủy</option>
+            </select>
+            <select id="importPageSize" onchange="onOrderFilterChange('importTableBody')" class="form-select">
+                <option value="5">5 dòng / trang</option>
+                <option value="10" selected>10 dòng / trang</option>
+                <option value="20">20 dòng / trang</option>
+                <option value="50">50 dòng / trang</option>
             </select>
         </div>
     </div>
@@ -116,6 +122,10 @@
                 </tr>
             </tbody>
         </table>
+    </div>
+    <div class="table-pagination">
+        <span class="pagination-info" id="importPaginationInfo"></span>
+        <div class="pagination-buttons" id="importPaginationButtons"></div>
     </div>
 </div>
 

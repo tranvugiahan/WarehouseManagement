@@ -410,24 +410,140 @@ function confirmSubmitOrder(code, lineCount) {
     return confirm('Gửi duyệt phiếu ' + code + '? Sau khi gửi, phiếu sẽ chuyển sang trạng thái Chờ duyệt.');
 }
 
-function filterOrderTable(tbodyId, searchId, statusId, typeId, emptyRowId) {
-    const keyword = (document.getElementById(searchId)?.value || '').trim().toLowerCase();
-    const status = document.getElementById(statusId)?.value || '';
-    const type = typeId ? (document.getElementById(typeId)?.value || '') : '';
+const ORDER_TABLE_CONFIGS = {
+    importTableBody: {
+        searchId: 'searchImportInput',
+        statusId: 'importStatusFilter',
+        typeId: null,
+        pageSizeId: 'importPageSize',
+        emptyRowId: 'importEmptyRow',
+        infoId: 'importPaginationInfo',
+        buttonsId: 'importPaginationButtons',
+        label: 'phiếu nhập',
+        currentPage: 1
+    },
+    exportTableBody: {
+        searchId: 'searchExportInput',
+        statusId: 'exportStatusFilter',
+        typeId: null,
+        pageSizeId: 'exportPageSize',
+        emptyRowId: 'exportEmptyRow',
+        infoId: 'exportPaginationInfo',
+        buttonsId: 'exportPaginationButtons',
+        label: 'phiếu xuất',
+        currentPage: 1
+    },
+    damagedTableBody: {
+        searchId: 'searchDamagedInput',
+        statusId: 'damagedStatusFilter',
+        typeId: 'damagedTypeFilter',
+        pageSizeId: 'damagedPageSize',
+        emptyRowId: 'damagedEmptyRow',
+        infoId: 'damagedPaginationInfo',
+        buttonsId: 'damagedPaginationButtons',
+        label: 'phiếu xuất hủy',
+        currentPage: 1
+    }
+};
+
+function onOrderFilterChange(tbodyId) {
+    const cfg = ORDER_TABLE_CONFIGS[tbodyId];
+    if (!cfg) return;
+    cfg.currentPage = 1;
+    renderOrderTable(tbodyId);
+}
+
+function goToOrderPage(tbodyId, page) {
+    const cfg = ORDER_TABLE_CONFIGS[tbodyId];
+    if (!cfg) return;
+    cfg.currentPage = page;
+    renderOrderTable(tbodyId);
+}
+
+function filterOrderTable(tbodyId) {
+    onOrderFilterChange(tbodyId);
+}
+
+function renderOrderTable(tbodyId) {
+    const cfg = ORDER_TABLE_CONFIGS[tbodyId];
+    if (!cfg || !document.getElementById(tbodyId)) return;
+
+    const keyword = (document.getElementById(cfg.searchId)?.value || '').trim().toLowerCase();
+    const status = document.getElementById(cfg.statusId)?.value || '';
+    const type = cfg.typeId ? (document.getElementById(cfg.typeId)?.value || '') : '';
+    const pageSize = parseInt(document.getElementById(cfg.pageSizeId)?.value, 10) || 10;
 
     const rows = Array.from(document.querySelectorAll('#' + tbodyId + ' tr.order-row'));
-    let visibleCount = 0;
-
-    rows.forEach(row => {
-        const text = row.innerText.toLowerCase();
+    const matchedRows = rows.filter(row => {
+        const text = (row.textContent || '').toLowerCase();
         const matchText = !keyword || text.includes(keyword);
         const matchStatus = !status || (row.dataset.status || '').toUpperCase() === status.toUpperCase();
         const matchType = !type || row.dataset.type === type;
-        const show = matchText && matchStatus && matchType;
-        row.style.display = show ? '' : 'none';
-        if (show) visibleCount++;
+        return matchText && matchStatus && matchType;
     });
 
-    const emptyRow = document.getElementById(emptyRowId);
-    if (emptyRow) emptyRow.style.display = visibleCount === 0 ? '' : 'none';
+    const total = matchedRows.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    if (cfg.currentPage > totalPages) cfg.currentPage = totalPages;
+
+    const startIndex = (cfg.currentPage - 1) * pageSize;
+    const endIndex = startIndex + pageSize;
+
+    rows.forEach(row => { row.style.display = 'none'; });
+    matchedRows.slice(startIndex, endIndex).forEach(row => { row.style.display = ''; });
+
+    const emptyRow = document.getElementById(cfg.emptyRowId);
+    if (emptyRow) emptyRow.style.display = total === 0 ? '' : 'none';
+
+    const info = document.getElementById(cfg.infoId);
+    if (info) {
+        if (total === 0) {
+            info.textContent = 'Không có ' + cfg.label + ' nào';
+        } else {
+            const from = startIndex + 1;
+            const to = Math.min(endIndex, total);
+            info.textContent = 'Hiển thị ' + from + '–' + to + ' trên ' + total + ' ' + cfg.label;
+        }
+    }
+
+    renderOrderPagination(tbodyId, totalPages, total);
 }
+
+function renderOrderPagination(tbodyId, totalPages, totalItems) {
+    const cfg = ORDER_TABLE_CONFIGS[tbodyId];
+    const container = cfg ? document.getElementById(cfg.buttonsId) : null;
+    if (!container) return;
+    container.replaceChildren();
+    if (totalItems === 0) return;
+
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'btn-page';
+    prevBtn.textContent = 'Trước';
+    prevBtn.disabled = cfg.currentPage <= 1;
+    prevBtn.onclick = () => goToOrderPage(tbodyId, cfg.currentPage - 1);
+    container.appendChild(prevBtn);
+
+    for (let page = 1; page <= totalPages; page++) {
+        const pageBtn = document.createElement('button');
+        pageBtn.type = 'button';
+        pageBtn.className = 'btn-page' + (page === cfg.currentPage ? ' active' : '');
+        pageBtn.textContent = String(page);
+        pageBtn.onclick = () => goToOrderPage(tbodyId, page);
+        container.appendChild(pageBtn);
+    }
+
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'btn-page';
+    nextBtn.textContent = 'Sau';
+    nextBtn.disabled = cfg.currentPage >= totalPages;
+    nextBtn.onclick = () => goToOrderPage(tbodyId, cfg.currentPage + 1);
+    container.appendChild(nextBtn);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    Object.keys(ORDER_TABLE_CONFIGS).forEach(tbodyId => {
+        if (document.getElementById(tbodyId)) renderOrderTable(tbodyId);
+    });
+});

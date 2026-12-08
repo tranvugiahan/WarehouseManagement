@@ -24,10 +24,10 @@
     <div class="toolbar">
         <div class="search-box">
             <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
-            <input type="text" id="searchDamagedInput" placeholder="Tìm theo mã phiếu PH, loại xuất..." oninput="filterOrderTable('damagedTableBody', 'searchDamagedInput', 'damagedStatusFilter', 'damagedTypeFilter', 'damagedEmptyRow')" />
+            <input type="text" id="searchDamagedInput" placeholder="Tìm theo mã phiếu PH, loại xuất..." oninput="onOrderFilterChange('damagedTableBody')" />
         </div>
         <div class="filters">
-            <select id="damagedStatusFilter" onchange="filterOrderTable('damagedTableBody', 'searchDamagedInput', 'damagedStatusFilter', 'damagedTypeFilter', 'damagedEmptyRow')" class="form-select">
+            <select id="damagedStatusFilter" onchange="onOrderFilterChange('damagedTableBody')" class="form-select">
                 <option value="">Tất cả trạng thái</option>
                 <option value="DRAFT">Nháp</option>
                 <option value="PENDING">Chờ duyệt</option>
@@ -35,10 +35,16 @@
                 <option value="REJECTED">Bị từ chối</option>
                 <option value="CANCELLED">Đã hủy</option>
             </select>
-            <select id="damagedTypeFilter" onchange="filterOrderTable('damagedTableBody', 'searchDamagedInput', 'damagedStatusFilter', 'damagedTypeFilter', 'damagedEmptyRow')" class="form-select">
+            <select id="damagedTypeFilter" onchange="onOrderFilterChange('damagedTableBody')" class="form-select">
                 <option value="">Tất cả loại phiếu</option>
                 <option value="DAMAGE">Hư hỏng (DAMAGE)</option>
                 <option value="EXPIRED">Hết hạn (EXPIRED)</option>
+            </select>
+            <select id="damagedPageSize" onchange="onOrderFilterChange('damagedTableBody')" class="form-select">
+                <option value="5">5 dòng / trang</option>
+                <option value="10" selected>10 dòng / trang</option>
+                <option value="20">20 dòng / trang</option>
+                <option value="50">50 dòng / trang</option>
             </select>
         </div>
     </div>
@@ -131,6 +137,10 @@
                 </tr>
             </tbody>
         </table>
+    </div>
+    <div class="table-pagination">
+        <span class="pagination-info" id="damagedPaginationInfo"></span>
+        <div class="pagination-buttons" id="damagedPaginationButtons"></div>
     </div>
 </div>
 

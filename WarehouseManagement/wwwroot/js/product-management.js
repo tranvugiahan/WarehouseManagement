@@ -1,3 +1,5 @@
+let currentProductPage = 1;
+
 function openModal(id) { document.getElementById(id).classList.add('show'); }
 function closeModal(id) { document.getElementById(id).classList.remove('show'); }
 function openCreateProductModal() { openModal('createProductModal'); }
@@ -11,19 +13,94 @@ function openEditProductModal(button) {
     document.getElementById('editHasExpiry').checked = data.hasExpiry === 'true';
     openModal('editProductModal');
 }
-function filterProducts() {
-    const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
-    const category = document.getElementById('categoryFilter').value;
-    const status = document.getElementById('statusFilter').value;
-    const rows = document.querySelectorAll('#productTableBody tr');
-    let count = 0;
-    rows.forEach(row => {
-        const show = (row.dataset.sku + ' ' + row.dataset.name).toLowerCase().includes(keyword) &&
-            (!category || row.dataset.category === category) && (!status || row.dataset.status === status);
-        row.style.display = show ? '' : 'none';
-        if (show) count++;
-    });
-    document.getElementById('productPaginationInfo').textContent = 'Hiển thị ' + count + ' trên ' + rows.length + ' sản phẩm';
+
+function onProductFilterChange() {
+    currentProductPage = 1;
+    renderProductTable();
 }
-const productModal = document.getElementById('productTableBody').dataset.openModal;
+
+function filterProducts() {
+    onProductFilterChange();
+}
+
+function goToProductPage(page) {
+    currentProductPage = page;
+    renderProductTable();
+}
+
+function renderProductTable() {
+    const keyword = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+    const category = document.getElementById('categoryFilter')?.value || '';
+    const status = document.getElementById('statusFilter')?.value || '';
+    const pageSize = parseInt(document.getElementById('productPageSize')?.value, 10) || 10;
+    const rows = Array.from(document.querySelectorAll('#productTableBody tr.product-row'));
+
+    const matchedRows = rows.filter(row => {
+        const text = (row.dataset.sku + ' ' + row.dataset.name).toLowerCase();
+        return (!keyword || text.includes(keyword))
+            && (!category || row.dataset.category === category)
+            && (!status || row.dataset.status === status);
+    });
+
+    const total = matchedRows.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    if (currentProductPage > totalPages) currentProductPage = totalPages;
+
+    const startIndex = (currentProductPage - 1) * pageSize;
+    const endIndex = startIndex + pageSize;
+
+    rows.forEach(row => { row.style.display = 'none'; });
+    matchedRows.slice(startIndex, endIndex).forEach(row => { row.style.display = ''; });
+
+    const emptyRow = document.getElementById('productEmptyRow');
+    if (emptyRow) emptyRow.style.display = total === 0 ? '' : 'none';
+
+    const info = document.getElementById('productPaginationInfo');
+    if (info) {
+        if (total === 0) {
+            info.textContent = 'Không có sản phẩm nào';
+        } else {
+            const from = startIndex + 1;
+            const to = Math.min(endIndex, total);
+            info.textContent = 'Hiển thị ' + from + '–' + to + ' trên ' + total + ' sản phẩm';
+        }
+    }
+
+    renderProductPagination(totalPages, total);
+}
+
+function renderProductPagination(totalPages, totalItems) {
+    const container = document.getElementById('productPaginationButtons');
+    if (!container) return;
+    container.replaceChildren();
+    if (totalItems === 0) return;
+
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'btn-page';
+    prevBtn.textContent = 'Trước';
+    prevBtn.disabled = currentProductPage <= 1;
+    prevBtn.onclick = () => goToProductPage(currentProductPage - 1);
+    container.appendChild(prevBtn);
+
+    for (let page = 1; page <= totalPages; page++) {
+        const pageBtn = document.createElement('button');
+        pageBtn.type = 'button';
+        pageBtn.className = 'btn-page' + (page === currentProductPage ? ' active' : '');
+        pageBtn.textContent = String(page);
+        pageBtn.onclick = () => goToProductPage(page);
+        container.appendChild(pageBtn);
+    }
+
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'btn-page';
+    nextBtn.textContent = 'Sau';
+    nextBtn.disabled = currentProductPage >= totalPages;
+    nextBtn.onclick = () => goToProductPage(currentProductPage + 1);
+    container.appendChild(nextBtn);
+}
+
+renderProductTable();
+const productModal = document.getElementById('productTableBody')?.dataset.openModal;
 if (productModal) openModal(productModal);

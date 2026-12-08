@@ -46,6 +46,15 @@ public sealed class ProductRepository(WarehouseDbContext context) : IProductStor
         return updated > 0 || await context.Products.AnyAsync(product => product.Id == id);
     }
 
+    public async Task<bool> ActivateAsync(int id)
+    {
+        var updated = await context.Products
+            .Where(product => product.Id == id && product.Status == "INACTIVE")
+            .ExecuteUpdateAsync(setters => setters.SetProperty(product => product.Status, "ACTIVE"));
+
+        return updated > 0 || await context.Products.AnyAsync(product => product.Id == id);
+    }
+
     public async Task<bool> TryCreateAsync(Product product)
     {
         context.Products.Add(product);

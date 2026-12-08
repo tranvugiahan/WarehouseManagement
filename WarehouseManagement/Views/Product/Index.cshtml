@@ -88,6 +88,13 @@
                                 <form asp-controller="Product" asp-action="Deactivate" method="post" style="display:inline">
 <input type="hidden" name="id" value="@product.Id" /><button type="submit" class="btn-action delete" title="Ngừng kinh doanh" onclick="return confirm('Ngừng kinh doanh sản phẩm này?')"><i class="fa-solid fa-ban"></i></button></form>
                             }
+                            else
+                            {
+                                <form asp-controller="Product" asp-action="Activate" method="post" style="display:inline">
+                                    <input type="hidden" name="id" value="@product.Id" />
+                                    <button type="submit" class="btn-action" title="Kinh doanh trở lại" aria-label="Kinh doanh trở lại" onclick="return confirm('Kinh doanh trở lại sản phẩm này?')"><i class="fa-solid fa-rotate-left"></i></button>
+                                </form>
+                            }
                         </td>
                     </tr>
                 }

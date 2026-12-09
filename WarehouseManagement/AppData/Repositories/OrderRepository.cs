@@ -407,21 +407,9 @@ public sealed class OrderRepository(WarehouseDbContext db)
     {
         try
         {
-            // The export approval endpoint is scoped to DELIVERY orders. Keep this
-            // guard at the repository boundary so callers cannot approve DAMAGE or
-            // EXPIRED orders through the generic export procedure.
-            if (!isImport)
-            {
-                var type = await db.ExportOrders.AsNoTracking()
-                    .Where(o => o.Id == id)
-                    .Select(o => o.Type)
-                    .SingleOrDefaultAsync();
-                if (type is null) return ApproveOrderResult.NotFound;
-                if (!string.Equals(type, "DELIVERY", StringComparison.OrdinalIgnoreCase))
-                    return ApproveOrderResult.InvalidType;
-            }
-
-            // The procedures lock the order and inventory, then update stock, status and history atomically.
+            // The procedures lock the order and inventory, then perform the second
+            // stock check, update stock, write StockMovement, and change status
+            // atomically for DELIVERY, DAMAGE, and EXPIRED export orders.
             if (isImport)
                 await db.Database.ExecuteSqlInterpolatedAsync($"EXEC dbo.sp_approve_import_order @id={id}, @user_id={userId}");
             else

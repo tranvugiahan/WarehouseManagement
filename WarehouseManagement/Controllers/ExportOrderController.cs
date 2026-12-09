@@ -82,7 +82,6 @@ public class ExportOrderController(OrderService orders, ProductService products)
         TempData[result == ApproveOrderResult.Approved ? "SuccessMessage" : "ErrorMessage"] = result switch
         {
             ApproveOrderResult.Approved => "Đã duyệt phiếu xuất.",
-            ApproveOrderResult.InvalidType => "Chỉ phiếu DELIVERY được duyệt tại đây.",
             ApproveOrderResult.NotPending => "Chỉ phiếu Chờ duyệt mới được duyệt.",
             ApproveOrderResult.InsufficientStock => "Không đủ tồn kho để duyệt phiếu xuất.",
             _ => "Không tìm thấy tồn kho cho sản phẩm trong phiếu."

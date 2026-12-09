@@ -19,6 +19,15 @@ public enum OrderHistoryResult { Found, Forbidden, NotFound }
 
 public sealed class OrderService(OrderRepository orders)
 {
+    public async Task<string?> CreateEntryAsync(OrderEntryRequest request, ClaimsPrincipal user, bool isImport)
+    {
+        if (!TryGetUser(user, out var userId)) return "Bạn không có quyền tạo phiếu.";
+        if (request.ProductId <= 0 || request.Quantity <= 0 ||
+            (isImport && (request.SupplierId <= 0 || request.UnitPrice is null or < 0 or > 9999999999999.99m)) ||
+            (!isImport && (string.IsNullOrWhiteSpace(request.Destination) || request.Destination.Trim().Length > 255)))
+            return "Vui lòng kiểm tra sản phẩm, số lượng và thông tin phiếu.";
+        return await orders.CreateEntryAsync(request, userId, isImport);
+    }
     public async Task<(OrderHistoryResult Result, IReadOnlyList<StatusHistory> History)> GetStatusHistoryAsync(
         int id, ClaimsPrincipal user, bool isImport)
     {

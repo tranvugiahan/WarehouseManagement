@@ -1,4 +1,4 @@
-using Microsoft.Data.SqlClient;
+    using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using WarehouseManagement.Models;
 using WarehouseManagement.Services;
@@ -42,6 +42,15 @@ public sealed class ProductRepository(WarehouseDbContext context) : IProductStor
         var updated = await context.Products
             .Where(product => product.Id == id && product.Status == "ACTIVE")
             .ExecuteUpdateAsync(setters => setters.SetProperty(product => product.Status, "INACTIVE"));
+
+        return updated > 0 || await context.Products.AnyAsync(product => product.Id == id);
+    }
+
+    public async Task<bool> ActivateAsync(int id)
+    {
+        var updated = await context.Products
+            .Where(product => product.Id == id && product.Status == "INACTIVE")
+            .ExecuteUpdateAsync(setters => setters.SetProperty(product => product.Status, "ACTIVE"));
 
         return updated > 0 || await context.Products.AnyAsync(product => product.Id == id);
     }

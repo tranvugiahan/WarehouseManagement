@@ -1,14 +1,41 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WarehouseManagement.Models.Requests;
+using WarehouseManagement.Models;
 using WarehouseManagement.Services;
 
 namespace WarehouseManagement.Controllers;
 
 [Authorize(AuthenticationSchemes = "MvcCookie")]
-public class ImportOrderController(OrderService orders) : Controller
+public class ImportOrderController(OrderService orders, ProductService products, SupplierService suppliers) : Controller
 {
-    public async Task<IActionResult> Index() => View(await orders.GetImportTotalsAsync());
+    public async Task<IActionResult> Index() => await ShowEntryAsync(new());
+
+    private async Task<IActionResult> ShowEntryAsync(OrderEntryPageViewModel model)
+    {
+        model.Products = await products.GetAllAsync();
+        model.Suppliers = (await suppliers.GetAllAsync()).Where(s => s.Status == "ACTIVE").ToList();
+        model.Imports = await orders.GetImportTotalsAsync();
+        return View("Index", model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
+    public async Task<IActionResult> CreateEntry([Bind(Prefix = "Entry")] OrderEntryRequest request)
+    {
+        if (ModelState.IsValid)
+        {
+            var error = await orders.CreateEntryAsync(request, User, true);
+            if (error is null)
+            {
+                TempData["SuccessMessage"] = "Đã lưu phiếu nhập nháp. Phiếu chưa được gửi duyệt.";
+                return RedirectToAction(nameof(Index));
+            }
+            ModelState.AddModelError(string.Empty, error);
+        }
+        return await ShowEntryAsync(new OrderEntryPageViewModel { Entry = request, OpenEntry = true });
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]

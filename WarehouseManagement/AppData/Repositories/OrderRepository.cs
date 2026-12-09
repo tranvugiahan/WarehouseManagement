@@ -35,6 +35,33 @@ public sealed class OrderRepository(WarehouseDbContext db)
     public Task<bool> SupplierIsActiveAsync(int id) =>
         db.Suppliers.AnyAsync(s => s.Id == id && s.Status == "ACTIVE");
 
+    public async Task<string?> CreateEntryAsync(OrderEntryRequest request, int userId, bool isImport)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        var product = await db.Products.SingleOrDefaultAsync(p => p.Id == request.ProductId);
+        if (product is null) return "Sản phẩm không tồn tại. Vui lòng chọn sản phẩm khác.";
+        if (product.Status != "ACTIVE") return $"{product.Name} đã ngừng kinh doanh. Vui lòng chọn sản phẩm khác.";
+        if (isImport && !await SupplierIsActiveAsync(request.SupplierId)) return "Nhà cung cấp không tồn tại hoặc đã ngừng sử dụng.";
+        if (isImport && product.HasExpiry && request.ExpiryDate is null) return "Sản phẩm này yêu cầu hạn sử dụng.";
+        if (!isImport)
+        {
+            var stock = await db.Inventories.Where(i => i.ProductId == product.Id).Select(i => (int?)i.Quantity).SingleOrDefaultAsync();
+            if (stock is null || request.Quantity > stock.Value) return "Số lượng xuất vượt quá tồn kho khả dụng.";
+        }
+        var today = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).DateTime);
+        if (isImport)
+            db.ImportOrders.Add(new ImportOrder { Code = NewCopyCode("PN"), SupplierId = request.SupplierId,
+                CreatedBy = userId, ImportDate = today, Status = "DRAFT", ImportOrderDetails = [new ImportOrderDetail {
+                    ProductId = product.Id, Quantity = request.Quantity, UnitPrice = request.UnitPrice!.Value, ExpiryDate = request.ExpiryDate }] });
+        else
+            db.ExportOrders.Add(new ExportOrder { Code = NewCopyCode("PX"), Type = "DELIVERY", Destination = request.Destination!.Trim(),
+                CreatedBy = userId, ExportDate = today, Status = "DRAFT", ExportOrderDetails = [new ExportOrderDetail {
+                    ProductId = product.Id, Quantity = request.Quantity, UnitPrice = product.ExportPrice }] });
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return null;
+    }
+
     public async Task<bool> CreateImportAsync(ImportOrder order)
     {
         db.ImportOrders.Add(order);

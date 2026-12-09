@@ -8,7 +8,7 @@ namespace WarehouseManagement.Controllers;
 [Authorize(AuthenticationSchemes = "MvcCookie", Roles = "ADMIN,MANAGER")]
 public class SupplierController(SupplierService suppliers) : Controller
 {
-    public IActionResult Index() => View();
+    public async Task<IActionResult> Index() => View(await suppliers.GetAllAsync());
 
     [HttpPost]
     [ValidateAntiForgeryToken]

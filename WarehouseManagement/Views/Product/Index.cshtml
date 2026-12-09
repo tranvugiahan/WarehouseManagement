@@ -25,20 +25,26 @@
     <div class="toolbar">
         <div class="search-box">
             <i class="fa-solid fa-magnifying-glass"></i>
-            <input type="text" id="searchInput" placeholder="Tìm theo mã SKU, tên sản phẩm..." onkeyup="filterProducts()" />
+            <input type="text" id="searchInput" placeholder="Tìm theo mã SKU, tên sản phẩm..." oninput="onProductFilterChange()" />
         </div>
         <div class="filters">
-            <select id="categoryFilter" onchange="filterProducts()" class="form-select">
+            <select id="categoryFilter" onchange="onProductFilterChange()" class="form-select">
                 <option value="">Tất cả danh mục</option>
                 @foreach (var category in categories)
                 {
                     <option value="@category.Id">@category.Name</option>
                 }
             </select>
-            <select id="statusFilter" onchange="filterProducts()" class="form-select">
+            <select id="statusFilter" onchange="onProductFilterChange()" class="form-select">
                 <option value="">Tất cả trạng thái</option>
                 <option value="active">Đang kinh doanh</option>
                 <option value="inactive">Ngừng kinh doanh</option>
+            </select>
+            <select id="productPageSize" onchange="onProductFilterChange()" class="form-select">
+                <option value="5">5 dòng / trang</option>
+                <option value="10" selected>10 dòng / trang</option>
+                <option value="20">20 dòng / trang</option>
+                <option value="50">50 dòng / trang</option>
             </select>
         </div>
     </div>
@@ -66,7 +72,7 @@
                 @foreach (var product in Model.Products)
                 {
                     var isActive = product.Status == "ACTIVE";
-                    <tr data-id="@product.Id" data-sku="@product.Sku" data-barcode="@product.Barcode"
+                    <tr class="product-row" data-id="@product.Id" data-sku="@product.Sku" data-barcode="@product.Barcode"
                         data-name="@product.Name" data-category="@product.CategoryId" data-unit="@product.UnitId"
                         data-cost="@product.CostPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                         data-export="@product.ExportPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)"
@@ -98,18 +104,19 @@
                         </td>
                     </tr>
                 }
+                <tr id="productEmptyRow" style="display: none;">
+                    <td colspan="10" style="text-align: center; padding: 32px; color: #64748b;">
+                        <i class="fa-regular fa-folder-open"></i> Không tìm thấy sản phẩm phù hợp.
+                    </td>
+                </tr>
             </tbody>
         </table>
     </div>
 
     <!-- PHÂN TRANG -->
     <div class="table-pagination">
-        <span class="pagination-info" id="productPaginationInfo">Hiển thị @Model.Products.Count trên @Model.Products.Count sản phẩm</span>
-        <div class="pagination-buttons">
-            <button type="button" class="btn-page" disabled><i class="fa-solid fa-chevron-left"></i></button>
-            <button type="button" class="btn-page active">1</button>
-            <button type="button" class="btn-page" disabled><i class="fa-solid fa-chevron-right"></i></button>
-        </div>
+        <span class="pagination-info" id="productPaginationInfo"></span>
+        <div class="pagination-buttons" id="productPaginationButtons"></div>
     </div>
 </div>
 

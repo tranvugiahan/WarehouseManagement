@@ -1,0 +1,58 @@
+@model WarehouseManagement.Models.SupplierPageViewModel
+
+<div id="createSupplierModal" class="modal-overlay">
+    <div class="modal-container">
+        <div class="modal-header">
+            <h3><i class="fa-solid fa-building" style="margin-right:8px;"></i> Thêm nhà cung cấp mới</h3>
+            <button type="button" class="modal-close" onclick="closeModal('createSupplierModal')">&times;</button>
+        </div>
+        <form id="createSupplierForm" asp-controller="Supplier" asp-action="Create" method="post" novalidate onsubmit="return validateSupplierForm('create')">
+            @Html.AntiForgeryToken()
+            <div class="modal-body">
+                @if (Model.ActiveModal == "createSupplierModal")
+                {
+                    <div asp-validation-summary="ModelOnly" role="alert" class="validation-error show" style="margin-bottom: 12px;"></div>
+                }
+                <div class="form-row">
+                    <div class="form-group flex-2">
+                        <label class="form-label" for="createSupplierName">Tên nhà cung cấp <span class="required">*</span></label>
+                        <input type="text" id="createSupplierName" name="Create.Name" value="@Model.Create.Name" class="form-input" maxlength="150" placeholder="Nhập tên đối tác / công ty..." oninput="validateSupplierField('create', 'Name')" />
+                        <span class="validation-error" id="err-createSupplierName" asp-validation-for="Create.Name"></span>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="createSupplierStatus">Trạng thái sử dụng <span class="required">*</span></label>
+                        <select id="createSupplierStatus" name="Create.Status" class="form-select" onchange="validateSupplierField('create', 'Status')">
+                            <option value="ACTIVE" selected="@(Model.Create.Status != "INACTIVE" ? "selected" : null)">Đang sử dụng (ACTIVE)</option>
+                            <option value="INACTIVE" selected="@(Model.Create.Status == "INACTIVE" ? "selected" : null)">Ngừng sử dụng (INACTIVE)</option>
+                        </select>
+                        <span class="validation-error" id="err-createSupplierStatus" asp-validation-for="Create.Status"></span>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="createSupplierPhone">Số điện thoại</label>
+                        <input type="tel" id="createSupplierPhone" name="Create.Phone" value="@Model.Create.Phone" class="form-input" maxlength="20" placeholder="028..." oninput="validateSupplierField('create', 'Phone')" />
+                        <span class="validation-error" id="err-createSupplierPhone" asp-validation-for="Create.Phone"></span>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="createSupplierEmail">Email</label>
+                        <input type="email" id="createSupplierEmail" name="Create.Email" value="@Model.Create.Email" class="form-input" maxlength="150" placeholder="email@congty.com" oninput="validateSupplierField('create', 'Email')" />
+                        <span class="validation-error" id="err-createSupplierEmail" asp-validation-for="Create.Email"></span>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="createSupplierAddress">Địa chỉ</label>
+                    <input type="text" id="createSupplierAddress" name="Create.Address" value="@Model.Create.Address" class="form-input" maxlength="255" placeholder="Số nhà, đường, quận/huyện, tỉnh/thành..." oninput="validateSupplierField('create', 'Address')" />
+                    <span class="validation-error" id="err-createSupplierAddress" asp-validation-for="Create.Address"></span>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('createSupplierModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Lưu nhà cung cấp</button>
+            </div>
+        </form>
+    </div>
+</div>

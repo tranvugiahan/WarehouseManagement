@@ -1,41 +1,27 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using WarehouseManagement.Models.Requests;
 using WarehouseManagement.Models;
+using WarehouseManagement.Models.Requests;
 using WarehouseManagement.Services;
 
 namespace WarehouseManagement.Controllers;
 
 [Authorize(AuthenticationSchemes = "MvcCookie")]
-public class ImportOrderController(OrderService orders, ProductService products, SupplierService suppliers) : Controller
+public class ImportOrderController(OrderService orders, SupplierService suppliers, ProductService products) : Controller
 {
-    public async Task<IActionResult> Index() => await ShowEntryAsync(new());
-
-    private async Task<IActionResult> ShowEntryAsync(OrderEntryPageViewModel model)
+    private async Task<ImportOrderPageViewModel> BuildPageModelAsync()
     {
-        model.Products = await products.GetAllAsync();
-        model.Suppliers = (await suppliers.GetAllAsync()).Where(s => s.Status == "ACTIVE").ToList();
-        model.Imports = await orders.GetImportTotalsAsync();
-        return View("Index", model);
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
-    public async Task<IActionResult> CreateEntry([Bind(Prefix = "Entry")] OrderEntryRequest request)
-    {
-        if (ModelState.IsValid)
+        Response.Headers.CacheControl = "no-store";
+        var model = new ImportOrderPageViewModel
         {
-            var error = await orders.CreateEntryAsync(request, User, true);
-            if (error is null)
-            {
-                TempData["SuccessMessage"] = "Đã lưu phiếu nhập nháp. Phiếu chưa được gửi duyệt.";
-                return RedirectToAction(nameof(Index));
-            }
-            ModelState.AddModelError(string.Empty, error);
-        }
-        return await ShowEntryAsync(new OrderEntryPageViewModel { Entry = request, OpenEntry = true });
+            Orders = await orders.GetImportTotalsAsync(),
+            ActiveSuppliers = (await suppliers.GetAllAsync()).Where(s => s.Status == "ACTIVE").ToList(),
+            ActiveProducts = (await products.GetAllAsync()).OrderBy(p => p.Status != "ACTIVE").ThenBy(p => p.Name).ToList()
+        };
+        return model;
     }
+
+    public async Task<IActionResult> Index() => View(await BuildPageModelAsync());
 
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -105,11 +91,11 @@ public class ImportOrderController(OrderService orders, ProductService products,
     [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
     public async Task<IActionResult> AddDetails(int id, AddImportDetailsRequest request)
     {
-        if (!ModelState.IsValid) return BadRequest(ModelState);
+        if (!ModelState.IsValid) return await ShowDetailsErrorAsync(id, request, "Thông tin chi tiết không hợp lệ.");
         var result = await orders.AddImportDetailsAsync(id, request, User);
         if (result == AddDetailsResult.Forbidden) return Forbid();
         if (result == AddDetailsResult.NotFound) return NotFound();
-        if (result != AddDetailsResult.Added) return BadRequest(result switch
+        if (result != AddDetailsResult.Added) return await ShowDetailsErrorAsync(id, request, result switch
         {
             AddDetailsResult.NotDraft => "Chỉ được thêm chi tiết vào phiếu Nháp.",
             AddDetailsResult.ProductUnavailable => "Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.",
@@ -117,6 +103,21 @@ public class ImportOrderController(OrderService orders, ProductService products,
         });
         TempData["SuccessMessage"] = "Đã thêm chi tiết phiếu nhập.";
         return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<IActionResult> ShowDetailsErrorAsync(int id, AddImportDetailsRequest request, string error)
+    {
+        var model = await BuildPageModelAsync();
+        if (error.Contains("ngừng kinh doanh"))
+        {
+            var ids = request.Details.Select(d => d.ProductId).ToHashSet();
+            var names = model.ActiveProducts.Where(p => ids.Contains(p.Id) && p.Status != "ACTIVE").Select(p => p.Name).ToList();
+            if (names.Count > 0) error = string.Join(", ", names) + " đã ngừng kinh doanh. Vui lòng chọn sản phẩm khác.";
+        }
+        model.FailedOrderId = id;
+        model.FailedDetails = request.Details;
+        model.DetailsError = error;
+        return View("Index", model);
     }
 
     [HttpPost]

@@ -1,0 +1,28 @@
+<div id="deactivateCategoryModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 460px;">
+        <div class="modal-header">
+            <h3 style="color: #dc2626; display: flex; align-items: center; gap: 8px;">
+                <i class="fa-solid fa-ban"></i> Xác nhận ngừng sử dụng nhóm hàng
+            </h3>
+            <button type="button" class="modal-close" onclick="closeModal('deactivateCategoryModal')">&times;</button>
+        </div>
+        <form id="deactivateCategoryForm" asp-controller="Category" asp-action="Deactivate" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="deactivateCategoryId" name="id" />
+            <div class="modal-body">
+                <p style="margin-bottom: 12px; color: #1e293b; line-height: 1.5;">
+                    Bạn có chắc chắn muốn ngừng sử dụng nhóm hàng <strong id="deactivateCategoryName"></strong>?
+                </p>
+                <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 12px; color: #991b1b; font-size: 0.9rem; line-height: 1.45;">
+                    <i class="fa-solid fa-circle-info"></i> <strong>Lưu ý:</strong> Trạng thái nhóm hàng sẽ chuyển sang <strong>Ngừng sử dụng (INACTIVE)</strong>. Dữ liệu lịch sử vẫn được giữ nguyên và có thể kích hoạt lại khi chỉnh sửa.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('deactivateCategoryModal')">Hủy bỏ</button>
+                <button type="submit" class="btn" style="background: #dc2626; color: #ffffff; border: none;">
+                    <i class="fa-solid fa-ban"></i> Xác nhận ngừng sử dụng
+                </button>
+            </div>
+        </form>
+    </div>
+</div>

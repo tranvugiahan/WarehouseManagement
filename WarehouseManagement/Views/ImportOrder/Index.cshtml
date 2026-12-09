@@ -1,93 +1,276 @@
-@model WarehouseManagement.Models.OrderEntryPageViewModel
+@model WarehouseManagement.Models.ImportOrderPageViewModel
 @{
     ViewData["Title"] = "Quản lý Phiếu nhập kho";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/order-management.css" asp-append-version="true" />
 }
 
 <div class="page-header">
     <div>
         <h1 class="page-title">Phiếu Nhập Kho</h1>
-        <p class="page-subtitle">Quy trình nhập kho 2 bước: Lập đơn & Xác nhận kiểm đếm nhập hàng thực tế</p>
+        <p class="page-subtitle">Quản lý lập phiếu nháp, nhập chi tiết, gửi duyệt và sao chép phiếu nhập</p>
     </div>
-    <button class="btn btn-primary" onclick="openModal('createImportModal')">
+    <button type="button" class="btn btn-primary" onclick="openCreateImportModal()">
         <i class="fa-solid fa-plus"></i> Tạo phiếu nhập kho
     </button>
 </div>
 
-@if (TempData["SuccessMessage"] is string success) { <p role="status">@success</p> }
-@if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger">@error</p> }
-<p class="page-subtitle">Phiếu mới lưu được hiển thị trong danh sách phiếu đã lưu.</p>
-<section class="card table-card" aria-label="Phiếu nhập đã lưu">
-    <div class="card-header"><h3>Phiếu nhập đã lưu</h3></div>
-    <div class="table-responsive"><table class="data-table">
-        <thead><tr><th>Mã phiếu</th><th>Nhà cung cấp</th><th>Ngày nhập</th><th>Số lượng</th><th>Trạng thái</th></tr></thead>
-        <tbody>
-        @if (Model.Imports.Count == 0) { <tr><td colspan="5">Chưa có phiếu nhập.</td></tr> }
-        @foreach (var order in Model.Imports) { <tr><td>@order.Code</td><td>@order.SupplierName</td><td>@order.ImportDate.ToString("dd/MM/yyyy")</td><td>@order.TotalQuantity</td><td>@WarehouseManagement.Services.OrderStatus.DisplayName(order.Status)</td></tr> }
-        </tbody>
-    </table></div>
-</section>
-<!-- MODAL TẠO PHIẾU NHẬP -->
-<div id="createImportModal" class="modal-overlay @(Model.OpenEntry ? "show" : "")">
-    <div class="modal-container" style="max-width: 700px;">
-        <div class="modal-header">
-            <h3>Tạo phiếu nhập kho mới</h3>
-            <button class="modal-close" onclick="closeModal('createImportModal')">&times;</button>
+@if (TempData["SuccessMessage"] is string success) { <p role="status" style="margin-bottom: 12px; color: #15803d; font-weight: 500;">@success</p> }
+@if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger" style="margin-bottom: 12px; color: #dc2626; font-weight: 500;">@error</p> }
+
+<div class="card toolbar-card">
+    <div class="toolbar">
+        <div class="search-box">
+            <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
+            <input type="text" id="searchImportInput" placeholder="Tìm theo mã phiếu PN, tên nhà cung cấp..." oninput="onOrderFilterChange('importTableBody')" />
         </div>
-        <form asp-controller="ImportOrder" asp-action="CreateEntry" method="post">
+        <div class="filters">
+            <select id="importStatusFilter" onchange="onOrderFilterChange('importTableBody')" class="form-select">
+                <option value="">Tất cả trạng thái</option>
+                <option value="DRAFT">Nháp</option>
+                <option value="PENDING">Chờ duyệt</option>
+                <option value="APPROVED">Đã duyệt</option>
+                <option value="REJECTED">Bị từ chối</option>
+                <option value="CANCELLED">Đã hủy</option>
+            </select>
+            <select id="importPageSize" onchange="onOrderFilterChange('importTableBody')" class="form-select">
+                <option value="5">5 dòng / trang</option>
+                <option value="10" selected>10 dòng / trang</option>
+                <option value="20">20 dòng / trang</option>
+                <option value="50">50 dòng / trang</option>
+            </select>
+        </div>
+    </div>
+</div>
+
+<div class="card table-card">
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>MÃ PHIẾU</th>
+                    <th>NHÀ CUNG CẤP</th>
+                    <th>NGÀY NHẬP</th>
+                    <th>SỐ DÒNG</th>
+                    <th>TỔNG SỐ LƯỢNG</th>
+                    <th>TỔNG GIÁ TRỊ</th>
+                    <th>TRẠNG THÁI</th>
+                    <th class="text-right">THAO TÁC</th>
+                </tr>
+            </thead>
+            <tbody id="importTableBody">
+                @foreach (var order in Model.Orders)
+                {
+                    var status = order.Status.ToUpperInvariant();
+                    var lineCount = order.LineCount ?? 0;
+                    var (statusClass, statusText) = status switch
+                    {
+                        "DRAFT" => ("status-draft", "Nháp"),
+                        "PENDING" => ("status-pending", "Chờ duyệt"),
+                        "APPROVED" => ("status-approved", "Đã duyệt"),
+                        "REJECTED" => ("status-rejected", "Bị từ chối"),
+                        "CANCELLED" => ("status-cancelled", "Đã hủy"),
+                        _ => ("status-draft", order.Status)
+                    };
+                    <tr class="order-row"
+                        data-id="@order.Id"
+                        data-code="@order.Code"
+                        data-status="@status.ToLowerInvariant()"
+                        data-supplier="@order.SupplierName"
+                        data-line-count="@lineCount">
+                        <td class="font-mono"><strong>@order.Code</strong></td>
+                        <td class="font-medium">@order.SupplierName</td>
+                        <td style="color:#64748b;">@order.ImportDate.ToString("dd/MM/yyyy")</td>
+                        <td>@lineCount dòng</td>
+                        <td><strong>@order.TotalQuantity.ToString("N0")</strong></td>
+                        <td><strong>@order.TotalAmount.ToString("N0") ₫</strong></td>
+                        <td><span class="status-badge @statusClass">@statusText</span></td>
+                        <td class="text-right">
+                            @if (status == "DRAFT")
+                            {
+                                <button type="button" class="btn-action" title="Thêm chi tiết phiếu" aria-label="Thêm chi tiết @order.Code" onclick="openAddDetailsModal(this, 'addImportDetailsModal', true)">
+                                    <i class="fa-solid fa-list-check" style="color:#2563eb;"></i>
+                                </button>
+                                <form asp-controller="ImportOrder" asp-action="Submit" asp-route-id="@order.Id" method="post" class="inline-action-form" onsubmit="return confirmSubmitOrder('@order.Code', @lineCount)">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn-action" title="Gửi duyệt" aria-label="Gửi duyệt @order.Code">
+                                        <i class="fa-solid fa-paper-plane" style="color:#16a34a;"></i>
+                                    </button>
+                                </form>
+                                <button type="button" class="btn-action edit" title="Sửa phiếu nháp" onclick="openEditImportDraftModal(this)">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                </button>
+                                <button type="button" class="btn-action delete" title="Xóa phiếu nháp" onclick="openDeleteImportDraftModal(this)">
+                                    <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
+                                </button>
+                            }
+                            <form asp-controller="ImportOrder" asp-action="Copy" asp-route-id="@order.Id" method="post" class="inline-action-form" onsubmit="return confirm('Sao chép phiếu @order.Code thành phiếu Nháp mới?')">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn-action" title="Sao chép thành phiếu Nháp" aria-label="Sao chép @order.Code">
+                                    <i class="fa-regular fa-copy" style="color:#475569;"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                <tr id="importEmptyRow" style="@(Model.Orders.Count == 0 ? "" : "display: none;")">
+                    <td colspan="8" class="empty-state-cell">
+                        <i class="fa-regular fa-folder-open"></i> Không có phiếu nhập nào.
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="table-pagination">
+        <span class="pagination-info" id="importPaginationInfo"></span>
+        <div class="pagination-buttons" id="importPaginationButtons"></div>
+    </div>
+</div>
+
+<!-- MODAL TẠO PHIẾU NHẬP NHÁP (UI-07) -->
+<div id="createImportModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 540px;">
+        <div class="modal-header">
+            <h3>Tạo phiếu nhập kho nháp</h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('createImportModal')">&times;</button>
+        </div>
+        <form id="createImportForm" asp-controller="ImportOrder" asp-action="Create" method="post" novalidate onsubmit="return validateCreateImportForm()">
+            @Html.AntiForgeryToken()
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label" for="createImportSupplierId">Nhà cung cấp <span class="required">*</span></label>
+                    <select id="createImportSupplierId" name="SupplierId" class="form-select" onchange="validateCreateImportField('createImportSupplierId')">
+                        <option value="">-- Chọn đối tác cung ứng --</option>
+                        @foreach (var supplier in Model.ActiveSuppliers)
+                        {
+                            <option value="@supplier.Id">@supplier.Name</option>
+                        }
+                    </select>
+                    <span class="validation-error" id="err-createImportSupplierId"></span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="createImportDate">Ngày nhập kho <span class="required">*</span></label>
+                    <input type="date" id="createImportDate" name="ImportDate" class="form-input" onchange="validateCreateImportField('createImportDate')" />
+                    <span class="validation-error" id="err-createImportDate"></span>
+                </div>
+                <p style="font-size: 13px; color: #64748b;">
+                    <i class="fa-solid fa-circle-info"></i> Sau khi tạo phiếu ở trạng thái <strong>Nháp</strong>, bấm biểu tượng <i class="fa-solid fa-list-check" style="color:#2563eb;"></i> trên dòng phiếu để thêm nhiều dòng sản phẩm và tính tổng.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('createImportModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary">Lưu phiếu Nháp</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@await Html.PartialAsync("~/Views/ImportOrder/Partials/_AddImportDetailsModal.cshtml")
+
+<!-- MODAL SỬA PHIẾU NHẬP NHÁP (UI-07) -->
+<div id="editImportModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 720px;">
+        <div class="modal-header">
+            <h3>Sửa phiếu nhập nháp <span id="editImportCodeLabel" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('editImportModal')">&times;</button>
+        </div>
+        <form id="editImportForm" method="post" asp-controller="ImportOrder" asp-action="EditDraft" novalidate onsubmit="return validateImportDraftForm(event)">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="editImportId" name="Id" value="" />
             <div class="modal-body">
                 <div asp-validation-summary="All" class="text-danger" role="alert"></div>
                 <div class="form-row">
                     <div class="form-group flex-1">
-                        <label class="form-label">Mã phiếu nhập</label>
-                        <span>Hệ thống tự tạo khi lưu</span>
+                        <label class="form-label">Trạng thái</label>
+                        <div><span class="status-badge status-draft">Nháp</span></div>
                     </div>
                     <div class="form-group flex-2">
-                        <label asp-for="Entry.SupplierId" class="form-label">Chọn Nhà cung cấp <span class="required">*</span></label>
-                        <select asp-for="Entry.SupplierId" class="form-select" required>
-                            <option value="">-- Chọn đối tác cung ứng --</option>
-                            @foreach (var supplier in Model.Suppliers) { <option value="@supplier.Id">@supplier.Name</option> }
+                        <label for="editImportSupplier" class="form-label">Nhà cung cấp <span class="required">*</span></label>
+                        <select id="editImportSupplier" name="SupplierName" class="form-select" onchange="clearDraftFieldError(this)">
+                            <option value="">-- Chọn nhà cung cấp --</option>
+                            @foreach (var supplier in Model.ActiveSuppliers)
+                            {
+                                <option value="@supplier.Name">@supplier.Name</option>
+                            }
                         </select>
+                        <small class="text-danger field-error d-block" id="editImportSupplierError"></small>
                     </div>
                 </div>
 
                 <div class="form-row">
                     <div class="form-group flex-2">
-                        <label asp-for="Entry.ProductId" class="form-label">Sản phẩm nhập <span class="required">*</span></label>
-                        <select asp-for="Entry.ProductId" class="form-select" required>
-                            <option value="">-- Chọn sản phẩm --</option>
-                            @foreach (var product in Model.Products.OrderBy(p => p.Status != "ACTIVE").ThenBy(p => p.Name))
-                            { <option value="@product.Id" disabled="@(product.Status != "ACTIVE")">@product.Name (@product.Sku)@(product.Status != "ACTIVE" ? " — Ngừng kinh doanh" : "")</option> }
+                        <label for="editImportProduct" class="form-label">Sản phẩm nhập <span class="required">*</span></label>
+                        <select id="editImportProduct" name="ProductName" class="form-select" onchange="toggleImportExpiryFields(this); clearDraftFieldError(this);">
+                            <option value="" data-has-expiry="false">-- Chọn sản phẩm --</option>
+                            @foreach (var product in Model.ActiveProducts)
+                            {
+                                <option value="@product.Name (@product.Sku)" disabled="@(product.Status != "ACTIVE")" data-has-expiry="@product.HasExpiry.ToString().ToLowerInvariant()">@product.Name (@product.Sku)@(product.Status != "ACTIVE" ? " — Ngừng kinh doanh" : product.HasExpiry ? " - Có HSD" : "")</option>
+                            }
                         </select>
+                        <small class="text-danger field-error d-block" id="editImportProductError"></small>
                     </div>
                     <div class="form-group flex-1">
-                        <label asp-for="Entry.Quantity" class="form-label">Số lượng nhập <span class="required">*</span></label>
-                        <input asp-for="Entry.Quantity" type="number" class="form-input" min="1" required />
+                        <label for="editImportQuantity" class="form-label">Số lượng nhập <span class="required">*</span></label>
+                        <input type="number" id="editImportQuantity" name="Quantity" class="form-input" min="1" step="1" oninput="clearDraftFieldError(this)" />
+                        <small class="text-danger field-error d-block" id="editImportQuantityError"></small>
                     </div>
                     <div class="form-group flex-1">
-                        <label asp-for="Entry.UnitPrice" class="form-label">Đơn giá nhập <span class="required">*</span></label>
-                        <input asp-for="Entry.UnitPrice" type="number" class="form-input" min="0" step="0.01" required />
+                        <label for="editImportPrice" class="form-label">Đơn giá nhập</label>
+                        <input type="number" id="editImportPrice" name="UnitPrice" class="form-input" min="0" oninput="clearDraftFieldError(this)" />
+                        <small class="text-danger field-error d-block" id="editImportPriceError"></small>
                     </div>
                 </div>
 
-                <div class="form-row">
+                <div class="form-row" id="editImportExpiryRow">
                     <div class="form-group flex-1">
-                        <label asp-for="Entry.ExpiryDate" class="form-label">Hạn sử dụng lô hàng (nếu có)</label>
-                        <input asp-for="Entry.ExpiryDate" type="date" class="form-input" />
+                        <label for="editImportMfgDate" class="form-label">NSX <span class="required expiry-req" style="display:none;">*</span></label>
+                        <input type="date" id="editImportMfgDate" name="ManufactureDate" class="form-input" onchange="clearDraftFieldError(this)" />
+                        <small class="text-danger field-error d-block" id="editImportMfgDateError"></small>
                     </div>
+                    <div class="form-group flex-1">
+                        <label for="editImportExpDate" class="form-label">HSD <span class="required expiry-req" style="display:none;">*</span></label>
+                        <input type="date" id="editImportExpDate" name="ExpiryDate" class="form-input" onchange="clearDraftFieldError(this)" />
+                        <small class="text-danger field-error d-block" id="editImportExpDateError"></small>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="editImportNote" class="form-label">Ghi chú phiếu nhập</label>
+                    <input type="text" id="editImportNote" name="Note" class="form-input" />
                 </div>
             </div>
-
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('createImportModal')">Hủy</button>
-                <button type="submit" class="btn btn-primary">Lưu phiếu nhập nháp</button>
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('editImportModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary">Lưu thay đổi nháp</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL XÁC NHẬN XÓA PHIẾU NHẬP NHÁP -->
+<div id="deleteImportDraftModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 460px;">
+        <div class="modal-header">
+            <h3>Xác nhận xóa phiếu Nháp</h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('deleteImportDraftModal')">&times;</button>
+        </div>
+        <form id="deleteImportDraftForm" method="post" asp-controller="ImportOrder" asp-action="Delete">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="deleteImportId" name="id" value="" />
+            <div class="modal-body">
+                <p>Bạn có chắc chắn muốn xóa phiếu nhập nháp <strong id="deleteImportCodeLabel"></strong> không? Thao tác này không thể hoàn tác.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('deleteImportDraftModal')">Hủy</button>
+                <button type="submit" class="btn btn-danger">Xóa phiếu Nháp</button>
             </div>
         </form>
     </div>
 </div>
 
 @section Scripts {
-<script>
-    function openModal(id) { document.getElementById(id).classList.add('show'); }
-    function closeModal(id) { document.getElementById(id).classList.remove('show'); }
-</script>
+    <script src="~/js/draft-order-management.js" asp-append-version="true"></script>
+    <script src="~/js/order-management.js" asp-append-version="true"></script>
 }

@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using WarehouseManagement.Models.Requests;
 using WarehouseManagement.Models;
+using WarehouseManagement.Models.Requests;
 using WarehouseManagement.Services;
 
 namespace WarehouseManagement.Controllers;
@@ -9,33 +9,21 @@ namespace WarehouseManagement.Controllers;
 [Authorize(AuthenticationSchemes = "MvcCookie")]
 public class ExportOrderController(OrderService orders, ProductService products) : Controller
 {
-    public async Task<IActionResult> Index() => await ShowEntryAsync(new());
-    private async Task<IActionResult> ShowEntryAsync(OrderEntryPageViewModel model)
-    {
-        model.Products = await products.GetAllAsync();
-        model.Exports = await orders.GetExportTotalsAsync(false);
-        return View("Index", model);
-    }
+    public async Task<IActionResult> Index() => View(await BuildPageModelAsync(false));
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
-    public async Task<IActionResult> CreateEntry([Bind(Prefix = "Entry")] OrderEntryRequest request)
-    {
-        if (ModelState.IsValid)
-        {
-            var error = await orders.CreateEntryAsync(request, User, false);
-            if (error is null)
-            {
-                TempData["SuccessMessage"] = "Đã lưu phiếu xuất nháp. Phiếu chưa được gửi duyệt.";
-                return RedirectToAction(nameof(Index));
-            }
-            ModelState.AddModelError(string.Empty, error);
-        }
-        return await ShowEntryAsync(new OrderEntryPageViewModel { Entry = request, OpenEntry = true });
-    }
     [Authorize(Roles = "ADMIN,MANAGER")]
-    public async Task<IActionResult> Damaged() => View(await orders.GetExportTotalsAsync(true));
+    public async Task<IActionResult> Damaged() => View(await BuildPageModelAsync(true));
+
+    private async Task<ExportOrderPageViewModel> BuildPageModelAsync(bool isDamaged)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return new ExportOrderPageViewModel
+        {
+            Orders = await orders.GetExportTotalsAsync(isDamaged),
+            ActiveProducts = (await products.GetAllAsync()).OrderBy(p => p.Status != "ACTIVE").ThenBy(p => p.Name).ToList(),
+            IsDamaged = isDamaged
+        };
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -106,11 +94,11 @@ public class ExportOrderController(OrderService orders, ProductService products)
     [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
     public async Task<IActionResult> AddDetails(int id, AddExportDetailsRequest request)
     {
-        if (!ModelState.IsValid) return BadRequest(ModelState);
+        if (!ModelState.IsValid) return await ShowDetailsErrorAsync(id, request, "Thông tin chi tiết không hợp lệ.");
         var result = await orders.AddExportDetailsAsync(id, request, User);
         if (result == AddDetailsResult.Forbidden) return Forbid();
         if (result == AddDetailsResult.NotFound) return NotFound();
-        if (result != AddDetailsResult.Added) return BadRequest(result switch
+        if (result != AddDetailsResult.Added) return await ShowDetailsErrorAsync(id, request, result switch
         {
             AddDetailsResult.NotDraft => "Chỉ được thêm chi tiết vào phiếu Nháp.",
             AddDetailsResult.ProductUnavailable => "Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.",
@@ -119,6 +107,25 @@ public class ExportOrderController(OrderService orders, ProductService products)
         });
         TempData["SuccessMessage"] = "Đã thêm chi tiết phiếu xuất.";
         return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<IActionResult> ShowDetailsErrorAsync(int id, AddExportDetailsRequest request, string error)
+    {
+        var access = await orders.GetStatusHistoryAsync(id, User, false);
+        if (access.Result == OrderHistoryResult.Forbidden) return Forbid();
+        if (access.Result == OrderHistoryResult.NotFound) return NotFound();
+        var isDamaged = (await orders.GetExportTotalsAsync(true)).Any(order => order.Id == id);
+        var model = await BuildPageModelAsync(isDamaged);
+        if (error.Contains("ngừng kinh doanh"))
+        {
+            var ids = request.Details.Select(d => d.ProductId).ToHashSet();
+            var names = model.ActiveProducts.Where(p => ids.Contains(p.Id) && p.Status != "ACTIVE").Select(p => p.Name).ToList();
+            if (names.Count > 0) error = string.Join(", ", names) + " đã ngừng kinh doanh. Vui lòng chọn sản phẩm khác.";
+        }
+        model.FailedOrderId = id;
+        model.FailedDetails = request.Details;
+        model.DetailsError = error;
+        return View(isDamaged ? "Damaged" : "Index", model);
     }
 
     [HttpPost]

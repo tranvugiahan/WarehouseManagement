@@ -1,0 +1,29 @@
+<div id="deactivateSupplierModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 460px;">
+        <div class="modal-header">
+            <h3 style="color: #dc2626; display: flex; align-items: center; gap: 8px;">
+                <i class="fa-solid fa-ban"></i> Xác nhận ngừng sử dụng nhà cung cấp
+            </h3>
+            <button type="button" class="modal-close" onclick="closeModal('deactivateSupplierModal')">&times;</button>
+        </div>
+        <form id="deactivateSupplierForm" asp-controller="Supplier" asp-action="Deactivate" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="deactivateSupplierId" name="id" />
+            <div class="modal-body">
+                <p style="margin-bottom: 12px; color: #1e293b; line-height: 1.5;">
+                    Bạn có chắc chắn muốn ngừng sử dụng nhà cung cấp <strong id="deactivateSupplierName"></strong>
+                    (<span class="font-mono" id="deactivateSupplierCode" style="font-weight: 600;"></span>)?
+                </p>
+                <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 12px; color: #991b1b; font-size: 0.9rem; line-height: 1.45;">
+                    <i class="fa-solid fa-circle-info"></i> <strong>Lưu ý:</strong> Trạng thái nhà cung cấp sẽ chuyển sang <strong>Ngừng sử dụng (INACTIVE)</strong>. Các phiếu nhập kho trước đó vẫn được giữ nguyên lịch sử và có thể kích hoạt lại khi chỉnh sửa.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('deactivateSupplierModal')">Hủy bỏ</button>
+                <button type="submit" class="btn" style="background: #dc2626; color: #ffffff; border: none;">
+                    <i class="fa-solid fa-ban"></i> Xác nhận ngừng sử dụng
+                </button>
+            </div>
+        </form>
+    </div>
+</div>

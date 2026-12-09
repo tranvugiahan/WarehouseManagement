@@ -54,12 +54,21 @@ public sealed class OrderRepository(WarehouseDbContext db)
                 CreatedBy = userId, ImportDate = today, Status = "DRAFT", ImportOrderDetails = [new ImportOrderDetail {
                     ProductId = product.Id, Quantity = request.Quantity, UnitPrice = request.UnitPrice!.Value, ExpiryDate = request.ExpiryDate }] });
         else
-            db.ExportOrders.Add(new ExportOrder { Code = NewCopyCode("PX"), Type = "DELIVERY", Destination = request.Destination!.Trim(),
-                CreatedBy = userId, ExportDate = today, Status = "DRAFT", ExportOrderDetails = [new ExportOrderDetail {
+            db.ExportOrders.Add(new ExportOrder { Code = request.Code!.Trim(), Type = "DELIVERY", Destination = request.Destination!.Trim(),
+                CreatedBy = userId, ExportDate = request.ExportDate!.Value, Status = "DRAFT", ExportOrderDetails = [new ExportOrderDetail {
                     ProductId = product.Id, Quantity = request.Quantity, UnitPrice = product.ExportPrice }] });
-        await db.SaveChangesAsync();
-        await transaction.CommitAsync();
-        return null;
+        try
+        {
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return null;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException sql &&
+            (sql.Number == 2601 || sql.Number == 2627) &&
+            sql.Message.Contains("uq_export_orders_code", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Mã phiếu xuất đã tồn tại.";
+        }
     }
 
     public async Task<bool> CreateImportAsync(ImportOrder order)
@@ -79,10 +88,21 @@ public sealed class OrderRepository(WarehouseDbContext db)
         }
     }
 
-    public async Task CreateExportAsync(ExportOrder order)
+    public async Task<bool> CreateExportAsync(ExportOrder order)
     {
         db.ExportOrders.Add(order);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException sql &&
+            (sql.Number == 2601 || sql.Number == 2627) &&
+            sql.Message.Contains("uq_export_orders_code", StringComparison.OrdinalIgnoreCase))
+        {
+            db.Entry(order).State = EntityState.Detached;
+            return false;
+        }
     }
 
     public async Task<CopyOrderResult> CopyAsync(int id, int userId, bool isImport, bool canManage)
@@ -232,6 +252,8 @@ public sealed class OrderRepository(WarehouseDbContext db)
         if (!canManage && request.Details.Any(d => details[d.Id].UnitPrice != d.UnitPrice)) return UpdateOrderResult.Forbidden;
         var updatedQuantities = request.Details.ToDictionary(d => d.Id, d => d.Quantity);
         var productIds = details.Values.Select(d => d.ProductId).Distinct().ToArray();
+        if (await db.Products.CountAsync(p => productIds.Contains(p.Id) && p.Status == "ACTIVE") != productIds.Length)
+            return UpdateOrderResult.ProductUnavailable;
         var stock = await db.Inventories.Where(i => productIds.Contains(i.ProductId)).ToDictionaryAsync(i => i.ProductId, i => i.Quantity);
         if (!OrderStockPolicy.FitsAvailableStock(details.Values.Select(d => (d.ProductId, updatedQuantities.GetValueOrDefault(d.Id, d.Quantity))), stock))
             return UpdateOrderResult.InsufficientStock;
@@ -385,6 +407,20 @@ public sealed class OrderRepository(WarehouseDbContext db)
     {
         try
         {
+            // The export approval endpoint is scoped to DELIVERY orders. Keep this
+            // guard at the repository boundary so callers cannot approve DAMAGE or
+            // EXPIRED orders through the generic export procedure.
+            if (!isImport)
+            {
+                var type = await db.ExportOrders.AsNoTracking()
+                    .Where(o => o.Id == id)
+                    .Select(o => o.Type)
+                    .SingleOrDefaultAsync();
+                if (type is null) return ApproveOrderResult.NotFound;
+                if (!string.Equals(type, "DELIVERY", StringComparison.OrdinalIgnoreCase))
+                    return ApproveOrderResult.InvalidType;
+            }
+
             // The procedures lock the order and inventory, then update stock, status and history atomically.
             if (isImport)
                 await db.Database.ExecuteSqlInterpolatedAsync($"EXEC dbo.sp_approve_import_order @id={id}, @user_id={userId}");

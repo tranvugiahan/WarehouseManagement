@@ -87,7 +87,10 @@ function validateCreateExportField(id) {
     if (!input) return true;
     const value = input.value.trim();
     let message = '';
-    if (id === 'createExportDestination') {
+    if (id === 'createExportCode') {
+        if (!value) message = 'Vui lòng nhập mã phiếu xuất.';
+        else if (value.length > 30) message = 'Mã phiếu xuất tối đa 30 ký tự.';
+    } else if (id === 'createExportDestination') {
         if (!value) message = 'Vui lòng nhập nơi nhận hàng.';
         else if (value.length > 255) message = 'Nơi nhận tối đa 255 ký tự.';
     } else if (id === 'createExportDate' && !value) {
@@ -98,9 +101,10 @@ function validateCreateExportField(id) {
 }
 
 function validateCreateExportForm() {
+    const validCode = validateCreateExportField('createExportCode');
     const validDestination = validateCreateExportField('createExportDestination');
     const validDate = validateCreateExportField('createExportDate');
-    return validDestination && validDate;
+    return validCode && validDestination && validDate;
 }
 
 function validateCreateDamagedField(id) {

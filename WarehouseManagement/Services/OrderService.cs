@@ -9,9 +9,9 @@ public enum CreateOrderResult { Created, Forbidden, Invalid, SupplierUnavailable
 public enum SubmitOrderResult { Submitted, Forbidden, NotFound, NotDraft, Empty, InsufficientStock }
 public enum CopyOrderResult { Created, Forbidden, NotFound, SupplierUnavailable, ProductUnavailable, PriceNotAllowed, InsufficientStock }
 public enum DeleteOrderResult { Deleted, Forbidden, NotFound, NotDeletable }
-public enum UpdateOrderResult { Updated, Forbidden, NotFound, NotDraft, Invalid, InsufficientStock }
+public enum UpdateOrderResult { Updated, Forbidden, NotFound, NotDraft, Invalid, ProductUnavailable, InsufficientStock }
 public enum AddDetailsResult { Added, Forbidden, NotFound, NotDraft, Invalid, ProductUnavailable, InsufficientStock }
-public enum ApproveOrderResult { Approved, Forbidden, NotFound, NotPending, InsufficientStock, InventoryUnavailable }
+public enum ApproveOrderResult { Approved, Forbidden, NotFound, InvalidType, NotPending, InsufficientStock, InventoryUnavailable }
 public enum ReopenOrderResult { Reopened, Forbidden, NotFound, NotRejected }
 public enum RejectOrderResult { Rejected, Forbidden, NotFound, NotPending, InvalidReason }
 public enum CancelOrderResult { Cancelled, Forbidden, NotFound, NotApproved, InvalidReason, InsufficientStock, InventoryUnavailable }
@@ -24,7 +24,8 @@ public sealed class OrderService(OrderRepository orders)
         if (!TryGetUser(user, out var userId)) return "Bạn không có quyền tạo phiếu.";
         if (request.ProductId <= 0 || request.Quantity <= 0 ||
             (isImport && (request.SupplierId <= 0 || request.UnitPrice is null or < 0 or > 9999999999999.99m)) ||
-            (!isImport && (string.IsNullOrWhiteSpace(request.Destination) || request.Destination.Trim().Length > 255)))
+            (!isImport && (string.IsNullOrWhiteSpace(request.Code) || request.Code.Trim().Length > 30 ||
+                request.ExportDate is null || string.IsNullOrWhiteSpace(request.Destination) || request.Destination.Trim().Length > 255)))
             return "Vui lòng kiểm tra sản phẩm, số lượng và thông tin phiếu.";
         return await orders.CreateEntryAsync(request, userId, isImport);
     }
@@ -73,19 +74,21 @@ public sealed class OrderService(OrderRepository orders)
             return CreateOrderResult.Invalid;
         if (type != "DELIVERY" && !user.IsInRole("ADMIN") && !user.IsInRole("MANAGER"))
             return CreateOrderResult.Forbidden;
+        var code = request.Code?.Trim();
         var destination = request.Destination?.Trim();
         var reason = request.Reason?.Trim();
-        if ((type == "DELIVERY" && (string.IsNullOrWhiteSpace(destination) || destination.Length > 255)) ||
+        if ((type == "DELIVERY" && (string.IsNullOrWhiteSpace(code) || code.Length > 30 ||
+                string.IsNullOrWhiteSpace(destination) || destination.Length > 255)) ||
             (type != "DELIVERY" && (string.IsNullOrWhiteSpace(reason) || reason.Length > 500)))
             return CreateOrderResult.Invalid;
 
-        await orders.CreateExportAsync(new ExportOrder
+        var created = await orders.CreateExportAsync(new ExportOrder
         {
-            Code = NewCode("PX"), Type = type, ExportDate = request.ExportDate.Value, CreatedBy = userId,
+            Code = type == "DELIVERY" ? code! : NewCode("PX"), Type = type, ExportDate = request.ExportDate.Value, CreatedBy = userId,
             Status = OrderStatus.Draft, Destination = type == "DELIVERY" ? destination : null,
             Reason = type == "DELIVERY" ? null : reason
         });
-        return CreateOrderResult.Created;
+        return created ? CreateOrderResult.Created : CreateOrderResult.DuplicateCode;
     }
 
     private static string NewCode(string prefix) => $"{prefix}-{Guid.NewGuid():N}"[..30];

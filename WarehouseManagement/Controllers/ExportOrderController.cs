@@ -82,6 +82,7 @@ public class ExportOrderController(OrderService orders, ProductService products)
         TempData[result == ApproveOrderResult.Approved ? "SuccessMessage" : "ErrorMessage"] = result switch
         {
             ApproveOrderResult.Approved => "Đã duyệt phiếu xuất.",
+            ApproveOrderResult.InvalidType => "Chỉ phiếu DELIVERY được duyệt tại đây.",
             ApproveOrderResult.NotPending => "Chỉ phiếu Chờ duyệt mới được duyệt.",
             ApproveOrderResult.InsufficientStock => "Không đủ tồn kho để duyệt phiếu xuất.",
             _ => "Không tìm thấy tồn kho cho sản phẩm trong phiếu."
@@ -138,6 +139,7 @@ public class ExportOrderController(OrderService orders, ProductService products)
         if (result == UpdateOrderResult.Forbidden) return Forbid();
         if (result == UpdateOrderResult.NotFound) return NotFound();
         if (result == UpdateOrderResult.Invalid) return BadRequest("Thông tin phiếu hoặc chi tiết không hợp lệ.");
+        if (result == UpdateOrderResult.ProductUnavailable) return BadRequest("Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.");
         if (result == UpdateOrderResult.InsufficientStock) return BadRequest("Số lượng xuất vượt quá tồn kho khả dụng.");
         TempData[result == UpdateOrderResult.Updated ? "SuccessMessage" : "ErrorMessage"] =
             result == UpdateOrderResult.Updated ? "Đã cập nhật phiếu xuất Nháp." : "Chỉ được sửa phiếu Nháp.";

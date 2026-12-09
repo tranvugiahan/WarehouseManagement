@@ -4,6 +4,8 @@ namespace WarehouseManagement.Models;
 
 public sealed class OrderEntryRequest
 {
+    [StringLength(30)] public string? Code { get; set; }
+    public DateOnly? ExportDate { get; set; }
     [Range(1, int.MaxValue)] public int ProductId { get; set; }
     [Range(1, int.MaxValue)] public int Quantity { get; set; }
     public int SupplierId { get; set; }

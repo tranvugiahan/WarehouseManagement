@@ -19,6 +19,9 @@ public sealed class CreateExportOrderRequest
     [Required]
     public string Type { get; set; } = string.Empty;
 
+    [StringLength(30)]
+    public string? Code { get; set; }
+
     [StringLength(255)]
     public string? Destination { get; set; }
 

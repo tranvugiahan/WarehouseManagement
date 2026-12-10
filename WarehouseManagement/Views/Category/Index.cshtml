@@ -1,6 +1,24 @@
 @model WarehouseManagement.Models.CategoryPageViewModel
 @{
     ViewData["Title"] = "Nhóm hàng & Đơn vị tính";
+    var successMessage = TempData["SuccessMessage"] as string ?? ViewBag.SuccessMessage as string ?? "";
+    var errorMessage = TempData["ErrorMessage"] as string ?? ViewBag.ErrorMessage as string ?? "";
+}
+
+@if (!string.IsNullOrWhiteSpace(successMessage))
+{
+    <div class="alert alert-success alert-dismissible fade show mb-3" role="alert">
+        @successMessage
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="alert alert-danger alert-dismissible fade show mb-3" role="alert">
+        @errorMessage
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+    </div>
 }
 
 @section Styles {
@@ -21,9 +39,6 @@
         </button>
     </div>
 </div>
-
-@if (TempData["SuccessMessage"] is string success) { <p role="status" style="margin-bottom: 12px; color: #15803d; font-weight: 500;">@success</p> }
-@if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger" style="margin-bottom: 12px; color: #dc2626; font-weight: 500;">@error</p> }
 
 <!-- THANH CHUYỂN TAB -->
 <div class="tab-container">
@@ -114,47 +129,83 @@
 
 <!-- TAB 2: ĐƠN VỊ TÍNH -->
 <div id="tabUnits" class="tab-pane">
+    <div class="card filter-card mb-3">
+        <div class="card-body">
+            <div class="row g-2 align-items-center">
+                <div class="col-md-6">
+                    <input type="text"
+                           id="searchUnitInput"
+                           class="form-control"
+                           placeholder="Tìm theo tên đơn vị tính..."
+                           oninput="filterUnits()" />
+                </div>
+                <div class="col-md-3">
+                    <select id="unitStatusFilter" class="form-select" onchange="filterUnits()">
+                        <option value="">Tất cả trạng thái</option>
+                        <option value="ACTIVE">Đang sử dụng</option>
+                        <option value="INACTIVE">Ngừng sử dụng</option>
+                    </select>
+                </div>
+                <div class="col-md-3 text-md-end">
+                    <button type="button" class="btn btn-outline-secondary" onclick="resetUnitFilters()">
+                        Đặt lại bộ lọc
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="card table-card">
         <div class="table-responsive">
-            <table class="data-table">
+            <table class="data-table" id="unitTable">
                 <thead>
                     <tr>
+                        <th style="width: 80px;">#</th>
                         <th>TÊN ĐƠN VỊ TÍNH</th>
-                        <th>TRẠNG THÁI</th>
-                        <th class="text-right">THAO TÁC</th>
+                        <th style="width: 180px;">TRẠNG THÁI SỬ DỤNG</th>
+                        <th style="width: 190px;" class="text-right">THAO TÁC</th>
                     </tr>
                 </thead>
                 <tbody>
                     @if (Model.Units.Count == 0)
                     {
                         <tr>
-                            <td colspan="3" class="text-center">Chưa có đơn vị tính nào.</td>
+                            <td colspan="4" class="text-center">Chưa có đơn vị tính nào.</td>
                         </tr>
                     }
                     else
                     {
                         foreach (var unit in Model.Units)
                         {
+                            var isActive = string.Equals(unit.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase);
                             <tr data-id="@unit.Id"
                                 data-name="@unit.Name"
-                                data-status="@unit.Status">
-                                <td class="font-medium">@unit.Name</td>
-                                <td>
-                                    <span class="status-badge @(unit.Status == "ACTIVE" ? "status-active" : "status-inactive")">
-                                        @(unit.Status == "ACTIVE" ? "Đang sử dụng" : "Ngừng sử dụng")
-                                    </span>
-                                </td>
-                                <td class="text-right">
-                                    <button type="button" class="btn-action edit" title="Sửa đơn vị tính" aria-label="Sửa đơn vị tính" onclick="openEditUnitModal(this)">
-                                        <i class="fa-solid fa-pen-to-square"></i>
-                                    </button>
-                                    @if (unit.Status == "ACTIVE")
+                                data-status="@(isActive ? "ACTIVE" : "INACTIVE")">
+                                <td class="col-id">@unit.Id</td>
+                                <td class="col-name font-medium">@unit.Name</td>
+                                <td class="col-status">
+                                    @if (isActive)
                                     {
-                                        <form asp-controller="Unit" asp-action="Deactivate" asp-route-id="@unit.Id" method="post" style="display:inline" onsubmit="return confirm('Ngừng sử dụng đơn vị tính này?')">
-                                            <button type="submit" class="btn-action delete" title="Ngừng sử dụng" aria-label="Ngừng sử dụng">
-                                                <i class="fa-solid fa-ban"></i>
-                                            </button>
-                                        </form>
+                                        <span class="badge bg-success-subtle text-success">Đang sử dụng</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary-subtle text-secondary">Ngừng sử dụng</span>
+                                    }
+                                </td>
+                                <td class="col-action text-right">
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-primary me-1"
+                                            onclick="openEditUnitModal(this)">
+                                        Sửa
+                                    </button>
+                                    @if (isActive)
+                                    {
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-danger"
+                                                onclick="openDeactivateUnitModal(this)">
+                                            Ngừng sử dụng
+                                        </button>
                                     }
                                 </td>
                             </tr>
@@ -162,6 +213,10 @@
                     }
                 </tbody>
             </table>
+        </div>
+        <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div id="unitPaginationInfo" class="text-muted small"></div>
+            <div id="unitPaginationControls" class="btn-group btn-group-sm"></div>
         </div>
     </div>
 </div>

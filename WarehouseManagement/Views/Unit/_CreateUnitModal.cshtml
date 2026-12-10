@@ -1,0 +1,52 @@
+﻿@{
+    var createName = ViewData["Create.Name"] as string ?? "";
+    var createStatus = ViewData["Create.Status"] as string ?? "ACTIVE";
+    var createNameError = ViewData.ModelState["Create.Name"]?.Errors.FirstOrDefault()?.ErrorMessage
+        ?? ViewData.ModelState["Name"]?.Errors.FirstOrDefault()?.ErrorMessage
+        ?? "";
+    var createStatusError = ViewData.ModelState["Create.Status"]?.Errors.FirstOrDefault()?.ErrorMessage
+        ?? ViewData.ModelState["Status"]?.Errors.FirstOrDefault()?.ErrorMessage
+        ?? "";
+}
+
+<div class="modal fade" id="createUnitModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="createUnitForm" method="post" asp-controller="Unit" asp-action="Create" novalidate>
+                @Html.AntiForgeryToken()
+                <div class="modal-header">
+                    <h5 class="modal-title">Thêm đơn vị tính</h5>
+                    <button type="button" class="btn-close" onclick="closeModal('createUnitModal')" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="createUnitName" class="form-label">Tên đơn vị tính <span class="text-danger">*</span></label>
+                        <input type="text"
+                               id="createUnitName"
+                               name="Create.Name"
+                               value="@createName"
+                               class="form-control @(string.IsNullOrEmpty(createNameError) ? "" : "is-invalid")"
+                               maxlength="50"
+                               placeholder="Ví dụ: Thùng, Hộp, Chai, Gói..." />
+                        <div class="invalid-feedback d-block" id="createUnitNameError">@createNameError</div>
+                    </div>
+
+                    <div class="mb-2">
+                        <label for="createUnitStatus" class="form-label">Trạng thái sử dụng</label>
+                        <select id="createUnitStatus"
+                                name="Create.Status"
+                                class="form-select @(string.IsNullOrEmpty(createStatusError) ? "" : "is-invalid")">
+                            <option value="ACTIVE" selected="@(createStatus == "ACTIVE")">Đang sử dụng</option>
+                            <option value="INACTIVE" selected="@(createStatus == "INACTIVE")">Ngừng sử dụng</option>
+                        </select>
+                        <div class="invalid-feedback d-block" id="createUnitStatusError">@createStatusError</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('createUnitModal')">Hủy</button>
+                    <button type="submit" class="btn btn-primary">Lưu</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

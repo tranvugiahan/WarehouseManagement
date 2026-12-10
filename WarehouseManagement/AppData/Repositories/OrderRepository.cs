@@ -9,6 +9,21 @@ namespace WarehouseManagement.AppData.Repositories;
 
 public sealed class OrderRepository(WarehouseDbContext db)
 {
+    public async Task<(bool Exists, bool Restricted)> GetHistoryAccessAsync(int id, bool isImport)
+    {
+        if (isImport)
+            return (await db.ImportOrders.AsNoTracking().AnyAsync(o => o.Id == id), false);
+
+        var type = await db.ExportOrders.AsNoTracking().Where(o => o.Id == id)
+            .Select(o => o.Type).SingleOrDefaultAsync();
+        return (type is not null, type is not null && type != "DELIVERY");
+    }
+
+    public Task<List<StatusHistory>> GetStatusHistoryAsync(int id, bool isImport) =>
+        db.StatusHistories.AsNoTracking()
+            .Where(h => h.DocumentType == (isImport ? "IMPORT_ORDER" : "EXPORT_ORDER") && h.DocumentId == id)
+            .OrderBy(h => h.ChangedAt).ThenBy(h => h.Id).ToListAsync();
+
     public Task<List<VImportOrderTotal>> GetImportTotalsAsync() =>
         db.VImportOrderTotals.AsNoTracking().OrderByDescending(o => o.Id).ToListAsync();
 
@@ -222,16 +237,74 @@ public sealed class OrderRepository(WarehouseDbContext db)
     public Task<bool> SupplierIsActiveAsync(int id) =>
         db.Suppliers.AnyAsync(s => s.Id == id && s.Status == "ACTIVE");
 
-    public async Task CreateImportAsync(ImportOrder order)
+    public async Task<string?> CreateEntryAsync(OrderEntryRequest request, int userId, bool isImport)
     {
-        db.ImportOrders.Add(order);
-        await db.SaveChangesAsync();
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        var product = await db.Products.SingleOrDefaultAsync(p => p.Id == request.ProductId);
+        if (product is null) return "Sản phẩm không tồn tại. Vui lòng chọn sản phẩm khác.";
+        if (product.Status != "ACTIVE") return $"{product.Name} đã ngừng kinh doanh. Vui lòng chọn sản phẩm khác.";
+        if (isImport && !await SupplierIsActiveAsync(request.SupplierId)) return "Nhà cung cấp không tồn tại hoặc đã ngừng sử dụng.";
+        if (isImport && product.HasExpiry && request.ExpiryDate is null) return "Sản phẩm này yêu cầu hạn sử dụng.";
+        if (!isImport)
+        {
+            var stock = await db.Inventories.Where(i => i.ProductId == product.Id).Select(i => (int?)i.Quantity).SingleOrDefaultAsync();
+            if (stock is null || request.Quantity > stock.Value) return "Số lượng xuất vượt quá tồn kho khả dụng.";
+        }
+        var today = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).DateTime);
+        if (isImport)
+            db.ImportOrders.Add(new ImportOrder { Code = NewCopyCode("PN"), SupplierId = request.SupplierId,
+                CreatedBy = userId, ImportDate = today, Status = "DRAFT", ImportOrderDetails = [new ImportOrderDetail {
+                    ProductId = product.Id, Quantity = request.Quantity, UnitPrice = request.UnitPrice!.Value, ExpiryDate = request.ExpiryDate }] });
+        else
+            db.ExportOrders.Add(new ExportOrder { Code = request.Code!.Trim(), Type = "DELIVERY", Destination = request.Destination!.Trim(),
+                CreatedBy = userId, ExportDate = request.ExportDate!.Value, Status = "DRAFT", ExportOrderDetails = [new ExportOrderDetail {
+                    ProductId = product.Id, Quantity = request.Quantity, UnitPrice = product.ExportPrice }] });
+        try
+        {
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return null;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException sql &&
+            (sql.Number == 2601 || sql.Number == 2627) &&
+            sql.Message.Contains("uq_export_orders_code", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Mã phiếu xuất đã tồn tại.";
+        }
     }
 
-    public async Task CreateExportAsync(ExportOrder order)
+    public async Task<bool> CreateImportAsync(ImportOrder order)
+    {
+        db.ImportOrders.Add(order);
+        try
+        {
+            await db.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException sql &&
+            (sql.Number == 2601 || sql.Number == 2627) &&
+            sql.Message.Contains("uq_import_orders_code", StringComparison.OrdinalIgnoreCase))
+        {
+            db.Entry(order).State = EntityState.Detached;
+            return false;
+        }
+    }
+
+    public async Task<bool> CreateExportAsync(ExportOrder order)
     {
         db.ExportOrders.Add(order);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException sql &&
+            (sql.Number == 2601 || sql.Number == 2627) &&
+            sql.Message.Contains("uq_export_orders_code", StringComparison.OrdinalIgnoreCase))
+        {
+            db.Entry(order).State = EntityState.Detached;
+            return false;
+        }
     }
 
     public async Task<CopyOrderResult> CopyAsync(int id, int userId, bool isImport, bool canManage)
@@ -381,6 +454,8 @@ public sealed class OrderRepository(WarehouseDbContext db)
         if (!canManage && request.Details.Any(d => details[d.Id].UnitPrice != d.UnitPrice)) return UpdateOrderResult.Forbidden;
         var updatedQuantities = request.Details.ToDictionary(d => d.Id, d => d.Quantity);
         var productIds = details.Values.Select(d => d.ProductId).Distinct().ToArray();
+        if (await db.Products.CountAsync(p => productIds.Contains(p.Id) && p.Status == "ACTIVE") != productIds.Length)
+            return UpdateOrderResult.ProductUnavailable;
         var stock = await db.Inventories.Where(i => productIds.Contains(i.ProductId)).ToDictionaryAsync(i => i.ProductId, i => i.Quantity);
         if (!OrderStockPolicy.FitsAvailableStock(details.Values.Select(d => (d.ProductId, updatedQuantities.GetValueOrDefault(d.Id, d.Quantity))), stock))
             return UpdateOrderResult.InsufficientStock;
@@ -508,11 +583,35 @@ public sealed class OrderRepository(WarehouseDbContext db)
         }
     }
 
+    public async Task<CancelOrderResult> CancelAsync(int id, int userId, bool isImport, string reason)
+    {
+        try
+        {
+            var documentType = isImport ? "IMPORT_ORDER" : "EXPORT_ORDER";
+            await db.Database.ExecuteSqlInterpolatedAsync($"EXEC dbo.sp_cancel_order @doc={documentType}, @id={id}, @user_id={userId}, @reason={reason}");
+            return CancelOrderResult.Cancelled;
+        }
+        catch (SqlException ex) when (ex.Number is 50001 or 50050 or 50053 or 50055 or 50032 or 50033)
+        {
+            return ex.Number switch
+            {
+                50001 => CancelOrderResult.Forbidden,
+                50050 => CancelOrderResult.NotFound,
+                50053 => CancelOrderResult.InvalidReason,
+                50055 => CancelOrderResult.NotApproved,
+                50032 => CancelOrderResult.InsufficientStock,
+                _ => CancelOrderResult.InventoryUnavailable
+            };
+        }
+    }
+
     public async Task<ApproveOrderResult> ApproveAsync(int id, int userId, bool isImport)
     {
         try
         {
-            // The procedures lock the order and inventory, then update stock, status and history atomically.
+            // The procedures lock the order and inventory, then perform the second
+            // stock check, update stock, write StockMovement, and change status
+            // atomically for DELIVERY, DAMAGE, and EXPIRED export orders.
             if (isImport)
                 await db.Database.ExecuteSqlInterpolatedAsync($"EXEC dbo.sp_approve_import_order @id={id}, @user_id={userId}");
             else

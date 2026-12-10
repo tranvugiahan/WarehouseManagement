@@ -70,6 +70,16 @@ public class ProductController(ProductService products, CategoryService categori
         return RedirectToAction(nameof(Index));
     }
 
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Activate(int id)
+    {
+        var updated = await products.ActivateAsync(id);
+        TempData[updated ? "SuccessMessage" : "ErrorMessage"] =
+            updated ? "Đã kinh doanh trở lại sản phẩm." : "Không tìm thấy sản phẩm.";
+        return RedirectToAction(nameof(Index));
+    }
+
     private async Task<IActionResult> ShowIndexAsync(ProductPageViewModel model)
     {
         model.Categories = await categories.GetAllAsync();

@@ -5,19 +5,45 @@ using WarehouseManagement.Models.Requests;
 
 namespace WarehouseManagement.Services;
 
-public enum CreateOrderResult { Created, Forbidden, Invalid, SupplierUnavailable }
+public enum CreateOrderResult { Created, Forbidden, Invalid, SupplierUnavailable, DuplicateCode }
 public enum CreateDraftOrderResult { Created, Forbidden, Invalid, SupplierUnavailable, ProductUnavailable, InsufficientStock }
 public enum SubmitOrderResult { Submitted, Forbidden, NotFound, NotDraft, Empty, InsufficientStock }
 public enum CopyOrderResult { Created, Forbidden, NotFound, SupplierUnavailable, ProductUnavailable, PriceNotAllowed, InsufficientStock }
 public enum DeleteOrderResult { Deleted, Forbidden, NotFound, NotDeletable }
-public enum UpdateOrderResult { Updated, Forbidden, NotFound, NotDraft, Invalid, InsufficientStock }
+public enum UpdateOrderResult { Updated, Forbidden, NotFound, NotDraft, Invalid, ProductUnavailable, InsufficientStock }
 public enum AddDetailsResult { Added, Forbidden, NotFound, NotDraft, Invalid, ProductUnavailable, InsufficientStock }
-public enum ApproveOrderResult { Approved, Forbidden, NotFound, NotPending, InsufficientStock, InventoryUnavailable }
+public enum ApproveOrderResult { Approved, Forbidden, NotFound, InvalidType, NotPending, InsufficientStock, InventoryUnavailable }
 public enum ReopenOrderResult { Reopened, Forbidden, NotFound, NotRejected }
 public enum RejectOrderResult { Rejected, Forbidden, NotFound, NotPending, InvalidReason }
+public enum CancelOrderResult { Cancelled, Forbidden, NotFound, NotApproved, InvalidReason, InsufficientStock, InventoryUnavailable }
+public enum OrderHistoryResult { Found, Forbidden, NotFound }
 
 public sealed class OrderService(OrderRepository orders)
 {
+    public async Task<string?> CreateEntryAsync(OrderEntryRequest request, ClaimsPrincipal user, bool isImport)
+    {
+        if (!TryGetUser(user, out var userId)) return "Bạn không có quyền tạo phiếu.";
+        if (request.ProductId <= 0 || request.Quantity <= 0 ||
+            (isImport && (request.SupplierId <= 0 || request.UnitPrice is null or < 0 or > 9999999999999.99m)) ||
+            (!isImport && (string.IsNullOrWhiteSpace(request.Code) || request.Code.Trim().Length > 30 ||
+                request.ExportDate is null || string.IsNullOrWhiteSpace(request.Destination) || request.Destination.Trim().Length > 255)))
+            return "Vui lòng kiểm tra sản phẩm, số lượng và thông tin phiếu.";
+        return await orders.CreateEntryAsync(request, userId, isImport);
+    }
+    public async Task<(OrderHistoryResult Result, IReadOnlyList<StatusHistory> History)> GetStatusHistoryAsync(
+        int id, ClaimsPrincipal user, bool isImport)
+    {
+        if (!TryGetUser(user, out _)) return (OrderHistoryResult.Forbidden, []);
+        if (id <= 0) return (OrderHistoryResult.NotFound, []);
+
+        var access = await orders.GetHistoryAccessAsync(id, isImport);
+        if (!access.Exists) return (OrderHistoryResult.NotFound, []);
+        if (access.Restricted && !user.IsInRole("ADMIN") && !user.IsInRole("MANAGER"))
+            return (OrderHistoryResult.Forbidden, []);
+
+        return (OrderHistoryResult.Found, await orders.GetStatusHistoryAsync(id, isImport));
+    }
+
     public Task<List<VImportOrderTotal>> GetImportTotalsAsync() => orders.GetImportTotalsAsync();
 
     public Task<List<VExportOrderTotal>> GetExportTotalsAsync(bool damaged) => orders.GetExportTotalsAsync(damaged);
@@ -89,15 +115,19 @@ public sealed class OrderService(OrderRepository orders)
     public async Task<CreateOrderResult> CreateImportAsync(CreateImportOrderRequest request, ClaimsPrincipal user)
     {
         if (!TryGetUser(user, out var userId)) return CreateOrderResult.Forbidden;
-        if (request.SupplierId <= 0 || request.ImportDate is null) return CreateOrderResult.Invalid;
+        if (request.SupplierId <= 0 || request.ImportDate is null || request.Code?.Trim().Length > 30 ||
+            (request.Code is not null && string.IsNullOrWhiteSpace(request.Code))) return CreateOrderResult.Invalid;
         if (!await orders.SupplierIsActiveAsync(request.SupplierId)) return CreateOrderResult.SupplierUnavailable;
 
-        await orders.CreateImportAsync(new ImportOrder
+        var created = await orders.CreateImportAsync(new ImportOrder
         {
-            Code = NewCode("PN"), SupplierId = request.SupplierId, ImportDate = request.ImportDate.Value,
-            CreatedBy = userId, Status = OrderStatus.Draft
+            Code = request.Code?.Trim() ?? NewCode("PN"),
+            SupplierId = request.SupplierId,
+            ImportDate = request.ImportDate.Value,
+            CreatedBy = userId,
+            Status = OrderStatus.Draft
         });
-        return CreateOrderResult.Created;
+        return created ? CreateOrderResult.Created : CreateOrderResult.DuplicateCode;
     }
 
     public async Task<CreateOrderResult> CreateExportAsync(CreateExportOrderRequest request, ClaimsPrincipal user)
@@ -108,19 +138,25 @@ public sealed class OrderService(OrderRepository orders)
             return CreateOrderResult.Invalid;
         if (type != "DELIVERY" && !user.IsInRole("ADMIN") && !user.IsInRole("MANAGER"))
             return CreateOrderResult.Forbidden;
+        var code = request.Code?.Trim();
         var destination = request.Destination?.Trim();
         var reason = request.Reason?.Trim();
-        if ((type == "DELIVERY" && (string.IsNullOrWhiteSpace(destination) || destination.Length > 255)) ||
+        if ((type == "DELIVERY" && (string.IsNullOrWhiteSpace(code) || code.Length > 30 ||
+                string.IsNullOrWhiteSpace(destination) || destination.Length > 255)) ||
             (type != "DELIVERY" && (string.IsNullOrWhiteSpace(reason) || reason.Length > 500)))
             return CreateOrderResult.Invalid;
 
-        await orders.CreateExportAsync(new ExportOrder
+        var created = await orders.CreateExportAsync(new ExportOrder
         {
-            Code = NewCode("PX"), Type = type, ExportDate = request.ExportDate.Value, CreatedBy = userId,
-            Status = OrderStatus.Draft, Destination = type == "DELIVERY" ? destination : null,
+            Code = type == "DELIVERY" ? code! : NewCode("PX"),
+            Type = type,
+            ExportDate = request.ExportDate.Value,
+            CreatedBy = userId,
+            Status = OrderStatus.Draft,
+            Destination = type == "DELIVERY" ? destination : null,
             Reason = type == "DELIVERY" ? null : reason
         });
-        return CreateOrderResult.Created;
+        return created ? CreateOrderResult.Created : CreateOrderResult.DuplicateCode;
     }
 
     private static string NewCode(string prefix) => $"{prefix}-{Guid.NewGuid():N}"[..30];
@@ -138,6 +174,16 @@ public sealed class OrderService(OrderRepository orders)
             return Task.FromResult(ApproveOrderResult.Forbidden);
         if (id <= 0) return Task.FromResult(ApproveOrderResult.NotFound);
         return orders.ApproveAsync(id, userId, isImport);
+    }
+
+    public Task<CancelOrderResult> CancelAsync(int id, string? reason, ClaimsPrincipal user, bool isImport)
+    {
+        if (!TryGetUser(user, out var userId) || (!user.IsInRole("ADMIN") && !user.IsInRole("MANAGER")))
+            return Task.FromResult(CancelOrderResult.Forbidden);
+        if (id <= 0) return Task.FromResult(CancelOrderResult.NotFound);
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500)
+            return Task.FromResult(CancelOrderResult.InvalidReason);
+        return orders.CancelAsync(id, userId, isImport, reason.Trim());
     }
 
     public Task<ReopenOrderResult> ReopenAsync(int id, ClaimsPrincipal user, bool isImport)

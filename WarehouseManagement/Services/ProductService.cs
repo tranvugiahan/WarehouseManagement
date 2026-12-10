@@ -36,6 +36,7 @@ public interface IProductStore
     Task<bool> CategoryIsActiveAsync(int categoryId);
     Task<bool> UnitIsActiveAsync(int unitId);
     Task<bool> DeactivateAsync(int id);
+    Task<bool> ActivateAsync(int id);
     Task<bool> TryCreateAsync(Product product);
     Task<bool> TrySaveChangesAsync();
 }
@@ -51,6 +52,8 @@ public sealed class ProductService(IProductStore products)
     public Task<Product?> GetAvailableForTransactionAsync(int id) => products.GetActiveByIdAsync(id);
 
     public Task<bool> DeactivateAsync(int id) => products.DeactivateAsync(id);
+
+    public Task<bool> ActivateAsync(int id) => products.ActivateAsync(id);
 
     public async Task<CreateProductResult> CreateAsync(CreateProductRequest request)
     {

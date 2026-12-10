@@ -19,10 +19,10 @@ public class CreateProductRequest : IValidatableObject
     [Required, Range(1, int.MaxValue)]
     public int? UnitId { get; set; }
 
-    [Required, Range(typeof(decimal), "0", "9999999999999.99")]
+    [Required, Range(typeof(decimal), "0", "9999999999999.99", ParseLimitsInInvariantCulture = true)]
     public decimal? CostPrice { get; set; }
 
-    [Required, Range(typeof(decimal), "0", "9999999999999.99")]
+    [Required, Range(typeof(decimal), "0", "9999999999999.99", ParseLimitsInInvariantCulture = true)]
     public decimal? ExportPrice { get; set; }
 
     [Required, Range(0, int.MaxValue)]

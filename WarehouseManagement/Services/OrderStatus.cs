@@ -8,6 +8,16 @@ public static class OrderStatus
     public const string Rejected = "REJECTED";
     public const string Cancelled = "CANCELLED";
 
+    public static string DisplayName(string? status) => status switch
+    {
+        Draft => "Nháp",
+        Pending => "Chờ duyệt",
+        Approved => "Đã duyệt",
+        Rejected => "Bị từ chối",
+        Cancelled => "Đã hủy",
+        _ => status ?? "Không xác định"
+    };
+
     public static bool IsValid(string? status) => status is Draft or Pending or Approved or Rejected or Cancelled;
 
     public static bool CanTransition(string? current, string? next) => (current, next) switch

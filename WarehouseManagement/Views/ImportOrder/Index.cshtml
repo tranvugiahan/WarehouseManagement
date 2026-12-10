@@ -1,16 +1,15 @@
 @using System.Security.Claims
 @using System.Text.Json
 @using WarehouseManagement.Models
-@model List<VImportOrderTotal>
+@model WarehouseManagement.Models.ImportOrderPageViewModel
 @{
     ViewData["Title"] = "Quản lý Phiếu nhập kho";
-    var pageData = ViewData["PageData"] as ImportOrderPageData ?? new ImportOrderPageData();
     int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentUserId);
     var userRole = (User.FindFirstValue(ClaimTypes.Role) ?? Context.Request.Cookies["UserRole"] ?? "EMPLOYEE").ToUpperInvariant();
     var isAdminOrManager = userRole is "ADMIN" or "MANAGER";
     var todayIso = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).DateTime).ToString("yyyy-MM-dd");
     var jsonPayload = JsonSerializer.Serialize(
-        new { ordersById = pageData.OrdersById, products = pageData.Products, canManage = isAdminOrManager },
+        new { orders = Model.Orders, suppliers = Model.ActiveSuppliers, products = Model.ActiveProducts, canManage = isAdminOrManager },
         new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
 
     (string cssClass, string label) GetStatusBadge(string status) => status switch
@@ -22,6 +21,10 @@
         "CANCELLED" => ("status-cancelled", "Đã hủy"),
         _ => ("", status)
     };
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/order-management.css" asp-append-version="true" />
 }
 
 <div class="page-header">
@@ -51,7 +54,7 @@
     <div class="toolbar">
         <div class="search-box">
             <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
-            <input type="text" id="searchImportInput" placeholder="Tìm theo mã phiếu PN, tên nhà cung cấp, người lập..." onkeyup="filterOrderTable('searchImportInput', 'importStatusFilter', 'importTableBody')" />
+            <input type="text" id="searchImportInput" placeholder="Tìm theo mã phiếu PN, tên nhà cung cấp..." onkeyup="filterOrderTable('searchImportInput', 'importStatusFilter', 'importTableBody')" />
         </div>
         <div class="filters">
             <select id="importStatusFilter" onchange="filterOrderTable('searchImportInput', 'importStatusFilter', 'importTableBody')" class="form-select">
@@ -74,7 +77,6 @@
                     <th>MÃ PHIẾU</th>
                     <th>NHÀ CUNG CẤP</th>
                     <th>NGÀY NHẬP</th>
-                    <th>NGƯỜI LẬP</th>
                     <th>CHI TIẾT / SL</th>
                     <th>TỔNG TIỀN</th>
                     <th>TRẠNG THÁI</th>
@@ -82,17 +84,16 @@
                 </tr>
             </thead>
             <tbody id="importTableBody">
-                @if (Model.Count == 0)
+                @if (Model.Orders.Count == 0)
                 {
                     <tr>
-                        <td colspan="8" style="text-align:center; color:#64748b; padding:28px;">Chưa có phiếu nhập kho nào.</td>
+                        <td colspan="7" style="text-align:center; color:#64748b; padding:28px;">Chưa có phiếu nhập kho nào.</td>
                     </tr>
                 }
                 else
                 {
-                    foreach (var order in Model)
+                    foreach (var order in Model.Orders)
                     {
-                        pageData.OrdersById.TryGetValue(order.Id, out var extra);
                         var status = order.Status.ToUpperInvariant();
                         var (badgeClass, badgeText) = GetStatusBadge(status);
                         var badgeStyle = status == "DRAFT" ? "background:#e2e8f0; color:#334155;" : "";
@@ -111,7 +112,6 @@
                             <td class="font-mono"><strong>@order.Code</strong></td>
                             <td class="font-medium">@order.SupplierName</td>
                             <td style="color:#64748b;">@order.ImportDate.ToString("dd/MM/yyyy")</td>
-                            <td>@(extra?.CreatedByName ?? "—")</td>
                             <td><strong>@order.TotalQuantity.ToString("N0")</strong> <span style="color:#64748b; font-size:12px;">(@lineCount dòng)</span></td>
                             <td>@order.TotalAmount.ToString("N0") ₫</td>
                             <td>@Html.Raw(statusBadgeHtml)</td>
@@ -128,20 +128,17 @@
                                     <button type="button" class="btn-action edit" title="Sửa phiếu nháp" onclick="openEditImportDraftModal(this)">
                                         <i class="fa-solid fa-pen-to-square"></i>
                                     </button>
-                                    if (extra?.CreatedBy == currentUserId && lineCount > 0)
+                                    if (lineCount > 0)
                                     {
                                         <button type="button" class="btn-action" title="Gửi duyệt"
                                                 onclick="openWorkflowOrderModal(this, { modalId: 'submitImportModal', idInputId: 'submitImportId', codeLabelIds: ['submitImportCodeLabel', 'submitImportCodeText'] })">
                                             <i class="fa-solid fa-paper-plane" style="color:#2563eb;"></i>
                                         </button>
                                     }
-                                    if (extra?.CanDelete == true)
-                                    {
-                                        <button type="button" class="btn-action delete" title="Xóa phiếu nháp"
-                                                onclick="openWorkflowOrderModal(this, { modalId: 'deleteImportDraftModal', idInputId: 'deleteImportId', codeLabelIds: ['deleteImportCodeLabel'] })">
-                                            <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
-                                        </button>
-                                    }
+                                    <button type="button" class="btn-action delete" title="Xóa phiếu nháp"
+                                            onclick="openWorkflowOrderModal(this, { modalId: 'deleteImportDraftModal', idInputId: 'deleteImportId', codeLabelIds: ['deleteImportCodeLabel'] })">
+                                        <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
+                                    </button>
                                 }
                                 else if (status == "PENDING" && isAdminOrManager)
                                 {
@@ -176,6 +173,10 @@
             </tbody>
         </table>
     </div>
+    <div class="table-pagination">
+        <span class="pagination-info" id="importPaginationInfo"></span>
+        <div class="pagination-buttons" id="importPaginationButtons"></div>
+    </div>
 </div>
 
 <!-- MODAL TẠO PHIẾU NHẬP NHÁP -->
@@ -194,7 +195,7 @@
                         <label for="createImportSupplier" class="form-label">Nhà cung cấp <span class="required">*</span></label>
                         <select id="createImportSupplier" name="SupplierId" class="form-select">
                             <option value="">-- Chọn nhà cung cấp --</option>
-                            @foreach (var supplier in pageData.Suppliers)
+                            @foreach (var supplier in Model.ActiveSuppliers)
                             {
                                 <option value="@supplier.Id">@supplier.Name</option>
                             }
@@ -267,7 +268,7 @@
                         <label for="editImportSupplier" class="form-label">Nhà cung cấp <span class="required">*</span></label>
                         <select id="editImportSupplier" name="SupplierId" class="form-select">
                             <option value="">-- Chọn nhà cung cấp --</option>
-                            @foreach (var supplier in pageData.Suppliers)
+                            @foreach (var supplier in Model.ActiveSuppliers)
                             {
                                 <option value="@supplier.Id">@supplier.Name</option>
                             }

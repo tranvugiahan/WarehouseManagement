@@ -1,7 +1,6 @@
-@model List<WarehouseManagement.Models.Unit>
+@model WarehouseManagement.Models.CategoryPageViewModel
 @{
     ViewData["Title"] = "Nhóm hàng & Đơn vị tính";
-    var openModalName = ViewBag.OpenModal as string ?? "";
     var successMessage = TempData["SuccessMessage"] as string ?? ViewBag.SuccessMessage as string ?? "";
     var errorMessage = TempData["ErrorMessage"] as string ?? ViewBag.ErrorMessage as string ?? "";
 }
@@ -22,16 +21,20 @@
     </div>
 }
 
+@section Styles {
+    <link rel="stylesheet" href="~/css/category-management.css" asp-append-version="true" />
+}
+
 <div class="page-header">
     <div>
         <h1 class="page-title">Nhóm hàng & Đơn vị tính</h1>
         <p class="page-subtitle">Quản lý phân loại sản phẩm và hệ thống đơn vị đo lường trong kho</p>
     </div>
     <div id="actionBtnContainer">
-        <button id="btnAddCategory" class="btn btn-primary" onclick="openModal('createCategoryModal')">
+        <button id="btnAddCategory" type="button" class="btn btn-primary" onclick="openCreateCategoryModal()">
             <i class="fa-solid fa-plus"></i> Thêm nhóm hàng
         </button>
-        <button id="btnAddUnit" class="btn btn-primary" style="display: none;" onclick="openCreateUnitModal()">
+        <button id="btnAddUnit" type="button" class="btn btn-primary" style="display: none;" onclick="openModal('createUnitModal')">
             <i class="fa-solid fa-plus"></i> Thêm đơn vị tính
         </button>
     </div>
@@ -39,12 +42,34 @@
 
 <!-- THANH CHUYỂN TAB -->
 <div class="tab-container">
-    <button class="tab-btn active" onclick="switchTab('categories')"><i class="fa-solid fa-folder"></i> Danh mục hàng hóa (4)</button>
-    <button class="tab-btn" onclick="switchTab('units')"><i class="fa-solid fa-ruler-combined"></i> Đơn vị tính (@Model.Count)</button>
+    <button type="button" class="tab-btn active" onclick="switchTab('categories')"><i class="fa-solid fa-folder"></i> Danh mục hàng hóa (@Model.Categories.Count)</button>
+    <button type="button" class="tab-btn" onclick="switchTab('units')"><i class="fa-solid fa-ruler-combined"></i> Đơn vị tính (@Model.Units.Count)</button>
 </div>
 
 <!-- TAB 1: DANH MỤC HÀNG HÓA -->
 <div id="tabCategories" class="tab-pane active">
+    <div class="card toolbar-card">
+        <div class="toolbar">
+            <div class="search-box">
+                <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
+                <input type="text" id="searchCategoryInput" placeholder="Tìm theo mã hoặc tên nhóm hàng..." oninput="onCategoryFilterChange()" />
+            </div>
+            <div class="filters">
+                <select id="categoryStatusFilter" onchange="onCategoryFilterChange()" class="form-select">
+                    <option value="">Tất cả trạng thái</option>
+                    <option value="ACTIVE">Đang sử dụng</option>
+                    <option value="INACTIVE">Ngừng sử dụng</option>
+                </select>
+                <select id="categoryPageSize" onchange="onCategoryFilterChange()" class="form-select">
+                    <option value="5">5 dòng / trang</option>
+                    <option value="10" selected>10 dòng / trang</option>
+                    <option value="20">20 dòng / trang</option>
+                    <option value="50">50 dòng / trang</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
     <div class="card table-card">
         <div class="table-responsive">
             <table class="data-table">
@@ -52,54 +77,52 @@
                     <tr>
                         <th>MÃ NHÓM</th>
                         <th>TÊN NHÓM HÀNG</th>
-                        <th>MÔ TẢ</th>
-                        <th>SỐ LƯỢNG SP</th>
+                        <th>TRẠNG THÁI SỬ DỤNG</th>
                         <th class="text-right">THAO TÁC</th>
                     </tr>
                 </thead>
-                <tbody>
-                    <tr>
-                        <td class="font-mono"><strong>CAT-DOUONG</strong></td>
-                        <td class="font-medium">Đồ uống & Giải khát</td>
-                        <td>Các loại nước ngọt, nước suối, trà lon</td>
-                        <td><span class="badge badge-gray">42 sản phẩm</span></td>
-                        <td class="text-right">
-                            <button class="btn-action edit"><i class="fa-solid fa-pen-to-square"></i></button>
-                            <button class="btn-action delete"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="font-mono"><strong>CAT-BANHKEO</strong></td>
-                        <td class="font-medium">Bánh kẹo & Snack</td>
-                        <td>Bánh quy, bánh mềm, kẹo dẻo các loại</td>
-                        <td><span class="badge badge-gray">35 sản phẩm</span></td>
-                        <td class="text-right">
-                            <button class="btn-action edit"><i class="fa-solid fa-pen-to-square"></i></button>
-                            <button class="btn-action delete"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="font-mono"><strong>CAT-GIAVI</strong></td>
-                        <td class="font-medium">Gia vị & Phụ gia thực phẩm</td>
-                        <td>Nước mắm, bột ngọt, hạt nêm, dầu ăn</td>
-                        <td><span class="badge badge-gray">28 sản phẩm</span></td>
-                        <td class="text-right">
-                            <button class="btn-action edit"><i class="fa-solid fa-pen-to-square"></i></button>
-                            <button class="btn-action delete"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="font-mono"><strong>CAT-DOHOP</strong></td>
-                        <td class="font-medium">Đồ đóng hộp & Chế biến sẵn</td>
-                        <td>Cá hộp, thịt hộp, mì gói</td>
-                        <td><span class="badge badge-gray">43 sản phẩm</span></td>
-                        <td class="text-right">
-                            <button class="btn-action edit"><i class="fa-solid fa-pen-to-square"></i></button>
-                            <button class="btn-action delete"><i class="fa-solid fa-trash-can" style="color:#ef4444;"></i></button>
+                <tbody id="categoryTableBody" data-open-modal="@Model.ActiveModal">
+                    @foreach (var category in Model.Categories)
+                    {
+                        var isActive = category.Status == "ACTIVE";
+                        var code = $"CAT-{category.Id:D3}";
+                        <tr class="category-row"
+                            data-id="@category.Id"
+                            data-code="@code"
+                            data-name="@category.Name"
+                            data-status="@category.Status">
+                            <td class="font-mono"><strong>@code</strong></td>
+                            <td class="font-medium col-name">@category.Name</td>
+                            <td class="col-status">
+                                <span class="status-badge @(isActive ? "status-active" : "status-inactive")">
+                                    @(isActive ? "Đang sử dụng" : "Ngừng sử dụng")
+                                </span>
+                            </td>
+                            <td class="text-right action-cell">
+                                <button type="button" class="btn-action edit" title="Chỉnh sửa nhóm hàng" aria-label="Chỉnh sửa @category.Name" onclick="openEditCategoryModal(this)">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                </button>
+                                @if (isActive)
+                                {
+                                    <button type="button" class="btn-action delete" title="Ngừng sử dụng nhóm hàng" aria-label="Ngừng sử dụng @category.Name" onclick="openDeactivateCategoryModal(this)">
+                                        <i class="fa-solid fa-ban" style="color:#ef4444;"></i>
+                                    </button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    <tr id="categoryEmptyRow" style="display: none;">
+                        <td colspan="4" class="empty-state-cell">
+                            <i class="fa-regular fa-folder-open"></i> Không tìm thấy nhóm hàng phù hợp.
                         </td>
                     </tr>
                 </tbody>
             </table>
+        </div>
+
+        <div class="table-pagination">
+            <span class="pagination-info" id="categoryPaginationInfo"></span>
+            <div class="pagination-buttons" id="categoryPaginationButtons"></div>
         </div>
     </div>
 </div>
@@ -143,8 +166,8 @@
                         <th style="width: 190px;" class="text-right">THAO TÁC</th>
                     </tr>
                 </thead>
-                <tbody id="unitTableBody" data-open-modal="@openModalName">
-                    @if (Model.Count == 0)
+                <tbody>
+                    @if (Model.Units.Count == 0)
                     {
                         <tr>
                             <td colspan="4" class="text-center">Chưa có đơn vị tính nào.</td>
@@ -152,7 +175,7 @@
                     }
                     else
                     {
-                        foreach (var unit in Model)
+                        foreach (var unit in Model.Units)
                         {
                             var isActive = string.Equals(unit.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase);
                             <tr data-id="@unit.Id"
@@ -198,67 +221,84 @@
     </div>
 </div>
 
-<!-- MODAL THÊM NHÓM HÀNG -->
-<div id="createCategoryModal" class="modal-overlay">
+@await Html.PartialAsync("~/Views/Category/Partials/_CreateCategoryModal.cshtml")
+@await Html.PartialAsync("~/Views/Category/Partials/_EditCategoryModal.cshtml")
+@await Html.PartialAsync("~/Views/Category/Partials/_DeactivateCategoryModal.cshtml")
+
+<!-- MODAL THÊM ĐƠN VỊ TÍNH -->
+<div id="createUnitModal" class="modal-overlay">
     <div class="modal-container">
         <div class="modal-header">
-            <h3>Thêm nhóm hàng mới</h3>
-            <button type="button" class="modal-close" onclick="closeModal('createCategoryModal')">&times;</button>
+            <h3>Thêm đơn vị tính mới</h3>
+            <button type="button" class="modal-close" onclick="closeModal('createUnitModal')">&times;</button>
         </div>
-        <form onsubmit="handleSaveCategory(event)">
+        <form asp-controller="Unit" asp-action="Create" method="post">
+            @Html.AntiForgeryToken()
             <div class="modal-body">
                 <div class="form-group">
-                    <label class="form-label">Mã nhóm hàng <span class="required">*</span></label>
-                    <input type="text" class="form-input" placeholder="VD: CAT-DOUONG" required />
+                    <label class="form-label" for="createUnitName">Tên đơn vị tính <span class="required">*</span></label>
+                    <input id="createUnitName" name="Create.Name" class="form-input" maxlength="50" placeholder="Nhập tên đơn vị tính..." required />
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Tên nhóm hàng <span class="required">*</span></label>
-                    <input type="text" class="form-input" placeholder="Nhập tên danh mục..." required />
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Mô tả</label>
-                    <textarea class="form-input" rows="3" placeholder="Mô tả nhóm hàng..."></textarea>
+                    <label class="form-label" for="createUnitStatus">Trạng thái <span class="required">*</span></label>
+                    <select id="createUnitStatus" name="Create.Status" class="form-select" required>
+                        <option value="ACTIVE">Đang sử dụng</option>
+                        <option value="INACTIVE">Ngừng sử dụng</option>
+                    </select>
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('createCategoryModal')">Hủy</button>
-                <button type="submit" class="btn btn-primary">Lưu nhóm hàng</button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal('createUnitModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary">Lưu đơn vị tính</button>
             </div>
         </form>
     </div>
 </div>
 
-<partial name="~/Views/Unit/_CreateUnitModal.cshtml" />
-<partial name="~/Views/Unit/_EditUnitModal.cshtml" />
-<partial name="~/Views/Unit/_DeactivateUnitModal.cshtml" />
+<!-- MODAL SỬA ĐƠN VỊ TÍNH -->
+<div id="editUnitModal" class="modal-overlay">
+    <div class="modal-container">
+        <div class="modal-header">
+            <h3>Sửa đơn vị tính</h3>
+            <button type="button" class="modal-close" onclick="closeModal('editUnitModal')">&times;</button>
+        </div>
+
+        <form id="editUnitForm" asp-controller="Unit" asp-action="Update" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="editUnitId" name="id" />
+
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="editUnitName">Tên đơn vị tính</label>
+                    <input id="editUnitName" name="Edit.Name" class="form-input" maxlength="50" required />
+                </div>
+
+                <div class="form-group">
+                    <label for="editUnitStatus">Trạng thái</label>
+                    <select id="editUnitStatus" name="Edit.Status" class="form-select" required>
+                        <option value="ACTIVE">Đang sử dụng</option>
+                        <option value="INACTIVE">Ngừng sử dụng</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('editUnitModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
+            </div>
+        </form>
+    </div>
+</div>
 
 @section Scripts {
-    <script src="~/js/unit-management.js" asp-append-version="true"></script>
+    <script src="~/js/category-management.js" asp-append-version="true"></script>
     <script>
-        function switchTab(tab) {
-            const btns = document.querySelectorAll('.tab-btn');
-            btns.forEach(b => b.classList.remove('active'));
-
-            document.getElementById('tabCategories').classList.remove('active');
-            document.getElementById('tabUnits').classList.remove('active');
-
-            if (tab === 'categories') {
-                btns[0].classList.add('active');
-                document.getElementById('tabCategories').classList.add('active');
-                document.getElementById('btnAddCategory').style.display = 'inline-flex';
-                document.getElementById('btnAddUnit').style.display = 'none';
-            } else {
-                btns[1].classList.add('active');
-                document.getElementById('tabUnits').classList.add('active');
-                document.getElementById('btnAddCategory').style.display = 'none';
-                document.getElementById('btnAddUnit').style.display = 'inline-flex';
-            }
-        }
-
-        function handleSaveCategory(e) {
-            e.preventDefault();
-            alert('Đã lưu nhóm hàng thành công!');
-            closeModal('createCategoryModal');
+        function openEditUnitModal(button) {
+            const row = button.closest('tr');
+            document.getElementById('editUnitId').value = row.dataset.id;
+            document.getElementById('editUnitName').value = row.dataset.name;
+            document.getElementById('editUnitStatus').value = row.dataset.status;
+            openModal('editUnitModal');
         }
     </script>
 }

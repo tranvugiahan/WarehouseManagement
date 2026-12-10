@@ -1,17 +1,45 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WarehouseManagement.Models;
 using WarehouseManagement.Models.Requests;
 using WarehouseManagement.Services;
 
 namespace WarehouseManagement.Controllers;
 
 [Authorize(AuthenticationSchemes = "MvcCookie")]
-public class ImportOrderController(OrderService orders) : Controller
+public class ImportOrderController(OrderService orders, SupplierService suppliers, ProductService products) : Controller
 {
-    public async Task<IActionResult> Index()
+    private async Task<ImportOrderPageViewModel> BuildPageModelAsync()
     {
-        ViewData["PageData"] = await orders.GetImportPageDataAsync();
-        return View(await orders.GetImportTotalsAsync());
+        Response.Headers.CacheControl = "no-store";
+        var model = new ImportOrderPageViewModel
+        {
+            Orders = await orders.GetImportTotalsAsync(),
+            ActiveSuppliers = (await suppliers.GetAllAsync()).Where(s => s.Status == "ACTIVE").ToList(),
+            ActiveProducts = (await products.GetAllAsync()).OrderBy(p => p.Status != "ACTIVE").ThenBy(p => p.Name).ToList()
+        };
+        return model;
+    }
+
+    public async Task<IActionResult> Index() => View(await BuildPageModelAsync());
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = "ADMIN,MANAGER")]
+    public async Task<IActionResult> Cancel(int id, string? reason)
+    {
+        var result = await orders.CancelAsync(id, reason, User, true);
+        if (result == CancelOrderResult.Forbidden) return Forbid();
+        if (result == CancelOrderResult.NotFound) return NotFound();
+        if (result == CancelOrderResult.InvalidReason) return BadRequest("Lý do hủy là bắt buộc và không quá 500 ký tự.");
+        TempData[result == CancelOrderResult.Cancelled ? "SuccessMessage" : "ErrorMessage"] = result switch
+        {
+            CancelOrderResult.Cancelled => "Đã hủy phiếu nhập và hoàn tác tồn kho.",
+            CancelOrderResult.NotApproved => "Chỉ phiếu Đã duyệt mới được hủy.",
+            CancelOrderResult.InsufficientStock => "Không thể hủy vì tồn kho sau hoàn tác sẽ âm.",
+            _ => "Không tìm thấy tồn kho cho sản phẩm trong phiếu."
+        };
+        return RedirectToAction(nameof(Index));
     }
 
     [HttpPost]
@@ -63,11 +91,11 @@ public class ImportOrderController(OrderService orders) : Controller
     [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
     public async Task<IActionResult> AddDetails(int id, AddImportDetailsRequest request)
     {
-        if (!ModelState.IsValid) return BadRequest(ModelState);
+        if (!ModelState.IsValid) return await ShowDetailsErrorAsync(id, request, "Thông tin chi tiết không hợp lệ.");
         var result = await orders.AddImportDetailsAsync(id, request, User);
         if (result == AddDetailsResult.Forbidden) return Forbid();
         if (result == AddDetailsResult.NotFound) return NotFound();
-        if (result != AddDetailsResult.Added) return BadRequest(result switch
+        if (result != AddDetailsResult.Added) return await ShowDetailsErrorAsync(id, request, result switch
         {
             AddDetailsResult.NotDraft => "Chỉ được thêm chi tiết vào phiếu Nháp.",
             AddDetailsResult.ProductUnavailable => "Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.",
@@ -75,6 +103,21 @@ public class ImportOrderController(OrderService orders) : Controller
         });
         TempData["SuccessMessage"] = "Đã thêm chi tiết phiếu nhập.";
         return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<IActionResult> ShowDetailsErrorAsync(int id, AddImportDetailsRequest request, string error)
+    {
+        var model = await BuildPageModelAsync();
+        if (error.Contains("ngừng kinh doanh"))
+        {
+            var ids = request.Details.Select(d => d.ProductId).ToHashSet();
+            var names = model.ActiveProducts.Where(p => ids.Contains(p.Id) && p.Status != "ACTIVE").Select(p => p.Name).ToList();
+            if (names.Count > 0) error = string.Join(", ", names) + " đã ngừng kinh doanh. Vui lòng chọn sản phẩm khác.";
+        }
+        model.FailedOrderId = id;
+        model.FailedDetails = request.Details;
+        model.DetailsError = error;
+        return View("Index", model);
     }
 
     [HttpPost]

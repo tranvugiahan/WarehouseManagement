@@ -94,6 +94,7 @@ body {
 /* 2. VÙNG CHỨA NỘI DUNG CHÍNH (BÊN PHẢI) */
 .app-main {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -219,7 +220,11 @@ body {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 24px;
+  gap: 16px;
+  flex-wrap: wrap;
 }
+
+.page-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
 .page-title {
   font-size: 24px;
@@ -758,8 +763,43 @@ body {
   color: #0f172a;
 }
 
+.card-header-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.card-link { color: #2563eb; font-size: 13px; font-weight: 600; text-decoration: none; }
+.card-link:hover { color: #1d4ed8; text-decoration: underline; }
+.card-link:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; border-radius: 2px; }
+.card-note, .card-description { color: #64748b; font-size: 13px; line-height: 1.5; }
+.card-note { padding: 16px 20px; }
+.card-description { margin-top: 8px; }
+.expiry-filter { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.expiry-filter label { font-size: 13px; font-weight: 600; color: #334155; }
+.expiry-countdown { font-variant-numeric: tabular-nums; }
+
 .card-body {
   padding: 20px;
+}
+
+@media (max-width: 700px) {
+  body { height: auto; min-height: 100vh; overflow: auto; flex-direction: column; }
+  .app-sidebar { width: 100%; height: auto; }
+  .sidebar-menu { flex-direction: row; overflow-x: auto; padding: 8px 12px; }
+  .sidebar-menu li { flex: 0 0 auto; }
+  .sidebar-menu a, .sidebar-menu button { white-space: nowrap; }
+  .app-main { height: auto; min-height: 70vh; overflow: visible; }
+  .app-header { padding: 0 16px; gap: 12px; }
+  .header-breadcrumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-content { padding: 20px 16px; overflow: visible; }
+  .form-row { flex-wrap: wrap; }
+  .form-row .form-group { min-width: 180px; }
+  .modal-container { max-height: 90vh; overflow-y: auto; }
+  .modal-footer { position: sticky; bottom: 0; z-index: 1; }
+  .table-responsive::before {
+    content: "Vuốt ngang để xem thêm các cột →";
+    display: block;
+    padding: 10px 16px;
+    color: #64748b;
+    font-size: 12px;
+    white-space: nowrap;
+  }
 }
 
 /* Thẻ trạng thái phê duyệt phiếu */

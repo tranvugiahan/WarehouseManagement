@@ -24,13 +24,67 @@ public sealed class OrderRepository(WarehouseDbContext db)
             .Where(h => h.DocumentType == (isImport ? "IMPORT_ORDER" : "EXPORT_ORDER") && h.DocumentId == id)
             .OrderBy(h => h.ChangedAt).ThenBy(h => h.Id).ToListAsync();
 
-    public Task<List<VImportOrderTotal>> GetImportTotalsAsync() =>
-        db.VImportOrderTotals.AsNoTracking().OrderByDescending(o => o.Id).ToListAsync();
-
-    public Task<List<VExportOrderTotal>> GetExportTotalsAsync(bool damaged) =>
-        db.VExportOrderTotals.AsNoTracking()
-            .Where(o => damaged ? o.Type == "DAMAGE" || o.Type == "EXPIRED" : o.Type == "DELIVERY")
+    public Task<List<VImportOrderTotal>> GetImportTotalsAsync(ImportOrderFilterRequest? filter = null) =>
+        OrderFilterPolicy.ApplyImportFilter(db.VImportOrderTotals.AsNoTracking(), filter)
             .OrderByDescending(o => o.Id).ToListAsync();
+
+    public Task<bool> ProductExistsAsync(int productId) =>
+        db.Products.AsNoTracking().AnyAsync(p => p.Id == productId);
+
+    public Task<List<ProductImportHistoryItem>> GetProductImportHistoryAsync(int productId, string? status = null)
+    {
+        var query = db.ImportOrderDetails
+            .AsNoTracking()
+            .Where(d => d.ProductId == productId);
+
+        if (!string.IsNullOrEmpty(status))
+            query = query.Where(d => d.ImportOrder.Status == status);
+
+        return query
+            .OrderByDescending(d => d.ImportOrder.ImportDate)
+            .ThenByDescending(d => d.ImportOrder.CreatedAt)
+            .ThenByDescending(d => d.ImportOrderId)
+            .ThenByDescending(d => d.Id)
+            .Select(d => new ProductImportHistoryItem
+            {
+                ImportDetailId = d.Id,
+                ImportOrderId = d.ImportOrderId,
+                ImportCode = d.ImportOrder.Code,
+                ImportDate = d.ImportOrder.ImportDate,
+                SupplierName = d.ImportOrder.Supplier.Name,
+                Quantity = d.Quantity,
+                UnitPrice = d.UnitPrice,
+                ManufacturingDate = d.ManufacturingDate,
+                ExpiryDate = d.ExpiryDate,
+                Status = d.ImportOrder.Status,
+                CreatedByName = d.ImportOrder.CreatedByNavigation.FullName,
+                CreatedAt = d.ImportOrder.CreatedAt
+            })
+            .ToListAsync();
+    }
+
+    public Task<List<VExportOrderTotal>> GetExportTotalsAsync(bool damaged, ExportOrderFilterRequest? filter = null) =>
+        GetExportTotalsAsync(damaged ? ExportOrderFilterScope.DamagedOnly : ExportOrderFilterScope.DeliveryOnly, filter);
+
+    public Task<List<VExportOrderTotal>> GetExportTotalsAsync(ExportOrderFilterScope scope, ExportOrderFilterRequest? filter = null) =>
+        OrderFilterPolicy.ApplyExportFilter(db.VExportOrderTotals.AsNoTracking(), filter, scope)
+            .OrderByDescending(o => o.Id).ToListAsync();
+
+    public async Task<List<string>> GetDeliveryDestinationsAsync()
+    {
+        var destinations = await db.ExportOrders.AsNoTracking()
+            .Where(o => o.Type == "DELIVERY" && o.Destination != null && o.Destination != "")
+            .Select(o => o.Destination!)
+            .Distinct()
+            .ToListAsync();
+
+        return destinations
+            .Select(d => d.Trim())
+            .Where(d => !string.IsNullOrEmpty(d))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(d => d, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
 
     public Task<bool> SupplierIsActiveAsync(int id) =>
         db.Suppliers.AnyAsync(s => s.Id == id && s.Status == "ACTIVE");
@@ -316,6 +370,27 @@ public sealed class OrderRepository(WarehouseDbContext db)
             if (order is null) return SubmitOrderResult.NotFound;
             if (order.CreatedBy != userId) return SubmitOrderResult.Forbidden;
             if (!OrderStatus.CanTransition(order.Status, OrderStatus.Pending)) return SubmitOrderResult.NotDraft;
+
+            // First stock check: aggregate all lines by product immediately before
+            // submission. Submission never reserves or decrements inventory; the
+            // approval procedure performs the authoritative second check under lock.
+            if (!isImport)
+            {
+                var requested = await db.ExportOrderDetails
+                    .Where(d => d.ExportOrderId == id)
+                    .GroupBy(d => d.ProductId)
+                    .Select(g => new { ProductId = g.Key, Quantity = g.Sum(d => (long)d.Quantity) })
+                    .ToListAsync();
+                if (requested.Count > 0)
+                {
+                    var productIds = requested.Select(line => line.ProductId).ToArray();
+                    var available = await db.Inventories
+                        .Where(i => productIds.Contains(i.ProductId))
+                        .ToDictionaryAsync(i => i.ProductId, i => (long)i.Quantity);
+                    if (requested.Any(line => line.Quantity > available.GetValueOrDefault(line.ProductId)))
+                        return SubmitOrderResult.InsufficientStock;
+                }
+            }
 
             if (isImport)
                 await db.Database.ExecuteSqlInterpolatedAsync($"EXEC dbo.sp_submit_import_order @id={id}, @user_id={userId}");

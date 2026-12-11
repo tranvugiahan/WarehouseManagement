@@ -28,7 +28,7 @@
     <form asp-controller="ImportOrder" asp-action="ProductHistory" method="get" class="product-history-form">
         <div class="product-history-field product-history-product">
             <label class="form-label" for="productHistorySelect">Sản phẩm cần tra cứu <span class="required">*</span></label>
-            <select id="productHistorySelect" name="productId" class="form-select" required>
+            <select id="productHistorySelect" name="productId" class="form-select" required onchange="if (this.value) { this.form.submit(); }">
                 <option value="">-- Chọn sản phẩm --</option>
                 @foreach (var product in Model.Products)
                 {
@@ -40,7 +40,7 @@
         </div>
         <div class="product-history-field product-history-status">
             <label class="form-label" for="productHistoryStatus">Trạng thái phiếu</label>
-            <select id="productHistoryStatus" name="status" class="form-select">
+            <select id="productHistoryStatus" name="status" class="form-select" onchange="if (document.getElementById('productHistorySelect')?.value) { this.form.submit(); }">
                 <option value="" selected="@(string.IsNullOrEmpty(Model.StatusFilter))">Tất cả trạng thái</option>
                 <option value="APPROVED" selected="@(Model.StatusFilter == "APPROVED")">Đã duyệt</option>
                 <option value="PENDING" selected="@(Model.StatusFilter == "PENDING")">Chờ duyệt</option>
@@ -109,12 +109,15 @@
                         <th>TRẠNG THÁI</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="productHistoryTableBody">
                     @if (Model.History.Count == 0)
                     {
-                        <tr>
+                        <tr id="productHistoryEmptyRow">
                             <td colspan="9" class="empty-state-cell">
-                                <i class="fa-regular fa-folder-open"></i> Chưa có dữ liệu lịch sử nhập cho sản phẩm này (sẽ tự động hiển thị khi BE kết nối dữ liệu BL23).
+                                <i class="fa-regular fa-folder-open"></i>
+                                @(string.IsNullOrEmpty(Model.StatusFilter)
+                                    ? "Sản phẩm này chưa có lịch sử nhập kho."
+                                    : "Không có lịch sử nhập kho nào của sản phẩm này với trạng thái đã chọn.")
                             </td>
                         </tr>
                     }
@@ -132,7 +135,7 @@
                                 "CANCELLED" => ("status-cancelled", "Đã hủy"),
                                 _ => ("status-draft", item.Status)
                             };
-                            <tr>
+                            <tr class="product-history-row" data-detail-id="@item.ImportDetailId" data-order-id="@item.ImportOrderId">
                                 <td class="font-mono">
                                     <a asp-controller="ImportOrder" asp-action="StatusHistory" asp-route-id="@item.ImportOrderId"
                                        title="Xem lịch sử trạng thái phiếu @item.ImportCode" class="order-code-link">
@@ -145,9 +148,17 @@
                                 <td>@item.UnitPrice.ToString("N0") ₫</td>
                                 <td><strong>@item.LineTotal.ToString("N0") ₫</strong></td>
                                 <td class="font-mono" style="font-size: 12px; color:#475569;">
-                                    @if (item.ManufacturingDate.HasValue || item.ExpiryDate.HasValue)
+                                    @if (item.ManufacturingDate.HasValue && item.ExpiryDate.HasValue)
                                     {
-                                        <span>@(item.ManufacturingDate?.ToString("dd/MM/yyyy") ?? "—") → @(item.ExpiryDate?.ToString("dd/MM/yyyy") ?? "—")</span>
+                                        <span>NSX: @item.ManufacturingDate.Value.ToString("dd/MM/yyyy") · HSD: @item.ExpiryDate.Value.ToString("dd/MM/yyyy")</span>
+                                    }
+                                    else if (item.ManufacturingDate.HasValue)
+                                    {
+                                        <span>NSX: @item.ManufacturingDate.Value.ToString("dd/MM/yyyy")</span>
+                                    }
+                                    else if (item.ExpiryDate.HasValue)
+                                    {
+                                        <span>HSD: @item.ExpiryDate.Value.ToString("dd/MM/yyyy")</span>
                                     }
                                     else
                                     {

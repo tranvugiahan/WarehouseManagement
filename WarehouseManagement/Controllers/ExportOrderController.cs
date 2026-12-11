@@ -9,10 +9,12 @@ namespace WarehouseManagement.Controllers;
 [Authorize(AuthenticationSchemes = "MvcCookie")]
 public class ExportOrderController(OrderService orders, ProductService products) : Controller
 {
-    public async Task<IActionResult> Index() => View(await BuildPageModelAsync(false));
+    public async Task<IActionResult> Index([FromQuery] ExportOrderFilterRequest? filter = null) =>
+        View(await BuildPageModelAsync(false, filter, HasFilterBindingError("FromDate", "ToDate")));
 
     [Authorize(Roles = "ADMIN,MANAGER")]
-    public async Task<IActionResult> Damaged() => View(await BuildPageModelAsync(true));
+    public async Task<IActionResult> Damaged([FromQuery] ExportOrderFilterRequest? filter = null) =>
+        View(await BuildPageModelAsync(true, filter, HasFilterBindingError("FromDate", "ToDate")));
 
     [HttpGet]
     public async Task<IActionResult> StatusHistory(int id)
@@ -34,15 +36,58 @@ public class ExportOrderController(OrderService orders, ProductService products)
         return View(isDamaged ? "Damaged" : "Index", model);
     }
 
-    private async Task<ExportOrderPageViewModel> BuildPageModelAsync(bool isDamaged)
+    private bool HasFilterBindingError(params string[] keys) =>
+        keys.Any(key => ModelState.TryGetValue(key, out var entry) && entry.Errors.Count > 0);
+
+    private async Task<ExportOrderPageViewModel> BuildPageModelAsync(
+        bool isDamaged, ExportOrderFilterRequest? filter = null, bool hasInvalidFilterInput = false)
     {
         Response.Headers.CacheControl = "no-store";
+        var activeProducts = (await products.GetAllAsync())
+            .OrderBy(p => p.Status != "ACTIVE")
+            .ThenBy(p => p.Name)
+            .ToList();
+        var availableDestinations = isDamaged ? [] : await orders.GetDeliveryDestinationsAsync();
+
+        if (hasInvalidFilterInput)
+        {
+            var scope = isDamaged ? ExportOrderFilterScope.DamagedOnly : ExportOrderFilterScope.DeliveryOnly;
+            var (normalized, _) = OrderFilterPolicy.NormalizeExportFilter(filter, scope);
+            return new ExportOrderPageViewModel
+            {
+                Orders = [],
+                ActiveProducts = activeProducts,
+                AvailableDestinations = availableDestinations,
+                Filter = normalized,
+                FilterError = "Điều kiện lọc không hợp lệ. Vui lòng kiểm tra lại định dạng ngày.",
+                IsDamaged = isDamaged
+            };
+        }
+
+        var (filteredOrders, appliedFilter, filterError) = await orders.FilterExportOrdersAsync(isDamaged, filter);
         return new ExportOrderPageViewModel
         {
-            Orders = await orders.GetExportTotalsAsync(isDamaged),
-            ActiveProducts = (await products.GetAllAsync()).OrderBy(p => p.Status != "ACTIVE").ThenBy(p => p.Name).ToList(),
+            Orders = filteredOrders,
+            ActiveProducts = activeProducts,
+            AvailableDestinations = availableDestinations,
+            Filter = appliedFilter,
+            FilterError = filterError,
             IsDamaged = isDamaged
         };
+    }
+
+    private async Task<(bool IsDamaged, string? Code)> GetOrderScreenInfoAsync(int id)
+    {
+        var damaged = (await orders.GetExportTotalsAsync(true)).FirstOrDefault(order => order.Id == id);
+        if (damaged is not null) return (true, damaged.Code);
+        var delivery = (await orders.GetExportTotalsAsync(false)).FirstOrDefault(order => order.Id == id);
+        return (false, delivery?.Code);
+    }
+
+    private async Task<IActionResult> RedirectToOrderScreenAsync(int id)
+    {
+        var (isDamaged, _) = await GetOrderScreenInfoAsync(id);
+        return RedirectToAction(isDamaged ? nameof(Damaged) : nameof(Index));
     }
 
     [HttpPost]
@@ -61,7 +106,7 @@ public class ExportOrderController(OrderService orders, ProductService products)
             CancelOrderResult.InsufficientStock => "Không thể hủy vì tồn kho sau hoàn tác sẽ âm.",
             _ => "Không tìm thấy tồn kho cho sản phẩm trong phiếu."
         };
-        return RedirectToAction(nameof(Index));
+        return await RedirectToOrderScreenAsync(id);
     }
 
     [HttpPost]
@@ -75,7 +120,7 @@ public class ExportOrderController(OrderService orders, ProductService products)
         if (result == RejectOrderResult.InvalidReason) return BadRequest("Lý do từ chối là bắt buộc và không quá 500 ký tự.");
         TempData[result == RejectOrderResult.Rejected ? "SuccessMessage" : "ErrorMessage"] =
             result == RejectOrderResult.Rejected ? "Đã từ chối phiếu xuất." : "Chỉ phiếu Chờ duyệt mới được từ chối.";
-        return RedirectToAction(nameof(Index));
+        return await RedirectToOrderScreenAsync(id);
     }
 
     [HttpPost]
@@ -88,7 +133,7 @@ public class ExportOrderController(OrderService orders, ProductService products)
         if (result == ReopenOrderResult.NotFound) return NotFound();
         TempData[result == ReopenOrderResult.Reopened ? "SuccessMessage" : "ErrorMessage"] =
             result == ReopenOrderResult.Reopened ? "Đã trả phiếu xuất về Nháp." : "Chỉ phiếu Bị từ chối mới được trả về Nháp.";
-        return RedirectToAction(nameof(Index));
+        return await RedirectToOrderScreenAsync(id);
     }
 
     [HttpPost]
@@ -99,14 +144,17 @@ public class ExportOrderController(OrderService orders, ProductService products)
         var result = await orders.ApproveAsync(id, User, false);
         if (result == ApproveOrderResult.Forbidden) return Forbid();
         if (result == ApproveOrderResult.NotFound) return NotFound();
+        var (isDamaged, code) = await GetOrderScreenInfoAsync(id);
+        var orderLabel = string.IsNullOrWhiteSpace(code) ? $"#{id}" : code;
         TempData[result == ApproveOrderResult.Approved ? "SuccessMessage" : "ErrorMessage"] = result switch
         {
-            ApproveOrderResult.Approved => "Đã duyệt phiếu xuất.",
-            ApproveOrderResult.NotPending => "Chỉ phiếu Chờ duyệt mới được duyệt.",
-            ApproveOrderResult.InsufficientStock => "Không đủ tồn kho để duyệt phiếu xuất.",
-            _ => "Không tìm thấy tồn kho cho sản phẩm trong phiếu."
+            ApproveOrderResult.Approved => $"Đã duyệt phiếu xuất {orderLabel}.",
+            ApproveOrderResult.InvalidType => $"Loại phiếu xuất {orderLabel} không hợp lệ để duyệt.",
+            ApproveOrderResult.NotPending => $"Chỉ phiếu Chờ duyệt mới được duyệt ({orderLabel}).",
+            ApproveOrderResult.InsufficientStock => $"Không đủ tồn kho khả dụng để duyệt phiếu xuất {orderLabel}. Phiếu vẫn giữ trạng thái Chờ duyệt.",
+            _ => $"Chưa có dữ liệu tồn kho cho sản phẩm trong phiếu xuất {orderLabel}. Phiếu vẫn giữ trạng thái Chờ duyệt."
         };
-        return RedirectToAction(nameof(Index));
+        return RedirectToAction(isDamaged ? nameof(Damaged) : nameof(Index));
     }
 
     [HttpPost]
@@ -122,28 +170,30 @@ public class ExportOrderController(OrderService orders, ProductService products)
         {
             AddDetailsResult.NotDraft => "Chỉ được thêm chi tiết vào phiếu Nháp.",
             AddDetailsResult.ProductUnavailable => "Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.",
-            AddDetailsResult.InsufficientStock => "Số lượng xuất vượt quá tồn kho khả dụng.",
+            AddDetailsResult.InsufficientStock => "Không đủ tồn kho khả dụng cho tổng số lượng xuất đã nhập.",
             _ => "Thông tin chi tiết không hợp lệ."
         });
         TempData["SuccessMessage"] = "Đã thêm chi tiết phiếu xuất.";
-        return RedirectToAction(nameof(Index));
+        return await RedirectToOrderScreenAsync(id);
     }
 
-    private async Task<IActionResult> ShowDetailsErrorAsync(int id, AddExportDetailsRequest request, string error)
+    private async Task<IActionResult> ShowDetailsErrorAsync(int id, AddExportDetailsRequest? request, string error)
     {
         var access = await orders.GetStatusHistoryAsync(id, User, false);
         if (access.Result == OrderHistoryResult.Forbidden) return Forbid();
         if (access.Result == OrderHistoryResult.NotFound) return NotFound();
-        var isDamaged = (await orders.GetExportTotalsAsync(true)).Any(order => order.Id == id);
+        var (isDamaged, code) = await GetOrderScreenInfoAsync(id);
         var model = await BuildPageModelAsync(isDamaged);
+        var details = request?.Details ?? [];
         if (error.Contains("ngừng kinh doanh"))
         {
-            var ids = request.Details.Select(d => d.ProductId).ToHashSet();
+            var ids = details.Select(d => d.ProductId).ToHashSet();
             var names = model.ActiveProducts.Where(p => ids.Contains(p.Id) && p.Status != "ACTIVE").Select(p => p.Name).ToList();
             if (names.Count > 0) error = string.Join(", ", names) + " đã ngừng kinh doanh. Vui lòng chọn sản phẩm khác.";
         }
         model.FailedOrderId = id;
-        model.FailedDetails = request.Details;
+        model.FailedOrderCode = code ?? model.Orders.FirstOrDefault(o => o.Id == id)?.Code;
+        model.FailedDetails = details;
         model.DetailsError = error;
         return View(isDamaged ? "Damaged" : "Index", model);
     }
@@ -162,7 +212,7 @@ public class ExportOrderController(OrderService orders, ProductService products)
         if (result == UpdateOrderResult.InsufficientStock) return BadRequest("Số lượng xuất vượt quá tồn kho khả dụng.");
         TempData[result == UpdateOrderResult.Updated ? "SuccessMessage" : "ErrorMessage"] =
             result == UpdateOrderResult.Updated ? "Đã cập nhật phiếu xuất Nháp." : "Chỉ được sửa phiếu Nháp.";
-        return RedirectToAction(nameof(Index));
+        return await RedirectToOrderScreenAsync(id);
     }
 
     [HttpPost]
@@ -170,12 +220,13 @@ public class ExportOrderController(OrderService orders, ProductService products)
     [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
     public async Task<IActionResult> Delete(int id)
     {
+        var (isDamaged, _) = await GetOrderScreenInfoAsync(id);
         var result = await orders.DeleteDraftAsync(id, User, false);
         if (result == DeleteOrderResult.Forbidden) return Forbid();
         if (result == DeleteOrderResult.NotFound) return NotFound();
         TempData[result == DeleteOrderResult.Deleted ? "SuccessMessage" : "ErrorMessage"] =
             result == DeleteOrderResult.Deleted ? "Đã xóa phiếu xuất Nháp." : "Chỉ được xóa phiếu Nháp chưa từng gửi duyệt.";
-        return RedirectToAction(nameof(Index));
+        return RedirectToAction(isDamaged ? nameof(Damaged) : nameof(Index));
     }
 
     [HttpPost]
@@ -193,7 +244,7 @@ public class ExportOrderController(OrderService orders, ProductService products)
             CopyOrderResult.InsufficientStock => "Số lượng xuất vượt quá tồn kho khả dụng.",
             _ => "Phiếu có sản phẩm đã ngừng kinh doanh hoặc không tồn tại."
         };
-        return RedirectToAction(nameof(Index));
+        return await RedirectToOrderScreenAsync(id);
     }
 
     [HttpPost]
@@ -204,18 +255,20 @@ public class ExportOrderController(OrderService orders, ProductService products)
         var result = await orders.SubmitAsync(id, User, false);
         if (result == SubmitOrderResult.Forbidden) return Forbid();
         if (result == SubmitOrderResult.NotFound) return NotFound();
+        var (isDamaged, code) = await GetOrderScreenInfoAsync(id);
+        var orderLabel = string.IsNullOrWhiteSpace(code) ? $"#{id}" : code;
         if (result != SubmitOrderResult.Submitted)
         {
             TempData["ErrorMessage"] = result switch
             {
-                SubmitOrderResult.Empty => "Phiếu chưa có chi tiết, không thể gửi duyệt.",
-                SubmitOrderResult.InsufficientStock => "Số lượng xuất vượt quá tồn kho khả dụng.",
-                _ => "Chỉ phiếu Nháp mới được gửi duyệt."
+                SubmitOrderResult.Empty => $"Phiếu xuất {orderLabel} chưa có chi tiết, không thể gửi duyệt. Phiếu vẫn giữ trạng thái Nháp.",
+                SubmitOrderResult.InsufficientStock => $"Không đủ tồn kho khả dụng để gửi duyệt phiếu xuất {orderLabel}. Phiếu vẫn giữ trạng thái Nháp.",
+                _ => $"Chỉ phiếu Nháp mới được gửi duyệt ({orderLabel})."
             };
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(isDamaged ? nameof(Damaged) : nameof(Index));
         }
-        TempData["SuccessMessage"] = "Đã gửi phiếu xuất để duyệt.";
-        return RedirectToAction(nameof(Index));
+        TempData["SuccessMessage"] = $"Đã gửi duyệt phiếu xuất {orderLabel}.";
+        return RedirectToAction(isDamaged ? nameof(Damaged) : nameof(Index));
     }
 
     [HttpPost]

@@ -9,19 +9,50 @@ namespace WarehouseManagement.Controllers;
 [Authorize(AuthenticationSchemes = "MvcCookie")]
 public class ImportOrderController(OrderService orders, SupplierService suppliers, ProductService products) : Controller
 {
-    private async Task<ImportOrderPageViewModel> BuildPageModelAsync()
+    private bool HasFilterBindingError(params string[] keys) =>
+        keys.Any(key => ModelState.TryGetValue(key, out var entry) && entry.Errors.Count > 0);
+
+    private async Task<ImportOrderPageViewModel> BuildPageModelAsync(
+        ImportOrderFilterRequest? filter = null, bool hasInvalidFilterInput = false)
     {
         Response.Headers.CacheControl = "no-store";
-        var model = new ImportOrderPageViewModel
+        var allSuppliers = (await suppliers.GetAllAsync())
+            .OrderBy(s => s.Status != "ACTIVE")
+            .ThenBy(s => s.Name)
+            .ToList();
+        var activeProducts = (await products.GetAllAsync())
+            .OrderBy(p => p.Status != "ACTIVE")
+            .ThenBy(p => p.Name)
+            .ToList();
+
+        if (hasInvalidFilterInput)
         {
-            Orders = await orders.GetImportTotalsAsync(),
-            ActiveSuppliers = (await suppliers.GetAllAsync()).Where(s => s.Status == "ACTIVE").ToList(),
-            ActiveProducts = (await products.GetAllAsync()).OrderBy(p => p.Status != "ACTIVE").ThenBy(p => p.Name).ToList()
+            var (normalized, _) = OrderFilterPolicy.NormalizeImportFilter(filter);
+            return new ImportOrderPageViewModel
+            {
+                Orders = [],
+                ActiveSuppliers = allSuppliers.Where(s => s.Status == "ACTIVE").ToList(),
+                FilterSuppliers = allSuppliers,
+                ActiveProducts = activeProducts,
+                Filter = normalized,
+                FilterError = "Điều kiện lọc không hợp lệ. Vui lòng kiểm tra lại ngày hoặc nhà cung cấp."
+            };
+        }
+
+        var (filteredOrders, appliedFilter, filterError) = await orders.FilterImportOrdersAsync(filter);
+        return new ImportOrderPageViewModel
+        {
+            Orders = filteredOrders,
+            ActiveSuppliers = allSuppliers.Where(s => s.Status == "ACTIVE").ToList(),
+            FilterSuppliers = allSuppliers,
+            ActiveProducts = activeProducts,
+            Filter = appliedFilter,
+            FilterError = filterError
         };
-        return model;
     }
 
-    public async Task<IActionResult> Index() => View(await BuildPageModelAsync());
+    public async Task<IActionResult> Index([FromQuery] ImportOrderFilterRequest? filter = null) =>
+        View(await BuildPageModelAsync(filter, HasFilterBindingError("FromDate", "ToDate", "SupplierId")));
 
     [HttpGet]
     public async Task<IActionResult> ProductHistory(int? productId, string? status)
@@ -32,12 +63,7 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
             .ThenBy(p => p.Name)
             .ToList();
 
-        var normalizedStatus = status?.Trim().ToUpperInvariant() switch
-        {
-            "DRAFT" or "PENDING" or "APPROVED" or "REJECTED" or "CANCELLED" => status.Trim().ToUpperInvariant(),
-            _ => string.Empty
-        };
-
+        var normalizedStatus = OrderService.NormalizeStatusFilter(status);
         var model = new ProductImportHistoryViewModel
         {
             Products = allProducts,
@@ -45,22 +71,32 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
             StatusFilter = normalizedStatus
         };
 
-        if (productId.HasValue)
+        if (!productId.HasValue) return View(model);
+
+        if (productId.Value <= 0)
         {
-            if (productId.Value <= 0)
-            {
-                model.ErrorMessage = "Sản phẩm cần tra cứu không hợp lệ.";
-            }
-            else
-            {
-                model.SelectedProduct = allProducts.FirstOrDefault(p => p.Id == productId.Value);
-                if (model.SelectedProduct is null)
-                {
-                    model.ErrorMessage = "Không tìm thấy sản phẩm cần tra cứu.";
-                }
-            }
+            model.ErrorMessage = "Sản phẩm cần tra cứu không hợp lệ.";
+            return View(model);
         }
 
+        var (result, history, appliedStatus) = await orders.GetProductImportHistoryAsync(productId.Value, status, User);
+        if (result == ProductImportHistoryResult.Forbidden) return Forbid();
+
+        model.StatusFilter = appliedStatus;
+        if (result == ProductImportHistoryResult.NotFound)
+        {
+            model.ErrorMessage = "Không tìm thấy sản phẩm cần tra cứu.";
+            return View(model);
+        }
+
+        model.SelectedProduct = allProducts.FirstOrDefault(p => p.Id == productId.Value);
+        if (model.SelectedProduct is null)
+        {
+            model.ErrorMessage = "Không tìm thấy sản phẩm cần tra cứu.";
+            return View(model);
+        }
+
+        model.History = history.ToList();
         return View(model);
     }
 

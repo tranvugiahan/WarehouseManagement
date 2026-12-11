@@ -8,10 +8,14 @@ namespace WarehouseManagement.AppData.Repositories;
 public sealed class ProductRepository(WarehouseDbContext context) : IProductStore
 {
     public Task<List<Product>> GetAllAsync() =>
-        context.Products.AsNoTracking().OrderBy(product => product.Id).ToListAsync();
+        context.Products.AsNoTracking()
+            .Include(product => product.Inventory)
+            .OrderBy(product => product.Id)
+            .ToListAsync();
 
     public Task<List<Product>> GetActiveAsync() =>
         context.Products.AsNoTracking()
+            .Include(product => product.Inventory)
             .Where(product => product.Status == "ACTIVE")
             .OrderBy(product => product.Id)
             .ToListAsync();

@@ -16,6 +16,8 @@ public enum ReopenOrderResult { Reopened, Forbidden, NotFound, NotRejected }
 public enum RejectOrderResult { Rejected, Forbidden, NotFound, NotPending, InvalidReason }
 public enum CancelOrderResult { Cancelled, Forbidden, NotFound, NotApproved, InvalidReason, InsufficientStock, InventoryUnavailable }
 public enum OrderHistoryResult { Found, Forbidden, NotFound }
+public enum ProductImportHistoryResult { Found, Forbidden, NotFound }
+public enum ExportHistoryResult { Found, Forbidden, InvalidRange }
 
 public sealed class OrderService(OrderRepository orders)
 {
@@ -45,7 +47,63 @@ public sealed class OrderService(OrderRepository orders)
 
     public Task<List<VImportOrderTotal>> GetImportTotalsAsync() => orders.GetImportTotalsAsync();
 
+    public async Task<(List<VImportOrderTotal> Orders, ImportOrderFilterRequest Filter, string? Error)>
+        FilterImportOrdersAsync(ImportOrderFilterRequest? filter)
+    {
+        var (normalized, error) = OrderFilterPolicy.NormalizeImportFilter(filter);
+        if (error is not null) return ([], normalized, error);
+        return (await orders.GetImportTotalsAsync(normalized), normalized, null);
+    }
+
+    public static string NormalizeStatusFilter(string? status) =>
+        status?.Trim().ToUpperInvariant() switch
+        {
+            "DRAFT" or "PENDING" or "APPROVED" or "REJECTED" or "CANCELLED" => status.Trim().ToUpperInvariant(),
+            _ => string.Empty
+        };
+
+    public async Task<(ProductImportHistoryResult Result, IReadOnlyList<ProductImportHistoryItem> History, string NormalizedStatus)>
+        GetProductImportHistoryAsync(int productId, string? status, ClaimsPrincipal user)
+    {
+        var normalizedStatus = NormalizeStatusFilter(status);
+        if (!TryGetUser(user, out _)) return (ProductImportHistoryResult.Forbidden, [], normalizedStatus);
+        if (productId <= 0) return (ProductImportHistoryResult.NotFound, [], normalizedStatus);
+        if (!await orders.ProductExistsAsync(productId)) return (ProductImportHistoryResult.NotFound, [], normalizedStatus);
+
+        var history = await orders.GetProductImportHistoryAsync(productId, normalizedStatus);
+        return (ProductImportHistoryResult.Found, history, normalizedStatus);
+    }
+
     public Task<List<VExportOrderTotal>> GetExportTotalsAsync(bool damaged) => orders.GetExportTotalsAsync(damaged);
+
+    public async Task<(List<VExportOrderTotal> Orders, ExportOrderFilterRequest Filter, string? Error)>
+        FilterExportOrdersAsync(bool damaged, ExportOrderFilterRequest? filter)
+    {
+        var scope = damaged ? ExportOrderFilterScope.DamagedOnly : ExportOrderFilterScope.DeliveryOnly;
+        var (normalized, error) = OrderFilterPolicy.NormalizeExportFilter(filter, scope);
+        if (error is not null) return ([], normalized, error);
+        return (await orders.GetExportTotalsAsync(scope, normalized), normalized, null);
+    }
+
+    public async Task<(ExportHistoryResult Result, List<VExportOrderTotal> Orders, ExportOrderFilterRequest Filter, string? Error)>
+        GetExportHistoryAsync(ExportOrderFilterRequest? filter, ClaimsPrincipal user)
+    {
+        if (!TryGetUser(user, out _)) return (ExportHistoryResult.Forbidden, [], new ExportOrderFilterRequest(), null);
+
+        var canManage = user.IsInRole("ADMIN") || user.IsInRole("MANAGER");
+        var requestedType = filter?.Type?.Trim().ToUpperInvariant();
+        if (!canManage && requestedType is "DAMAGE" or "EXPIRED")
+            return (ExportHistoryResult.Forbidden, [], new ExportOrderFilterRequest(), null);
+
+        var scope = canManage ? ExportOrderFilterScope.AllExports : ExportOrderFilterScope.DeliveryOnly;
+        var (normalized, error) = OrderFilterPolicy.NormalizeExportFilter(filter, scope);
+        if (error is not null) return (ExportHistoryResult.InvalidRange, [], normalized, error);
+
+        var items = await orders.GetExportTotalsAsync(scope, normalized);
+        return (ExportHistoryResult.Found, items, normalized, null);
+    }
+
+    public Task<List<string>> GetDeliveryDestinationsAsync() => orders.GetDeliveryDestinationsAsync();
 
     private static bool TryGetUser(ClaimsPrincipal user, out int id) =>
         int.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out id) && id > 0 &&

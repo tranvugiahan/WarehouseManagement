@@ -120,10 +120,30 @@ function validateImportDraftForm(e) {
 }
 
 // ================= UI-08: PHIẾU XUẤT GIAO HÀNG NHÁP =================
-function updateExportAvailableStock(selectEl) {
-    const stock = selectEl?.selectedOptions[0]?.dataset.stock ?? '0';
-    const stockLabel = document.getElementById('editExportAvailableStock');
-    if (stockLabel) stockLabel.textContent = `Tồn khả dụng: ${Number(stock).toLocaleString('vi-VN')}`;
+function updateExportAvailableStock(selectEl, labelId = 'editExportAvailableStock') {
+    const stockLabel = document.getElementById(labelId);
+    if (!stockLabel) return;
+    const option = selectEl?.selectedOptions?.[0];
+    if (!option || !option.value) {
+        stockLabel.textContent = 'Chọn sản phẩm để xem tồn khả dụng.';
+        stockLabel.className = 'text-muted d-block';
+        return;
+    }
+    const hasStock = option.dataset.hasStock === 'true';
+    const raw = option.dataset.stock;
+    const qty = Number(raw);
+    if (!hasStock || raw === undefined || raw === '' || !Number.isFinite(qty) || !Number.isInteger(qty)) {
+        stockLabel.textContent = 'Tồn khả dụng: Chưa có dữ liệu tồn kho';
+        stockLabel.className = 'text-muted d-block';
+        return;
+    }
+    if (qty <= 0) {
+        stockLabel.textContent = `Tồn khả dụng: ${qty.toLocaleString('vi-VN')} (Hết hàng)`;
+        stockLabel.className = 'text-danger d-block';
+        return;
+    }
+    stockLabel.textContent = `Tồn khả dụng: ${qty.toLocaleString('vi-VN')}`;
+    stockLabel.className = 'text-muted d-block';
 }
 
 function openEditExportDraftModal(btn) {
@@ -186,7 +206,9 @@ function openEditDamagedDraftModal(btn) {
     document.getElementById('editDamagedId').value = row.dataset.id || '';
     document.getElementById('editDamagedCodeLabel').textContent = row.dataset.code || '';
     document.getElementById('editDamagedType').value = row.dataset.type || '';
-    document.getElementById('editDamagedProduct').value = row.dataset.product || '';
+    const productSelect = document.getElementById('editDamagedProduct');
+    productSelect.value = row.dataset.product || '';
+    updateExportAvailableStock(productSelect, 'editDamagedAvailableStock');
     document.getElementById('editDamagedQuantity').value = row.dataset.quantity || '';
     document.getElementById('editDamagedReason').value = row.dataset.reason || '';
     document.getElementById('editDamagedNote').value = row.dataset.note || '';

@@ -4,11 +4,11 @@
 }
 @if (Model.FailedOrderId.HasValue)
 {
-    <script type="application/json" id="restoreExportDetails">@Json.Serialize(new { orderId = Model.FailedOrderId, error = Model.DetailsError, rows = Model.FailedDetails })</script>
+    <script type="application/json" id="restoreExportDetails">@Json.Serialize(new { orderId = Model.FailedOrderId, orderCode = Model.FailedOrderCode, error = Model.DetailsError, rows = Model.FailedDetails })</script>
 }
 
 <div id="addExportDetailsModal" class="modal-overlay">
-    <div class="modal-container" style="max-width: 880px;">
+    <div class="modal-container" style="max-width: 920px;">
         <div class="modal-header">
             <h3>Thêm chi tiết phiếu xuất <span id="addExportDetailsCodeLabel" class="font-mono"></span></h3>
             <button type="button" class="modal-close" onclick="closeDraftModal('addExportDetailsModal')">&times;</button>
@@ -17,7 +17,9 @@
             @Html.AntiForgeryToken()
             <input type="hidden" id="addExportDetailsOrderId" name="id" />
             <div class="modal-body">
-                <div id="exportDetailsServerError" class="text-danger" role="alert"></div>
+                <div id="exportDetailsServerError" class="order-server-error text-danger" role="alert"></div>
+                <div id="exportDetailsStockWarning" class="order-stock-warning" role="status" aria-live="polite"></div>
+                <div id="exportDetailsExistingNote" class="order-existing-note"></div>
                 <div class="order-details-toolbar">
                     <span style="font-size: 13px; color: #64748b;">
                         @if (canEditExportPrice)
@@ -38,11 +40,16 @@
                     <option value="">-- Chọn sản phẩm --</option>
                     @foreach (var product in Model.ActiveProducts)
                     {
-                        var hasStock = Model.ProductStocks.TryGetValue(product.Id, out var stock);
+                        var availableStock = Model.GetAvailableStock(product);
+                        var stockSuffix = availableStock.HasValue
+                            ? $" — Tồn: {availableStock.Value:N0}"
+                            : " — Chưa có dữ liệu tồn";
                         <option value="@product.Id" disabled="@(product.Status != "ACTIVE")"
+                                data-name="@product.Name"
                                 data-export="@product.ExportPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                                data-stock="@(hasStock ? stock.ToString() : "")">
-                            @product.Name (@product.Sku)@(product.Status != "ACTIVE" ? " — Ngừng kinh doanh" : hasStock ? $" — Tồn: {stock:N0}" : "")
+                                data-has-stock="@(availableStock.HasValue ? "true" : "false")"
+                                data-stock="@(availableStock.HasValue ? availableStock.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")">
+                            @product.Name (@product.Sku)@stockSuffix@(product.Status != "ACTIVE" ? " — Ngừng kinh doanh" : "")
                         </option>
                     }
                 </template>
@@ -52,10 +59,10 @@
                         <thead>
                             <tr>
                                 <th style="min-width: 240px;">SẢN PHẨM <span class="required">*</span></th>
-                                <th style="width: 120px;">TỒN KHẢ DỤNG</th>
-                                <th style="width: 115px;">SỐ LƯỢNG <span class="required">*</span></th>
+                                <th style="width: 145px;">TỒN KHẢ DỤNG</th>
+                                <th style="width: 125px;">SỐ LƯỢNG <span class="required">*</span></th>
                                 <th style="width: 145px;">ĐƠN GIÁ <span class="required">*</span></th>
-                                <th style="width: 130px;">THÀNH TIỀN</th>
+                                <th style="width: 125px;">THÀNH TIỀN</th>
                                 <th style="width: 48px;"></th>
                             </tr>
                         </thead>

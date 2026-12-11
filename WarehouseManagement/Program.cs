@@ -26,6 +26,8 @@ builder.Services.AddScoped<IProductStore, ProductRepository>();
 builder.Services.AddScoped<ProductService>();
 builder.Services.AddScoped<IExpiryAlertStore, ExpiryAlertRepository>();
 builder.Services.AddScoped<ExpiryAlertService>();
+builder.Services.AddScoped<IInventoryStore, InventoryRepository>();
+builder.Services.AddScoped<InventoryService>();
 builder.Services.AddScoped<OrderRepository>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<ISupplierStore, SupplierRepository>();

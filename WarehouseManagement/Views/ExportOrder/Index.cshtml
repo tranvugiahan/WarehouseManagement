@@ -1,6 +1,7 @@
 @model WarehouseManagement.Models.ExportOrderPageViewModel
 @{
     ViewData["Title"] = "Phiếu Xuất Giao Hàng";
+    var canApproveExport = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
 }
 
 @section Styles {
@@ -17,8 +18,8 @@
     </button>
 </div>
 
-@if (TempData["SuccessMessage"] is string success) { <p role="status" style="margin-bottom: 12px; color: #15803d; font-weight: 500;">@success</p> }
-@if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger" style="margin-bottom: 12px; color: #dc2626; font-weight: 500;">@error</p> }
+@if (TempData["SuccessMessage"] is string success) { <p role="status" class="order-feedback-banner is-success">@success</p> }
+@if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger order-feedback-banner is-error">@error</p> }
 
 <div class="card toolbar-card">
     <div class="toolbar">
@@ -105,6 +106,15 @@
                                 <button type="button" class="btn-action delete" title="Xóa phiếu nháp" onclick="openDeleteExportDraftModal(this)">
                                     <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
                                 </button>
+                            }
+                            @if (status == "PENDING" && canApproveExport)
+                            {
+                                <form asp-controller="ExportOrder" asp-action="Approve" asp-route-id="@order.Id" method="post" class="inline-action-form" data-code="@order.Code" onsubmit="return confirmApproveOrder(this.dataset.code)">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn-action approve" title="Duyệt phiếu xuất" aria-label="Duyệt phiếu @order.Code">
+                                        <i class="fa-solid fa-circle-check" style="color:#16a34a;"></i>
+                                    </button>
+                                </form>
                             }
                             <a asp-controller="ExportOrder" asp-action="StatusHistory" asp-route-id="@order.Id" class="btn-action" title="Xem lịch sử trạng thái" aria-label="Lịch sử trạng thái @order.Code">
                                 <i class="fa-solid fa-clock-rotate-left" style="color:#6366f1;"></i>
@@ -206,14 +216,20 @@
                 <div class="form-row">
                     <div class="form-group flex-2">
                         <label for="editExportProduct" class="form-label">Sản phẩm xuất kho <span class="required">*</span></label>
-                        <select id="editExportProduct" name="ProductName" class="form-select" onchange="updateExportAvailableStock(this); clearDraftFieldError(this);">
+                        <select id="editExportProduct" name="ProductName" class="form-select" onchange="updateExportAvailableStock(this, 'editExportAvailableStock'); clearDraftFieldError(this);">
                             <option value="">-- Chọn sản phẩm --</option>
                             @foreach (var product in Model.ActiveProducts)
                             {
-                                <option value="@product.Name" disabled="@(product.Status != "ACTIVE")">@product.Name (@product.Sku)@(product.Status != "ACTIVE" ? " — Ngừng kinh doanh" : "")</option>
+                                var availableStock = Model.GetAvailableStock(product);
+                                <option value="@product.Name"
+                                        disabled="@(product.Status != "ACTIVE")"
+                                        data-has-stock="@(availableStock.HasValue ? "true" : "false")"
+                                        data-stock="@(availableStock.HasValue ? availableStock.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")">
+                                    @product.Name (@product.Sku)@(product.Status != "ACTIVE" ? " — Ngừng kinh doanh" : "")
+                                </option>
                             }
                         </select>
-                        <small class="text-muted d-block">Tồn kho sẽ được kiểm tra khi lưu.</small>
+                        <small class="text-muted d-block" id="editExportAvailableStock">Chọn sản phẩm để xem tồn khả dụng.</small>
                         <small class="text-danger field-error d-block" id="editExportProductError"></small>
                     </div>
                     <div class="form-group flex-1">

@@ -1,6 +1,7 @@
 @model WarehouseManagement.Models.ExportOrderPageViewModel
 @{
     ViewData["Title"] = "Phiếu xuất hủy";
+    var canApproveExport = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
 }
 
 @section Styles {
@@ -17,8 +18,8 @@
     </button>
 </div>
 
-@if (TempData["SuccessMessage"] is string success) { <p role="status" style="margin-bottom: 12px; color: #15803d; font-weight: 500;">@success</p> }
-@if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger" style="margin-bottom: 12px; color: #dc2626; font-weight: 500;">@error</p> }
+@if (TempData["SuccessMessage"] is string success) { <p role="status" class="order-feedback-banner is-success">@success</p> }
+@if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger order-feedback-banner is-error">@error</p> }
 
 <div class="card toolbar-card">
     <div class="toolbar">
@@ -121,6 +122,15 @@
                                     <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
                                 </button>
                             }
+                            @if (status == "PENDING" && canApproveExport)
+                            {
+                                <form asp-controller="ExportOrder" asp-action="Approve" asp-route-id="@order.Id" method="post" class="inline-action-form" data-code="@order.Code" onsubmit="return confirmApproveOrder(this.dataset.code)">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn-action approve" title="Duyệt phiếu xuất" aria-label="Duyệt phiếu @order.Code">
+                                        <i class="fa-solid fa-circle-check" style="color:#16a34a;"></i>
+                                    </button>
+                                </form>
+                            }
                             <a asp-controller="ExportOrder" asp-action="StatusHistory" asp-route-id="@order.Id" class="btn-action" title="Xem lịch sử trạng thái" aria-label="Lịch sử trạng thái @order.Code">
                                 <i class="fa-solid fa-clock-rotate-left" style="color:#6366f1;"></i>
                             </a>
@@ -222,13 +232,20 @@
 
                 <div class="form-group">
                     <label for="editDamagedProduct" class="form-label">Sản phẩm <span class="required">*</span></label>
-                    <select id="editDamagedProduct" name="ProductName" class="form-select" onchange="clearDraftFieldError(this)">
+                    <select id="editDamagedProduct" name="ProductName" class="form-select" onchange="updateExportAvailableStock(this, 'editDamagedAvailableStock'); clearDraftFieldError(this);">
                         <option value="">-- Chọn mặt hàng --</option>
                         @foreach (var product in Model.ActiveProducts)
                         {
-                            <option value="@product.Name" disabled="@(product.Status != "ACTIVE")">@product.Name (@product.Sku)@(product.Status != "ACTIVE" ? " — Ngừng kinh doanh" : "")</option>
+                            var availableStock = Model.GetAvailableStock(product);
+                            <option value="@product.Name"
+                                    disabled="@(product.Status != "ACTIVE")"
+                                    data-has-stock="@(availableStock.HasValue ? "true" : "false")"
+                                    data-stock="@(availableStock.HasValue ? availableStock.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")">
+                                @product.Name (@product.Sku)@(product.Status != "ACTIVE" ? " — Ngừng kinh doanh" : "")
+                            </option>
                         }
                     </select>
+                    <small class="text-muted d-block" id="editDamagedAvailableStock">Chọn sản phẩm để xem tồn khả dụng.</small>
                     <small class="text-danger field-error d-block" id="editDamagedProductError"></small>
                 </div>
 

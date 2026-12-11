@@ -1,15 +1,26 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WarehouseManagement.Models.Requests;
 using WarehouseManagement.Services;
 
 namespace WarehouseManagement.Controllers;
 
 [Authorize(AuthenticationSchemes = "MvcCookie")]
-public class InventoryController(ExpiryAlertService alerts) : Controller
+public class InventoryController(ExpiryAlertService alerts, InventoryService inventory) : Controller
 {
-    public async Task<IActionResult> Index(string? filter)
+    private bool HasFilterBindingError(params string[] keys) =>
+        keys.Any(key => ModelState.TryGetValue(key, out var entry) && entry.Errors.Count > 0);
+
+    public async Task<IActionResult> Index(
+        string? filter = null,
+        [FromQuery] InventoryFilterRequest? inventoryFilter = null)
     {
         Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
-        return View(await alerts.GetPageAsync(filter));
+        var expiryPage = await alerts.GetPageAsync(filter);
+        var hasInvalidInventoryFilter = HasFilterBindingError(
+            nameof(InventoryFilterRequest.ProductId),
+            nameof(InventoryFilterRequest.CategoryId));
+        var model = await inventory.BuildPageModelAsync(expiryPage, inventoryFilter, hasInvalidInventoryFilter);
+        return View(model);
     }
 }

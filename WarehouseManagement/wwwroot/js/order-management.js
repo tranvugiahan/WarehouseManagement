@@ -338,6 +338,157 @@
         }
     }
 
+    window.openCreateImportModal = function (defaultDate) {
+        setModalError('createImportError', '');
+        const supplierEl = document.getElementById('createImportSupplier');
+        if (supplierEl) supplierEl.value = '';
+        const dateEl = document.getElementById('createImportDate');
+        if (dateEl && defaultDate) dateEl.value = defaultDate;
+        const linesEl = document.getElementById('createImportLines');
+        if (linesEl) linesEl.innerHTML = '';
+        window.openOrderModal('createImportModal');
+    };
+
+    window.submitCreateImportForm = function (event) {
+        event.preventDefault();
+        const form = event.target;
+        setModalError('createImportError', '');
+
+        const supplierId = (document.getElementById('createImportSupplier')?.value || '').trim();
+        if (!supplierId) {
+            setModalError('createImportError', 'Vui lòng chọn nhà cung cấp.');
+            return false;
+        }
+
+        const importDate = (document.getElementById('createImportDate')?.value || '').trim();
+        if (!importDate) {
+            setModalError('createImportError', 'Vui lòng chọn ngày nhập.');
+            return false;
+        }
+
+        if (!validateDetailLines('createImportLines', 'import', 'createImportError')) {
+            return false;
+        }
+
+        submitWithModalErrors(form, 'createImportError');
+        return false;
+    };
+
+    window.openEditImportDraftModal = function (triggerEl) {
+        const row = triggerEl?.closest('tr[data-id]');
+        if (!row) return;
+        setModalError('editImportError', '');
+        const id = row.dataset.id || '';
+        const extra = getOrderExtra(id) || {};
+
+        const idInput = document.getElementById('editImportId');
+        if (idInput) idInput.value = id;
+
+        const codeLabel = document.getElementById('editImportCodeLabel');
+        if (codeLabel) codeLabel.textContent = row.dataset.code || '';
+
+        const supplierSelect = document.getElementById('editImportSupplier');
+        if (supplierSelect) supplierSelect.value = row.dataset.supplierId || extra.supplierId || '';
+
+        const dateInput = document.getElementById('editImportDate');
+        if (dateInput) dateInput.value = row.dataset.date || '';
+
+        const container = document.getElementById('editImportDetailsContainer');
+        if (container) {
+            container.innerHTML = '';
+            const details = extra.details || extra.items || [];
+            details.forEach((d, idx) => {
+                const lineId = d.id ?? d.Id ?? '';
+                const pid = d.productId ?? d.ProductId ?? '';
+                const qty = d.quantity ?? d.Quantity ?? 1;
+                const price = d.unitPrice ?? d.UnitPrice ?? 0;
+                const mfgRaw = d.manufacturingDate ?? d.ManufacturingDate ?? '';
+                const expRaw = d.expiryDate ?? d.ExpiryDate ?? '';
+                const mfg = String(mfgRaw).slice(0, 10);
+                const exp = String(expRaw).slice(0, 10);
+
+                const div = document.createElement('div');
+                div.className = 'detail-line-row';
+                div.style.cssText = 'border:1px solid #e2e8f0; border-radius:8px; padding:12px; margin-bottom:10px; background:#f8fafc;';
+                div.innerHTML = `
+                    <input type="hidden" name="Details[${idx}].Id" value="${escapeHtml(lineId)}" />
+                    <div class="form-row" style="margin-bottom:10px;">
+                        <div class="form-group flex-2">
+                            <label class="form-label">Sản phẩm</label>
+                            <select class="form-select detail-product" disabled>
+                                ${buildProductOptionsHtml('import', pid)}
+                            </select>
+                        </div>
+                        <div class="form-group flex-1">
+                            <label class="form-label">Số lượng <span class="required">*</span></label>
+                            <input type="number" class="form-input detail-qty" name="Details[${idx}].Quantity" min="1" step="1" value="${escapeHtml(qty)}" />
+                        </div>
+                        <div class="form-group flex-1">
+                            <label class="form-label">Đơn giá nhập <span class="required">*</span></label>
+                            <input type="number" class="form-input detail-price" name="Details[${idx}].UnitPrice" min="0" step="0.01" value="${escapeHtml(price)}" />
+                        </div>
+                    </div>
+                    <div class="form-row" style="align-items:flex-end; margin-bottom:0;">
+                        <div class="form-group flex-1">
+                            <label class="form-label">Ngày sản xuất (NSX)</label>
+                            <input type="date" class="form-input detail-mfg" name="Details[${idx}].ManufacturingDate" value="${escapeHtml(mfg)}" />
+                        </div>
+                        <div class="form-group flex-1">
+                            <label class="form-label">Hạn sử dụng (HSD)</label>
+                            <input type="date" class="form-input detail-exp" name="Details[${idx}].ExpiryDate" value="${escapeHtml(exp)}" />
+                        </div>
+                    </div>`;
+                container.appendChild(div);
+            });
+        }
+
+        window.openOrderModal('editImportModal');
+    };
+
+    window.submitEditImportForm = function (event) {
+        event.preventDefault();
+        const form = event.target;
+        setModalError('editImportError', '');
+
+        const supplierId = (document.getElementById('editImportSupplier')?.value || '').trim();
+        if (!supplierId) {
+            setModalError('editImportError', 'Vui lòng chọn nhà cung cấp.');
+            return false;
+        }
+
+        const importDate = (document.getElementById('editImportDate')?.value || '').trim();
+        if (!importDate) {
+            setModalError('editImportError', 'Vui lòng chọn ngày nhập.');
+            return false;
+        }
+
+        const rows = Array.from(document.querySelectorAll('#editImportDetailsContainer .detail-line-row'));
+        for (let i = 0; i < rows.length; i++) {
+            const row = rows[i];
+            const qty = Number(row.querySelector('.detail-qty')?.value);
+            const priceRaw = row.querySelector('.detail-price')?.value;
+            const price = Number(priceRaw);
+            const mfg = row.querySelector('.detail-mfg')?.value || '';
+            const exp = row.querySelector('.detail-exp')?.value || '';
+
+            if (!Number.isInteger(qty) || qty <= 0) {
+                setModalError('editImportError', `Dòng ${i + 1}: Số lượng phải là số nguyên lớn hơn 0.`);
+                return false;
+            }
+            if (priceRaw === '' || !Number.isFinite(price) || price < 0) {
+                setModalError('editImportError', `Dòng ${i + 1}: Đơn giá không hợp lệ.`);
+                return false;
+            }
+            if (mfg && exp && exp <= mfg) {
+                setModalError('editImportError', `Dòng ${i + 1}: Hạn sử dụng (HSD) phải lớn hơn Ngày sản xuất (NSX).`);
+                return false;
+            }
+        }
+
+        submitWithModalErrors(form, 'editImportError');
+        return false;
+    };
+
     window.openCreateExportModal = function (defaultDate, defaultType) {
         setModalError('createExportError', '');
         const typeEl = document.getElementById('createExportType');
@@ -452,17 +603,17 @@
                     <div class="form-row" style="align-items:flex-end; margin-bottom:6px;">
                         <div class="form-group flex-2">
                             <label class="form-label">Sản phẩm</label>
-                            <select class="form-select detail-product" data-field="ProductId" onchange="onDetailProductChange(this, 'export')">
+                            <select class="form-select detail-product" disabled>
                                 ${buildProductOptionsHtml('export', pid)}
                             </select>
                         </div>
                         <div class="form-group flex-1">
                             <label class="form-label">Số lượng <span class="required">*</span></label>
-                            <input type="number" class="form-input detail-qty" name="Details[${idx}].Quantity" data-field="Quantity" min="1" step="1" value="${escapeHtml(qty)}" oninput="onExportQtyChange(this)" />
+                            <input type="number" class="form-input detail-qty" name="Details[${idx}].Quantity" min="1" step="1" value="${escapeHtml(qty)}" oninput="onExportQtyChange(this)" />
                         </div>
                         <div class="form-group flex-1">
                             <label class="form-label">Đơn giá xuất</label>
-                            <input type="number" class="form-input detail-price" name="Details[${idx}].UnitPrice" data-field="UnitPrice" min="0" step="0.01" value="${escapeHtml(price)}" ${canManage ? '' : 'readonly style="background:#e2e8f0;"'} />
+                            <input type="number" class="form-input detail-price" name="Details[${idx}].UnitPrice" min="0" step="0.01" value="${escapeHtml(price)}" ${canManage ? '' : 'readonly style="background:#e2e8f0;"'} />
                         </div>
                     </div>
                     <div class="stock-availability-hint" style="font-size:12.5px; color:#64748b;">Tồn khả dụng: —</div>`;
@@ -493,8 +644,36 @@
             }
         }
 
-        if (!validateDetailLines('editExportDetailsContainer', 'export', 'editExportError')) {
-            return false;
+        const rows = Array.from(document.querySelectorAll('#editExportDetailsContainer .detail-line-row'));
+        const productsMap = getProductsMap();
+        const exportTotals = new Map();
+
+        for (let i = 0; i < rows.length; i++) {
+            const row = rows[i];
+            const productId = row.querySelector('.detail-product')?.value || '';
+            const qty = Number(row.querySelector('.detail-qty')?.value);
+            const priceRaw = row.querySelector('.detail-price')?.value;
+            const price = Number(priceRaw);
+
+            if (!Number.isInteger(qty) || qty <= 0) {
+                setModalError('editExportError', `Dòng ${i + 1}: Số lượng phải là số nguyên lớn hơn 0.`);
+                return false;
+            }
+            if (priceRaw === '' || !Number.isFinite(price) || price < 0) {
+                setModalError('editExportError', `Dòng ${i + 1}: Đơn giá không hợp lệ.`);
+                return false;
+            }
+
+            if (productId) {
+                const product = productsMap.get(String(productId));
+                const nextTotal = (exportTotals.get(String(productId)) || 0) + qty;
+                exportTotals.set(String(productId), nextTotal);
+                const stock = Number(product?.availableStock ?? 0);
+                if (nextTotal > stock) {
+                    setModalError('editExportError', `Không đủ tồn kho cho "${product?.name || ''}": tổng xuất ${nextTotal} vượt quá tồn kho khả dụng (${stock}).`);
+                    return false;
+                }
+            }
         }
 
         submitWithModalErrors(form, 'editExportError');

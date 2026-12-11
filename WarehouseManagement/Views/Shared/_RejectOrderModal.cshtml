@@ -1,0 +1,25 @@
+@model string
+
+<div id="rejectOrderModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 540px;">
+        <div class="modal-header">
+            <h3>Từ chối phiếu <span id="rejectOrderCode" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('rejectOrderModal')" aria-label="Đóng">&times;</button>
+        </div>
+        <form id="rejectOrderForm" asp-controller="@Model" asp-action="Reject"
+              method="post" novalidate onsubmit="return validateRejectOrderForm()">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" />
+            <div class="modal-body">
+                <label for="rejectOrderReason" class="form-label">Lý do từ chối <span class="required">*</span></label>
+                <textarea id="rejectOrderReason" name="reason" class="form-input" rows="3" maxlength="500" required
+                          aria-describedby="rejectOrderReasonError" oninput="validateRejectOrderForm()"></textarea>
+                <small id="rejectOrderReasonError" class="text-danger validation-error" aria-live="polite"></small>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('rejectOrderModal')">Hủy</button>
+                <button type="submit" class="btn btn-danger">Xác nhận từ chối</button>
+            </div>
+        </form>
+    </div>
+</div>

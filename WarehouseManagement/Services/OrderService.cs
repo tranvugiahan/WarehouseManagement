@@ -45,7 +45,20 @@ public sealed class OrderService(OrderRepository orders)
 
     public Task<List<VImportOrderTotal>> GetImportTotalsAsync() => orders.GetImportTotalsAsync();
 
+    public Task<List<ProductImportHistoryItem>> GetProductImportHistoryAsync(int productId, string status) =>
+        orders.GetProductImportHistoryAsync(productId, status);
+
     public Task<List<VExportOrderTotal>> GetExportTotalsAsync(bool damaged) => orders.GetExportTotalsAsync(damaged);
+
+    public Task<Dictionary<int, int>> GetProductStocksAsync(int[] productIds) =>
+        orders.GetProductStocksAsync(productIds);
+
+    public Task<List<ImportOrder>> GetImportDraftsAsync(int[] ids) => orders.GetImportDraftsAsync(ids);
+
+    public Task<List<ExportOrder>> GetExportDraftsAsync(int[] ids) => orders.GetExportDraftsAsync(ids);
+
+    public Task<List<int>> GetDraftIdsWithHistoryAsync(int[] ids, bool isImport) =>
+        orders.GetDraftIdsWithHistoryAsync(ids, isImport);
 
     private static bool TryGetUser(ClaimsPrincipal user, out int id) =>
         int.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out id) && id > 0 &&
@@ -149,19 +162,26 @@ public sealed class OrderService(OrderRepository orders)
         return orders.DeleteDraftAsync(id, isImport, user.IsInRole("ADMIN") || user.IsInRole("MANAGER"));
     }
 
-    public Task<UpdateOrderResult> UpdateImportAsync(int id, UpdateImportOrderRequest request, ClaimsPrincipal user)
+    public Task<UpdateOrderResult> UpdateImportAsync(int id, UpdateImportOrderRequest request, ClaimsPrincipal user, IDictionary<string, string> errors)
     {
         if (!TryGetUser(user, out _)) return Task.FromResult(UpdateOrderResult.Forbidden);
         if (id <= 0) return Task.FromResult(UpdateOrderResult.NotFound);
         if (request.ImportDate is null || request.SupplierId <= 0 || request.Details is null ||
-            request.Details.Any(d => d.Id <= 0 || d.Quantity <= 0 || d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m ||
-                (d.ExpiryDate.HasValue && d.ManufacturingDate.HasValue && d.ExpiryDate <= d.ManufacturingDate)) ||
+            request.Details.Any(d => d.Id <= 0 || d.Quantity <= 0 || d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m) ||
             request.Details.Select(d => d.Id).Distinct().Count() != request.Details.Count)
             return Task.FromResult(UpdateOrderResult.Invalid);
-        return orders.UpdateImportAsync(id, request);
+        for (var i = 0; i < request.Details.Count; i++)
+        {
+            var detail = request.Details[i];
+            if (detail.ExpiryDate.HasValue && detail.ManufacturingDate.HasValue && detail.ExpiryDate <= detail.ManufacturingDate)
+                errors[$"Details[{i}].ExpiryDate"] = "Hạn sử dụng phải sau ngày sản xuất.";
+        }
+        return errors.Count == 0
+            ? orders.UpdateImportAsync(id, request, errors)
+            : Task.FromResult(UpdateOrderResult.Invalid);
     }
 
-    public Task<UpdateOrderResult> UpdateExportAsync(int id, UpdateExportOrderRequest request, ClaimsPrincipal user)
+    public Task<UpdateOrderResult> UpdateExportAsync(int id, UpdateExportOrderRequest request, ClaimsPrincipal user, IDictionary<string, string> errors)
     {
         if (!TryGetUser(user, out _)) return Task.FromResult(UpdateOrderResult.Forbidden);
         if (id <= 0) return Task.FromResult(UpdateOrderResult.NotFound);
@@ -169,7 +189,7 @@ public sealed class OrderService(OrderRepository orders)
             request.Details.Any(d => d.Id <= 0 || d.Quantity <= 0 || d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m) ||
             request.Details.Select(d => d.Id).Distinct().Count() != request.Details.Count)
             return Task.FromResult(UpdateOrderResult.Invalid);
-        return orders.UpdateExportAsync(id, request, user.IsInRole("ADMIN") || user.IsInRole("MANAGER"));
+        return orders.UpdateExportAsync(id, request, user.IsInRole("ADMIN") || user.IsInRole("MANAGER"), errors);
     }
 
     public Task<AddDetailsResult> AddImportDetailsAsync(int id, AddImportDetailsRequest request, ClaimsPrincipal user)

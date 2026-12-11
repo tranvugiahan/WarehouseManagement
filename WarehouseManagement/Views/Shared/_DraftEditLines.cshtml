@@ -1,0 +1,38 @@
+@model bool
+
+<div data-edit-lines></div>
+<template data-edit-line-template>
+    <fieldset>
+        <legend class="form-label" data-product-label></legend>
+        <input type="hidden" data-field="Id" />
+        <small class="text-danger validation-error" data-error="Id"></small>
+        <div class="form-row">
+            <label class="form-group flex-1">
+                Số lượng
+                <input type="number" class="form-input" data-field="Quantity" min="1" step="1" required />
+                <small class="text-danger validation-error" data-error="Quantity"></small>
+            </label>
+            <label class="form-group flex-1">
+                Đơn giá
+                <input type="number" class="form-input" data-field="UnitPrice" min="0" max="9999999999999.99"
+                       step="any" required readonly="@(!Model && !User.IsInRole("ADMIN") && !User.IsInRole("MANAGER"))" />
+                <small class="text-danger validation-error" data-error="UnitPrice"></small>
+            </label>
+        </div>
+        @if (Model)
+        {
+            <div class="form-row">
+                <label class="form-group flex-1">
+                    NSX
+                    <input type="date" class="form-input" data-field="ManufacturingDate" />
+                    <small class="text-danger validation-error" data-error="ManufacturingDate"></small>
+                </label>
+                <label class="form-group flex-1">
+                    HSD
+                    <input type="date" class="form-input" data-field="ExpiryDate" />
+                    <small class="text-danger validation-error" data-error="ExpiryDate"></small>
+                </label>
+            </div>
+        }
+    </fieldset>
+</template>

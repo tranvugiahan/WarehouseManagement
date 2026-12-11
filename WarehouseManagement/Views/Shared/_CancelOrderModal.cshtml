@@ -1,0 +1,26 @@
+@model string
+
+<div id="cancelOrderModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 540px;">
+        <div class="modal-header">
+            <h3>Hủy phiếu <span id="cancelOrderCode" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('cancelOrderModal')" aria-label="Đóng">&times;</button>
+        </div>
+        <form id="cancelOrderForm" asp-controller="@Model" asp-action="Cancel"
+              method="post" novalidate onsubmit="return validateCancelOrderForm()">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" />
+            <div class="modal-body">
+                <p>Hủy phiếu sẽ hoàn tác thay đổi tồn kho đã ghi nhận khi duyệt.</p>
+                <label for="cancelOrderReason" class="form-label">Lý do hủy <span class="required">*</span></label>
+                <textarea id="cancelOrderReason" name="reason" class="form-input" rows="3" maxlength="500" required
+                          aria-describedby="cancelOrderReasonError" oninput="validateCancelOrderForm()"></textarea>
+                <small id="cancelOrderReasonError" class="text-danger validation-error" aria-live="polite"></small>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('cancelOrderModal')">Quay lại</button>
+                <button type="submit" class="btn btn-danger">Xác nhận hủy phiếu</button>
+            </div>
+        </form>
+    </div>
+</div>

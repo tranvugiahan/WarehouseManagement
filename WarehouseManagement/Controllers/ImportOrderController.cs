@@ -18,6 +18,10 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
             ActiveSuppliers = (await suppliers.GetAllAsync()).Where(s => s.Status == "ACTIVE").ToList(),
             ActiveProducts = (await products.GetAllAsync()).OrderBy(p => p.Status != "ACTIVE").ThenBy(p => p.Name).ToList()
         };
+        var draftIds = model.Orders.Where(order => order.Status == "DRAFT").Select(order => order.Id).ToArray();
+        model.Drafts = await orders.GetImportDraftsAsync(draftIds);
+        var withHistory = await orders.GetDraftIdsWithHistoryAsync(draftIds, isImport: true);
+        model.DeletableDraftIds = model.Drafts.Select(order => order.Id).Except(withHistory).ToHashSet();
         return model;
     }
 
@@ -57,6 +61,10 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
                 if (model.SelectedProduct is null)
                 {
                     model.ErrorMessage = "Không tìm thấy sản phẩm cần tra cứu.";
+                }
+                else
+                {
+                    model.History = await orders.GetProductImportHistoryAsync(productId.Value, normalizedStatus);
                 }
             }
         }
@@ -185,14 +193,48 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
     [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
     public async Task<IActionResult> Update(int id, UpdateImportOrderRequest request)
     {
-        if (!ModelState.IsValid) return BadRequest(ModelState);
-        var result = await orders.UpdateImportAsync(id, request, User);
+        if (!ModelState.IsValid) return await ShowUpdateErrorAsync(id);
+
+        var errors = new Dictionary<string, string>();
+        var result = await orders.UpdateImportAsync(id, request, User, errors);
         if (result == UpdateOrderResult.Forbidden) return Forbid();
-        if (result == UpdateOrderResult.NotFound) return NotFound();
-        if (result == UpdateOrderResult.Invalid) return BadRequest("Thông tin phiếu hoặc chi tiết không hợp lệ.");
-        TempData[result == UpdateOrderResult.Updated ? "SuccessMessage" : "ErrorMessage"] =
-            result == UpdateOrderResult.Updated ? "Đã cập nhật phiếu nhập Nháp." : "Chỉ được sửa phiếu Nháp.";
-        return RedirectToAction(nameof(Index));
+        if (result is UpdateOrderResult.NotDraft or UpdateOrderResult.NotFound)
+        {
+            TempData["ErrorMessage"] = "Phiếu đã đổi trạng thái hoặc không còn tồn tại.";
+            return RedirectToAction(nameof(Index));
+        }
+        if (result == UpdateOrderResult.Updated)
+        {
+            TempData["SuccessMessage"] = "Đã cập nhật phiếu nhập Nháp.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        foreach (var (field, message) in errors)
+            ModelState.AddModelError(field, message);
+        if (errors.Count == 0)
+            ModelState.AddModelError(string.Empty, "Thông tin phiếu hoặc chi tiết không hợp lệ.");
+        return await ShowUpdateErrorAsync(id);
+    }
+
+    private async Task<IActionResult> ShowUpdateErrorAsync(int id)
+    {
+        var model = await BuildPageModelAsync();
+        if (!model.Drafts.Any(order => order.Id == id))
+        {
+            TempData["ErrorMessage"] = "Phiếu đã đổi trạng thái hoặc không còn tồn tại.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        ViewData["RestoreDraftEdit"] = new
+        {
+            orderId = id,
+            values = ModelState.Where(field => field.Value?.AttemptedValue is not null)
+                .ToDictionary(field => field.Key, field => field.Value!.AttemptedValue),
+            errors = ModelState.Where(field => field.Value?.Errors.Count > 0)
+                .ToDictionary(field => field.Key, field => field.Value!.Errors.Select(error =>
+                    string.IsNullOrWhiteSpace(error.ErrorMessage) ? "Giá trị không hợp lệ." : error.ErrorMessage).ToArray())
+        };
+        return View("Index", model);
     }
 
     [HttpPost]
@@ -202,9 +244,10 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
     {
         var result = await orders.DeleteDraftAsync(id, User, true);
         if (result == DeleteOrderResult.Forbidden) return Forbid();
-        if (result == DeleteOrderResult.NotFound) return NotFound();
         TempData[result == DeleteOrderResult.Deleted ? "SuccessMessage" : "ErrorMessage"] =
-            result == DeleteOrderResult.Deleted ? "Đã xóa phiếu nhập Nháp." : "Chỉ được xóa phiếu Nháp chưa từng gửi duyệt.";
+            result == DeleteOrderResult.Deleted ? "Đã xóa phiếu nhập Nháp."
+            : result == DeleteOrderResult.NotFound ? "Phiếu không còn tồn tại."
+            : "Chỉ được xóa phiếu Nháp chưa từng gửi duyệt.";
         return RedirectToAction(nameof(Index));
     }
 

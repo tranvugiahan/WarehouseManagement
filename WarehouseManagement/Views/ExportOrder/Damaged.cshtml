@@ -1,5 +1,6 @@
 @model WarehouseManagement.Models.ExportOrderPageViewModel
 @{
+    var canReviewOrders = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
     ViewData["Title"] = "Phiếu xuất hủy";
 }
 
@@ -117,8 +118,38 @@
                                 <button type="button" class="btn-action edit" title="Sửa phiếu nháp" onclick="openEditDamagedDraftModal(this)">
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
-                                <button type="button" class="btn-action delete" title="Xóa phiếu nháp" onclick="openDeleteDamagedDraftModal(this)">
-                                    <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
+                                @if (Model.DeletableDraftIds.Contains(order.Id))
+                                {
+                                    <button type="button" class="btn-action delete" title="Xóa phiếu nháp" onclick="openDeleteDamagedDraftModal(this)">
+                                        <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
+                                    </button>
+                                }
+                            }
+                            @if (canReviewOrders && status == "PENDING")
+                            {
+                                <form asp-controller="ExportOrder" asp-action="Approve" asp-route-id="@order.Id"
+                                      method="post" class="inline-action-form" onsubmit="return confirm('Duyệt phiếu này?')">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn-action" title="Duyệt phiếu" aria-label="Duyệt phiếu @order.Code">
+                                        <i class="fa-solid fa-check"></i>
+                                    </button>
+                                </form>
+                            }
+                            @if (canReviewOrders && status == "REJECTED")
+                            {
+                                <form asp-controller="ExportOrder" asp-action="Reopen" asp-route-id="@order.Id"
+                                      method="post" class="inline-action-form" onsubmit="return confirm('Trả phiếu này về Nháp?')">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn-action" title="Trả về Nháp" aria-label="Trả phiếu @order.Code về Nháp">
+                                        <i class="fa-solid fa-rotate-left"></i>
+                                    </button>
+                                </form>
+                            }
+                            @if (canReviewOrders && status == "APPROVED")
+                            {
+                                <button type="button" class="btn-action delete" title="Hủy phiếu đã duyệt"
+                                        aria-label="Hủy phiếu @order.Code" onclick="openCancelOrderModal(this)">
+                                    <i class="fa-solid fa-ban"></i>
                                 </button>
                             }
                             <a asp-controller="ExportOrder" asp-action="StatusHistory" asp-route-id="@order.Id" class="btn-action" title="Xem lịch sử trạng thái" aria-label="Lịch sử trạng thái @order.Code">
@@ -192,6 +223,10 @@
 
 @await Html.PartialAsync("~/Views/ExportOrder/Partials/_AddExportDetailsModal.cshtml")
 @await Html.PartialAsync("~/Views/Shared/_OrderStatusHistoryModal.cshtml", Model.StatusHistory)
+@if (canReviewOrders)
+{
+    @await Html.PartialAsync("_CancelOrderModal", "ExportOrder")
+}
 
 <!-- MODAL SỬA PHIẾU HƯ HỎNG / HẾT HẠN NHÁP (UI-09) -->
 <div id="editDamagedModal" class="modal-overlay">
@@ -200,55 +235,22 @@
             <h3>Sửa phiếu hư hỏng / hết hạn nháp <span id="editDamagedCodeLabel" class="font-mono"></span></h3>
             <button type="button" class="modal-close" onclick="closeDraftModal('editDamagedModal')">&times;</button>
         </div>
-        <form id="editDamagedForm" method="post" asp-controller="ExportOrder" asp-action="EditDamagedDraft" novalidate onsubmit="return validateDamagedDraftForm(event)">
+        <form id="editDamagedForm" method="post" asp-controller="ExportOrder" asp-action="Update" data-draft-edit novalidate>
             @Html.AntiForgeryToken()
-            <input type="hidden" id="editDamagedId" name="Id" value="" />
+            <input type="hidden" name="id" />
             <div class="modal-body">
-                <div class="form-row">
-                    <div class="form-group flex-1">
-                        <label class="form-label">Trạng thái</label>
-                        <div><span class="status-badge status-draft">Nháp</span></div>
-                    </div>
-                    <div class="form-group flex-1">
-                        <label for="editDamagedType" class="form-label">Loại phiếu <span class="required">*</span></label>
-                        <select id="editDamagedType" name="Type" class="form-select" onchange="clearDraftFieldError(this)">
-                            <option value="">-- Chọn loại phiếu --</option>
-                            <option value="DAMAGE">Hư hỏng (DAMAGE)</option>
-                            <option value="EXPIRED">Hết hạn (EXPIRED)</option>
-                        </select>
-                        <small class="text-danger field-error d-block" id="editDamagedTypeError"></small>
-                    </div>
-                </div>
-
+                <div class="text-danger" data-form-error role="alert"></div>
                 <div class="form-group">
-                    <label for="editDamagedProduct" class="form-label">Sản phẩm <span class="required">*</span></label>
-                    <select id="editDamagedProduct" name="ProductName" class="form-select" onchange="clearDraftFieldError(this)">
-                        <option value="">-- Chọn mặt hàng --</option>
-                        @foreach (var product in Model.ActiveProducts)
-                        {
-                            <option value="@product.Name" disabled="@(product.Status != "ACTIVE")">@product.Name (@product.Sku)@(product.Status != "ACTIVE" ? " — Ngừng kinh doanh" : "")</option>
-                        }
-                    </select>
-                    <small class="text-danger field-error d-block" id="editDamagedProductError"></small>
+                    <label for="editDamagedDate" class="form-label">Ngày xuất</label>
+                    <input id="editDamagedDate" name="ExportDate" type="date" class="form-input" required />
+                    <small class="text-danger validation-error" data-error-for="ExportDate"></small>
                 </div>
-
-                <div class="form-row">
-                    <div class="form-group flex-1">
-                        <label for="editDamagedQuantity" class="form-label">Số lượng <span class="required">*</span></label>
-                        <input type="number" id="editDamagedQuantity" name="Quantity" class="form-input" min="1" step="1" oninput="clearDraftFieldError(this)" />
-                        <small class="text-danger field-error d-block" id="editDamagedQuantityError"></small>
-                    </div>
-                    <div class="form-group flex-1">
-                        <label for="editDamagedReason" class="form-label">Lý do <span class="required">*</span></label>
-                        <input type="text" id="editDamagedReason" name="Reason" class="form-input" oninput="clearDraftFieldError(this)" />
-                        <small class="text-danger field-error d-block" id="editDamagedReasonError"></small>
-                    </div>
-                </div>
-
                 <div class="form-group">
-                    <label for="editDamagedNote" class="form-label">Ghi chú xử lý</label>
-                    <textarea id="editDamagedNote" name="Note" class="form-input" rows="2"></textarea>
+                <label for="editDamagedReason" class="form-label">Lý do hư hỏng / hết hạn</label>
+                <input id="editDamagedReason" name="Reason" class="form-input" maxlength="500" required />
+                <small class="text-danger validation-error" data-error-for="Reason"></small>
                 </div>
+                <partial name="_DraftEditLines" model="false" />
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" onclick="closeDraftModal('editDamagedModal')">Hủy</button>
@@ -278,6 +280,26 @@
         </form>
     </div>
 </div>
+
+<script type="application/json" id="draftEditData">
+    @Json.Serialize(Model.Drafts.Select(order => new
+    {
+        id = order.Id,
+        code = order.Code,
+        exportDate = order.ExportDate,
+        destination = order.Destination,
+        reason = order.Reason,
+        details = order.ExportOrderDetails.OrderBy(line => line.Id).Select(line => new
+        {
+            id = line.Id, product = line.Product.Name, sku = line.Product.Sku,
+            quantity = line.Quantity, unitPrice = line.UnitPrice
+        })
+    }))
+</script>
+@if (ViewData["RestoreDraftEdit"] is { } editState)
+{
+    <script type="application/json" id="restoreDraftEdit">@Json.Serialize(editState)</script>
+}
 
 @section Scripts {
     <script src="~/js/draft-order-management.js" asp-append-version="true"></script>

@@ -6,6 +6,62 @@ function setOrderFieldError(input, errorEl, message) {
     }
 }
 
+function openRejectOrderModal(button) {
+    const row = button.closest('tr.order-row');
+    if (row?.dataset.status !== 'pending') return;
+
+    const form = document.getElementById('rejectOrderForm');
+    const reason = form.elements.namedItem('reason');
+    form.reset();
+    form.elements.namedItem('id').value = row.dataset.id;
+    document.getElementById('rejectOrderCode').textContent = row.dataset.code;
+    setOrderFieldError(reason, document.getElementById('rejectOrderReasonError'), '');
+    openDraftModal('rejectOrderModal');
+    reason.focus();
+}
+
+function validateRejectOrderForm() {
+    const reason = document.getElementById('rejectOrderReason');
+    const error = document.getElementById('rejectOrderReasonError');
+    const value = reason.value.trim();
+    let message = '';
+    if (!value) {
+        message = 'Vui lòng nhập lý do từ chối.';
+    } else if (value.length > 500) {
+        message = 'Lý do từ chối tối đa 500 ký tự.';
+    }
+    setOrderFieldError(reason, error, message);
+    return !message;
+}
+
+function openCancelOrderModal(button) {
+    const row = button.closest('tr.order-row');
+    if (row?.dataset.status !== 'approved') return;
+
+    const form = document.getElementById('cancelOrderForm');
+    const reason = form.elements.namedItem('reason');
+    form.reset();
+    form.elements.namedItem('id').value = row.dataset.id;
+    document.getElementById('cancelOrderCode').textContent = row.dataset.code;
+    setOrderFieldError(reason, document.getElementById('cancelOrderReasonError'), '');
+    openDraftModal('cancelOrderModal');
+    reason.focus();
+}
+
+function validateCancelOrderForm() {
+    const reason = document.getElementById('cancelOrderReason');
+    const error = document.getElementById('cancelOrderReasonError');
+    const value = reason.value.trim();
+    let message = '';
+    if (!value) {
+        message = 'Vui lòng nhập lý do hủy phiếu.';
+    } else if (value.length > 500) {
+        message = 'Lý do hủy tối đa 500 ký tự.';
+    }
+    setOrderFieldError(reason, error, message);
+    return !message;
+}
+
 function clearOrderFormErrors(container) {
     if (!container) return;
     container.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
@@ -333,7 +389,7 @@ function refreshExportStockBadges(tbodyId) {
 
         if (!Number.isFinite(stock) || stock <= 0 || requested > stock) {
             badge.classList.add('stock-low');
-            badge.textContent = requested > stock
+            badge.textContent = stock > 0 && requested > stock
                 ? formattedStock + ' (Vượt tồn)'
                 : '0 (Hết tồn)';
             badge.title = 'Tồn kho khả dụng: ' + formattedStock + ', tổng số lượng đang chọn: ' + requested.toLocaleString('vi-VN');

@@ -1,5 +1,6 @@
 @model WarehouseManagement.Models.ExportOrderPageViewModel
 @{
+    var canReviewOrders = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
     ViewData["Title"] = "Phiếu Xuất Giao Hàng";
 }
 
@@ -102,8 +103,42 @@
                                 <button type="button" class="btn-action edit" title="Sửa phiếu nháp" onclick="openEditExportDraftModal(this)">
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
-                                <button type="button" class="btn-action delete" title="Xóa phiếu nháp" onclick="openDeleteExportDraftModal(this)">
-                                    <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
+                                @if (Model.DeletableDraftIds.Contains(order.Id))
+                                {
+                                    <button type="button" class="btn-action delete" title="Xóa phiếu nháp" onclick="openDeleteExportDraftModal(this)">
+                                        <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
+                                    </button>
+                                }
+                            }
+                            @if (canReviewOrders && status == "PENDING")
+                            {
+                                <form asp-controller="ExportOrder" asp-action="Approve" asp-route-id="@order.Id"
+                                      method="post" class="inline-action-form" onsubmit="return confirm('Duyệt phiếu này?')">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn-action" title="Duyệt phiếu" aria-label="Duyệt phiếu @order.Code">
+                                        <i class="fa-solid fa-check"></i>
+                                    </button>
+                                </form>
+                                <button type="button" class="btn-action" title="Từ chối phiếu"
+                                        aria-label="Từ chối phiếu @order.Code" onclick="openRejectOrderModal(this)">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            }
+                            @if (canReviewOrders && status == "REJECTED")
+                            {
+                                <form asp-controller="ExportOrder" asp-action="Reopen" asp-route-id="@order.Id"
+                                      method="post" class="inline-action-form" onsubmit="return confirm('Trả phiếu này về Nháp?')">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn-action" title="Trả về Nháp" aria-label="Trả phiếu @order.Code về Nháp">
+                                        <i class="fa-solid fa-rotate-left"></i>
+                                    </button>
+                                </form>
+                            }
+                            @if (canReviewOrders && status == "APPROVED")
+                            {
+                                <button type="button" class="btn-action delete" title="Hủy phiếu đã duyệt"
+                                        aria-label="Hủy phiếu @order.Code" onclick="openCancelOrderModal(this)">
+                                    <i class="fa-solid fa-ban"></i>
                                 </button>
                             }
                             <a asp-controller="ExportOrder" asp-action="StatusHistory" asp-route-id="@order.Id" class="btn-action" title="Xem lịch sử trạng thái" aria-label="Lịch sử trạng thái @order.Code">
@@ -178,6 +213,11 @@
 
 @await Html.PartialAsync("~/Views/ExportOrder/Partials/_AddExportDetailsModal.cshtml")
 @await Html.PartialAsync("~/Views/Shared/_OrderStatusHistoryModal.cshtml", Model.StatusHistory)
+@if (canReviewOrders)
+{
+    @await Html.PartialAsync("_RejectOrderModal", "ExportOrder")
+    @await Html.PartialAsync("_CancelOrderModal", "ExportOrder")
+}
 
 <!-- MODAL SỬA PHIẾU XUẤT NHÁP (UI-08) -->
 <div id="editExportModal" class="modal-overlay">
@@ -186,47 +226,22 @@
             <h3>Sửa phiếu xuất giao hàng nháp <span id="editExportCodeLabel" class="font-mono"></span></h3>
             <button type="button" class="modal-close" onclick="closeDraftModal('editExportModal')">&times;</button>
         </div>
-        <form id="editExportForm" method="post" asp-controller="ExportOrder" asp-action="EditDraft" novalidate onsubmit="return validateExportDraftForm(event)">
+        <form id="editExportForm" method="post" asp-controller="ExportOrder" asp-action="Update" data-draft-edit novalidate>
             @Html.AntiForgeryToken()
-            <input type="hidden" id="editExportId" name="Id" value="" />
+            <input type="hidden" name="id" />
             <div class="modal-body">
-                <div asp-validation-summary="All" class="text-danger" role="alert"></div>
-                <div class="form-row">
-                    <div class="form-group flex-1">
-                        <label class="form-label">Trạng thái</label>
-                        <div><span class="status-badge status-draft">Nháp</span></div>
-                    </div>
-                    <div class="form-group flex-2">
-                        <label for="editExportDestination" class="form-label">Nơi nhận / Điểm giao hàng <span class="required">*</span></label>
-                        <input type="text" id="editExportDestination" name="Destination" class="form-input" oninput="clearDraftFieldError(this)" />
-                        <small class="text-danger field-error d-block" id="editExportDestinationError"></small>
-                    </div>
-                </div>
-
-                <div class="form-row">
-                    <div class="form-group flex-2">
-                        <label for="editExportProduct" class="form-label">Sản phẩm xuất kho <span class="required">*</span></label>
-                        <select id="editExportProduct" name="ProductName" class="form-select" onchange="updateExportAvailableStock(this); clearDraftFieldError(this);">
-                            <option value="">-- Chọn sản phẩm --</option>
-                            @foreach (var product in Model.ActiveProducts)
-                            {
-                                <option value="@product.Name" disabled="@(product.Status != "ACTIVE")">@product.Name (@product.Sku)@(product.Status != "ACTIVE" ? " — Ngừng kinh doanh" : "")</option>
-                            }
-                        </select>
-                        <small class="text-muted d-block">Tồn kho sẽ được kiểm tra khi lưu.</small>
-                        <small class="text-danger field-error d-block" id="editExportProductError"></small>
-                    </div>
-                    <div class="form-group flex-1">
-                        <label for="editExportQuantity" class="form-label">Số lượng xuất <span class="required">*</span></label>
-                        <input type="number" id="editExportQuantity" name="Quantity" class="form-input" min="1" step="1" oninput="clearDraftFieldError(this)" />
-                        <small class="text-danger field-error d-block" id="editExportQuantityError"></small>
-                    </div>
-                </div>
-
+                <div class="text-danger" data-form-error role="alert"></div>
                 <div class="form-group">
-                    <label for="editExportNote" class="form-label">Ghi chú vận chuyển</label>
-                    <input type="text" id="editExportNote" name="Note" class="form-input" />
+                    <label for="editExportDate" class="form-label">Ngày xuất</label>
+                    <input id="editExportDate" name="ExportDate" type="date" class="form-input" required />
+                    <small class="text-danger validation-error" data-error-for="ExportDate"></small>
                 </div>
+                <div class="form-group">
+                <label for="editExportDestination" class="form-label">Điểm giao hàng</label>
+                <input id="editExportDestination" name="Destination" class="form-input" maxlength="255" required />
+                <small class="text-danger validation-error" data-error-for="Destination"></small>
+                </div>
+                <partial name="_DraftEditLines" model="false" />
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" onclick="closeDraftModal('editExportModal')">Hủy</button>
@@ -256,6 +271,26 @@
         </form>
     </div>
 </div>
+
+<script type="application/json" id="draftEditData">
+    @Json.Serialize(Model.Drafts.Select(order => new
+    {
+        id = order.Id,
+        code = order.Code,
+        exportDate = order.ExportDate,
+        destination = order.Destination,
+        reason = order.Reason,
+        details = order.ExportOrderDetails.OrderBy(line => line.Id).Select(line => new
+        {
+            id = line.Id, product = line.Product.Name, sku = line.Product.Sku,
+            quantity = line.Quantity, unitPrice = line.UnitPrice
+        })
+    }))
+</script>
+@if (ViewData["RestoreDraftEdit"] is { } editState)
+{
+    <script type="application/json" id="restoreDraftEdit">@Json.Serialize(editState)</script>
+}
 
 @section Scripts {
     <script src="~/js/draft-order-management.js" asp-append-version="true"></script>

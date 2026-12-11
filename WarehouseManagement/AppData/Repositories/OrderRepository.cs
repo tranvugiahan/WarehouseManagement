@@ -27,6 +27,34 @@ public sealed class OrderRepository(WarehouseDbContext db)
     public Task<List<VImportOrderTotal>> GetImportTotalsAsync() =>
         db.VImportOrderTotals.AsNoTracking().OrderByDescending(o => o.Id).ToListAsync();
 
+    public Task<List<ProductImportHistoryItem>> GetProductImportHistoryAsync(int productId, string status)
+    {
+        var history = db.ImportOrderDetails.AsNoTracking().Where(detail => detail.ProductId == productId);
+        if (status.Length > 0)
+            history = history.Where(detail => detail.ImportOrder.Status == status);
+
+        return history
+            .OrderByDescending(detail => detail.ImportOrder.ImportDate)
+            .ThenByDescending(detail => detail.ImportOrder.CreatedAt)
+            .ThenByDescending(detail => detail.Id)
+            .Select(detail => new ProductImportHistoryItem
+            {
+                ImportDetailId = detail.Id,
+                ImportOrderId = detail.ImportOrderId,
+                ImportCode = detail.ImportOrder.Code,
+                ImportDate = detail.ImportOrder.ImportDate,
+                SupplierName = detail.ImportOrder.Supplier.Name,
+                Quantity = detail.Quantity,
+                UnitPrice = detail.UnitPrice,
+                ManufacturingDate = detail.ManufacturingDate,
+                ExpiryDate = detail.ExpiryDate,
+                Status = detail.ImportOrder.Status,
+                CreatedByName = detail.ImportOrder.CreatedByNavigation.FullName,
+                CreatedAt = detail.ImportOrder.CreatedAt
+            })
+            .ToListAsync();
+    }
+
     public Task<List<VExportOrderTotal>> GetExportTotalsAsync(bool damaged) =>
         db.VExportOrderTotals.AsNoTracking()
             .Where(o => damaged ? o.Type == "DAMAGE" || o.Type == "EXPIRED" : o.Type == "DELIVERY")
@@ -34,6 +62,31 @@ public sealed class OrderRepository(WarehouseDbContext db)
 
     public Task<bool> SupplierIsActiveAsync(int id) =>
         db.Suppliers.AnyAsync(s => s.Id == id && s.Status == "ACTIVE");
+
+    public Task<Dictionary<int, int>> GetProductStocksAsync(int[] productIds) =>
+        db.Inventories.AsNoTracking()
+            .Where(inventory => productIds.Contains(inventory.ProductId))
+            .Select(inventory => new { inventory.ProductId, inventory.Quantity })
+            .ToDictionaryAsync(inventory => inventory.ProductId, inventory => inventory.Quantity);
+
+    public Task<List<ImportOrder>> GetImportDraftsAsync(int[] ids) =>
+        db.ImportOrders.AsNoTracking().Where(o => ids.Contains(o.Id) && o.Status == "DRAFT")
+            .Include(o => o.Supplier)
+            .Include(o => o.ImportOrderDetails).ThenInclude(d => d.Product)
+            .ToListAsync();
+
+    public Task<List<ExportOrder>> GetExportDraftsAsync(int[] ids) =>
+        db.ExportOrders.AsNoTracking().Where(o => ids.Contains(o.Id) && o.Status == "DRAFT")
+            .Include(o => o.ExportOrderDetails).ThenInclude(d => d.Product)
+            .ToListAsync();
+
+    private IQueryable<StatusHistory> HistoryOutsideDraft(string documentType) =>
+        db.StatusHistories.Where(h => h.DocumentType == documentType &&
+            (h.NewStatus != "DRAFT" || (h.OldStatus != null && h.OldStatus != "DRAFT")));
+
+    public Task<List<int>> GetDraftIdsWithHistoryAsync(int[] ids, bool isImport) =>
+        HistoryOutsideDraft(isImport ? "IMPORT_ORDER" : "EXPORT_ORDER")
+            .Where(h => ids.Contains(h.DocumentId)).Select(h => h.DocumentId).Distinct().ToListAsync();
 
     public async Task<string?> CreateEntryAsync(OrderEntryRequest request, int userId, bool isImport)
     {
@@ -193,7 +246,7 @@ public sealed class OrderRepository(WarehouseDbContext db)
         if (products.Count != ids.Length) return AddDetailsResult.ProductUnavailable;
         if (!canManage && lines.Any(d => d.UnitPrice.HasValue && d.UnitPrice != products[d.ProductId].ExportPrice))
             return AddDetailsResult.Forbidden;
-        var stocks = await db.Inventories.Where(i => ids.Contains(i.ProductId)).ToDictionaryAsync(i => i.ProductId, i => i.Quantity);
+        var stocks = await GetProductStocksAsync(ids);
         var existing = await db.ExportOrderDetails.Where(d => d.ExportOrderId == id && ids.Contains(d.ProductId))
             .GroupBy(d => d.ProductId).Select(g => new { Id = g.Key, Quantity = g.Sum(d => (long)d.Quantity) })
             .ToDictionaryAsync(g => g.Id, g => g.Quantity);
@@ -210,17 +263,25 @@ public sealed class OrderRepository(WarehouseDbContext db)
         return AddDetailsResult.Added;
     }
 
-    public async Task<UpdateOrderResult> UpdateImportAsync(int id, UpdateImportOrderRequest request)
+    public async Task<UpdateOrderResult> UpdateImportAsync(int id, UpdateImportOrderRequest request, IDictionary<string, string> errors)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var order = await db.ImportOrders.FromSqlInterpolated($"SELECT * FROM dbo.import_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}").SingleOrDefaultAsync();
         if (order is null) return UpdateOrderResult.NotFound;
         if (order.Status != "DRAFT") return UpdateOrderResult.NotDraft;
-        if (!await SupplierIsActiveAsync(request.SupplierId)) return UpdateOrderResult.Invalid;
+        if (!await SupplierIsActiveAsync(request.SupplierId))
+            errors[nameof(request.SupplierId)] = "Vui lòng chọn nhà cung cấp đang hoạt động.";
         var details = await db.ImportOrderDetails.Include(d => d.Product).Where(d => d.ImportOrderId == id).ToListAsync();
         var byId = details.ToDictionary(d => d.Id);
-        if (request.Details.Any(d => !byId.ContainsKey(d.Id))) return UpdateOrderResult.Invalid;
-        if (request.Details.Any(d => byId[d.Id].Product.HasExpiry && d.ExpiryDate is null)) return UpdateOrderResult.Invalid;
+        for (var i = 0; i < request.Details.Count; i++)
+        {
+            var detail = request.Details[i];
+            if (!byId.TryGetValue(detail.Id, out var saved))
+                errors[$"Details[{i}].Id"] = "Dòng hàng không còn thuộc phiếu này.";
+            else if (saved.Product.HasExpiry && detail.ExpiryDate is null)
+                errors[$"Details[{i}].ExpiryDate"] = "Sản phẩm có quản lý hạn sử dụng phải nhập HSD.";
+        }
+        if (errors.Count > 0) return UpdateOrderResult.Invalid;
         order.SupplierId = request.SupplierId;
         order.ImportDate = request.ImportDate!.Value;
         foreach (var item in request.Details)
@@ -236,7 +297,7 @@ public sealed class OrderRepository(WarehouseDbContext db)
         return UpdateOrderResult.Updated;
     }
 
-    public async Task<UpdateOrderResult> UpdateExportAsync(int id, UpdateExportOrderRequest request, bool canManage)
+    public async Task<UpdateOrderResult> UpdateExportAsync(int id, UpdateExportOrderRequest request, bool canManage, IDictionary<string, string> errors)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var order = await db.ExportOrders.FromSqlInterpolated($"SELECT * FROM dbo.export_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}").SingleOrDefaultAsync();
@@ -245,18 +306,46 @@ public sealed class OrderRepository(WarehouseDbContext db)
         if (order.Status != "DRAFT") return UpdateOrderResult.NotDraft;
         var destination = request.Destination?.Trim();
         var reason = request.Reason?.Trim();
-        if (order.Type == "DELIVERY" ? string.IsNullOrWhiteSpace(destination) : string.IsNullOrWhiteSpace(reason))
-            return UpdateOrderResult.Invalid;
+        if (order.Type == "DELIVERY" && string.IsNullOrWhiteSpace(destination))
+            errors[nameof(request.Destination)] = "Vui lòng nhập điểm đến.";
+        if (order.Type != "DELIVERY" && string.IsNullOrWhiteSpace(reason))
+            errors[nameof(request.Reason)] = "Vui lòng nhập lý do.";
         var details = await db.ExportOrderDetails.Where(d => d.ExportOrderId == id).ToDictionaryAsync(d => d.Id);
-        if (request.Details.Any(d => !details.ContainsKey(d.Id))) return UpdateOrderResult.Invalid;
+        for (var i = 0; i < request.Details.Count; i++)
+        {
+            if (!details.ContainsKey(request.Details[i].Id))
+                errors[$"Details[{i}].Id"] = "Dòng hàng không còn thuộc phiếu này.";
+        }
+        if (errors.Count > 0) return UpdateOrderResult.Invalid;
         if (!canManage && request.Details.Any(d => details[d.Id].UnitPrice != d.UnitPrice)) return UpdateOrderResult.Forbidden;
         var updatedQuantities = request.Details.ToDictionary(d => d.Id, d => d.Quantity);
         var productIds = details.Values.Select(d => d.ProductId).Distinct().ToArray();
-        if (await db.Products.CountAsync(p => productIds.Contains(p.Id) && p.Status == "ACTIVE") != productIds.Length)
+        var activeProducts = await db.Products.Where(p => productIds.Contains(p.Id) && p.Status == "ACTIVE")
+            .Select(p => p.Id).ToListAsync();
+        if (activeProducts.Count != productIds.Length)
+        {
+            for (var i = 0; i < request.Details.Count; i++)
+            {
+                if (!activeProducts.Contains(details[request.Details[i].Id].ProductId))
+                    errors[$"Details[{i}].Id"] = "Sản phẩm đã ngừng kinh doanh hoặc không còn tồn tại.";
+            }
+            if (errors.Count == 0) errors[string.Empty] = "Phiếu có sản phẩm đã ngừng kinh doanh.";
             return UpdateOrderResult.ProductUnavailable;
+        }
         var stock = await db.Inventories.Where(i => productIds.Contains(i.ProductId)).ToDictionaryAsync(i => i.ProductId, i => i.Quantity);
-        if (!OrderStockPolicy.FitsAvailableStock(details.Values.Select(d => (d.ProductId, updatedQuantities.GetValueOrDefault(d.Id, d.Quantity))), stock))
+        var overStock = OrderStockPolicy.GetProductsOverStock(
+            details.Values.Select(d => (d.ProductId, updatedQuantities.GetValueOrDefault(d.Id, d.Quantity))), stock)
+            .ToHashSet();
+        if (overStock.Count > 0)
+        {
+            for (var i = 0; i < request.Details.Count; i++)
+            {
+                if (overStock.Contains(details[request.Details[i].Id].ProductId))
+                    errors[$"Details[{i}].Quantity"] = "Tổng số lượng xuất của sản phẩm vượt tồn khả dụng.";
+            }
+            if (errors.Count == 0) errors[string.Empty] = "Số lượng xuất vượt tồn khả dụng.";
             return UpdateOrderResult.InsufficientStock;
+        }
         order.ExportDate = request.ExportDate!.Value;
         order.Destination = order.Type == "DELIVERY" ? destination : null;
         order.Reason = order.Type == "DELIVERY" ? null : reason;
@@ -283,8 +372,7 @@ public sealed class OrderRepository(WarehouseDbContext db)
         if (export is not null && export.Type != "DELIVERY" && !canManage) return DeleteOrderResult.Forbidden;
         var status = isImport ? import!.Status : export!.Status;
         var documentType = isImport ? "IMPORT_ORDER" : "EXPORT_ORDER";
-        var hasHistory = await db.StatusHistories.AnyAsync(h => h.DocumentType == documentType && h.DocumentId == id &&
-            (h.NewStatus != "DRAFT" || (h.OldStatus != null && h.OldStatus != "DRAFT")));
+        var hasHistory = await HistoryOutsideDraft(documentType).AnyAsync(h => h.DocumentId == id);
         if (status != "DRAFT" || hasHistory) return DeleteOrderResult.NotDeletable;
 
         // Delete details while the parent is still present for the database's draft-only triggers.

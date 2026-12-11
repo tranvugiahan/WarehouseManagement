@@ -1,0 +1,175 @@
+@model WarehouseManagement.Models.ProductImportHistoryViewModel
+@{
+    ViewData["Title"] = "Tra cứu Lịch sử nhập sản phẩm";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/order-management.css" asp-append-version="true" />
+}
+
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Lịch sử nhập theo sản phẩm</h1>
+        <p class="page-subtitle">Tra cứu toàn bộ các lần nhập kho của từng sản phẩm trong hệ thống</p>
+    </div>
+    <div class="page-actions">
+        <a asp-controller="ImportOrder" asp-action="Index" class="btn btn-secondary">
+            <i class="fa-solid fa-arrow-left"></i> Quay lại Phiếu nhập
+        </a>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+{
+    <p role="alert" class="text-danger" style="margin-bottom: 12px; color: #dc2626; font-weight: 500;">@Model.ErrorMessage</p>
+}
+
+<div class="card toolbar-card">
+    <form asp-controller="ImportOrder" asp-action="ProductHistory" method="get" class="product-history-form">
+        <div class="product-history-field product-history-product">
+            <label class="form-label" for="productHistorySelect">Sản phẩm cần tra cứu <span class="required">*</span></label>
+            <select id="productHistorySelect" name="productId" class="form-select" required>
+                <option value="">-- Chọn sản phẩm --</option>
+                @foreach (var product in Model.Products)
+                {
+                    <option value="@product.Id" selected="@(Model.SelectedProductId == product.Id)">
+                        @product.Sku — @product.Name@(product.Status != "ACTIVE" ? " (Ngừng kinh doanh)" : "")
+                    </option>
+                }
+            </select>
+        </div>
+        <div class="product-history-field product-history-status">
+            <label class="form-label" for="productHistoryStatus">Trạng thái phiếu</label>
+            <select id="productHistoryStatus" name="status" class="form-select">
+                <option value="" selected="@(string.IsNullOrEmpty(Model.StatusFilter))">Tất cả trạng thái</option>
+                <option value="APPROVED" selected="@(Model.StatusFilter == "APPROVED")">Đã duyệt</option>
+                <option value="PENDING" selected="@(Model.StatusFilter == "PENDING")">Chờ duyệt</option>
+                <option value="DRAFT" selected="@(Model.StatusFilter == "DRAFT")">Nháp</option>
+                <option value="REJECTED" selected="@(Model.StatusFilter == "REJECTED")">Bị từ chối</option>
+                <option value="CANCELLED" selected="@(Model.StatusFilter == "CANCELLED")">Đã hủy</option>
+            </select>
+        </div>
+        <div class="product-history-actions">
+            <button type="submit" class="btn btn-primary">
+                <i class="fa-solid fa-magnifying-glass"></i> Tra cứu
+            </button>
+            @if (Model.SelectedProductId.HasValue || !string.IsNullOrEmpty(Model.StatusFilter))
+            {
+                <a asp-controller="ImportOrder" asp-action="ProductHistory" class="btn btn-secondary">Đặt lại</a>
+            }
+        </div>
+    </form>
+</div>
+
+@if (Model.SelectedProduct is not null)
+{
+    var prod = Model.SelectedProduct;
+    var isActive = prod.Status == "ACTIVE";
+
+    <div class="product-history-summary">
+        <div class="card product-history-stat">
+            <span class="order-summary-label">Sản phẩm đang tra cứu</span>
+            <strong class="product-history-stat-title">@prod.Name</strong>
+            <span class="product-history-stat-sub">
+                <span class="font-mono">@prod.Sku</span> ·
+                @(prod.HasExpiry ? "Có quản lý HSD" : "Không quản lý HSD") ·
+                <span class="status-badge @(isActive ? "status-approved" : "status-cancelled")">@(isActive ? "Đang bán" : "Ngừng bán")</span>
+            </span>
+        </div>
+        <div class="card product-history-stat">
+            <span class="order-summary-label">Số lần nhập tìm thấy</span>
+            <strong class="product-history-stat-value">@Model.TotalEntries.ToString("N0")</strong>
+            <span class="product-history-stat-sub">Đã duyệt: @Model.ApprovedEntries.ToString("N0") lần</span>
+        </div>
+        <div class="card product-history-stat">
+            <span class="order-summary-label">Tổng số lượng nhập</span>
+            <strong class="product-history-stat-value">@Model.TotalQuantity.ToString("N0")</strong>
+            <span class="product-history-stat-sub">Đã duyệt: @Model.ApprovedQuantity.ToString("N0")</span>
+        </div>
+        <div class="card product-history-stat">
+            <span class="order-summary-label">Tổng giá trị nhập</span>
+            <strong class="product-history-stat-value">@Model.TotalAmount.ToString("N0") ₫</strong>
+            <span class="product-history-stat-sub">Đã duyệt: @Model.ApprovedAmount.ToString("N0") ₫</span>
+        </div>
+    </div>
+
+    <div class="card table-card">
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>MÃ PHIẾU NHẬP</th>
+                        <th>NGÀY NHẬP</th>
+                        <th>NHÀ CUNG CẤP</th>
+                        <th>SỐ LƯỢNG</th>
+                        <th>ĐƠN GIÁ NHẬP</th>
+                        <th>THÀNH TIỀN</th>
+                        <th>NSX / HSD</th>
+                        <th>NGƯỜI TẠO</th>
+                        <th>TRẠNG THÁI</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.History.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="9" class="empty-state-cell">
+                                <i class="fa-regular fa-folder-open"></i> Chưa có dữ liệu lịch sử nhập cho sản phẩm này (sẽ tự động hiển thị khi BE kết nối dữ liệu BL23).
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var item in Model.History)
+                        {
+                            var status = item.Status.ToUpperInvariant();
+                            var (statusClass, statusText) = status switch
+                            {
+                                "DRAFT" => ("status-draft", "Nháp"),
+                                "PENDING" => ("status-pending", "Chờ duyệt"),
+                                "APPROVED" => ("status-approved", "Đã duyệt"),
+                                "REJECTED" => ("status-rejected", "Bị từ chối"),
+                                "CANCELLED" => ("status-cancelled", "Đã hủy"),
+                                _ => ("status-draft", item.Status)
+                            };
+                            <tr>
+                                <td class="font-mono">
+                                    <a asp-controller="ImportOrder" asp-action="StatusHistory" asp-route-id="@item.ImportOrderId"
+                                       title="Xem lịch sử trạng thái phiếu @item.ImportCode" class="order-code-link">
+                                        <strong>@item.ImportCode</strong>
+                                    </a>
+                                </td>
+                                <td style="color:#64748b;">@item.ImportDate.ToString("dd/MM/yyyy")</td>
+                                <td class="font-medium">@item.SupplierName</td>
+                                <td><strong>@item.Quantity.ToString("N0")</strong></td>
+                                <td>@item.UnitPrice.ToString("N0") ₫</td>
+                                <td><strong>@item.LineTotal.ToString("N0") ₫</strong></td>
+                                <td class="font-mono" style="font-size: 12px; color:#475569;">
+                                    @if (item.ManufacturingDate.HasValue || item.ExpiryDate.HasValue)
+                                    {
+                                        <span>@(item.ManufacturingDate?.ToString("dd/MM/yyyy") ?? "—") → @(item.ExpiryDate?.ToString("dd/MM/yyyy") ?? "—")</span>
+                                    }
+                                    else
+                                    {
+                                        <span>—</span>
+                                    }
+                                </td>
+                                <td>@item.CreatedByName</td>
+                                <td><span class="status-badge @statusClass">@statusText</span></td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+else if (string.IsNullOrWhiteSpace(Model.ErrorMessage))
+{
+    <div class="card">
+        <div class="empty-state-cell" style="padding: 48px 16px;">
+            <i class="fa-solid fa-clock-rotate-left" style="font-size: 24px; margin-bottom: 10px; display: block; color: #94a3b8;"></i>
+            Vui lòng chọn một sản phẩm ở thanh phía trên và bấm <strong>Tra cứu</strong> để xem danh sách các lần nhập kho.
+        </div>
+    </div>
+}

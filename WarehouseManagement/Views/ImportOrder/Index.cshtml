@@ -12,9 +12,14 @@
         <h1 class="page-title">Phiếu Nhập Kho</h1>
         <p class="page-subtitle">Quản lý lập phiếu nháp, nhập chi tiết, gửi duyệt và sao chép phiếu nhập</p>
     </div>
-    <button type="button" class="btn btn-primary" onclick="openCreateImportModal()">
-        <i class="fa-solid fa-plus"></i> Tạo phiếu nhập kho
-    </button>
+    <div class="page-actions" style="display:flex; gap:10px; align-items:center;">
+        <a asp-controller="ImportOrder" asp-action="ProductHistory" class="btn btn-secondary">
+            <i class="fa-solid fa-clock-rotate-left"></i> Tra cứu lịch sử nhập SP
+        </a>
+        <button type="button" class="btn btn-primary" onclick="openCreateImportModal()">
+            <i class="fa-solid fa-plus"></i> Tạo phiếu nhập kho
+        </button>
+    </div>
 </div>
 
 @if (TempData["SuccessMessage"] is string success) { <p role="status" style="margin-bottom: 12px; color: #15803d; font-weight: 500;">@success</p> }
@@ -106,6 +111,9 @@
                                     <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
                                 </button>
                             }
+                            <a asp-controller="ImportOrder" asp-action="StatusHistory" asp-route-id="@order.Id" class="btn-action" title="Xem lịch sử trạng thái" aria-label="Lịch sử trạng thái @order.Code">
+                                <i class="fa-solid fa-clock-rotate-left" style="color:#6366f1;"></i>
+                            </a>
                             <form asp-controller="ImportOrder" asp-action="Copy" asp-route-id="@order.Id" method="post" class="inline-action-form" onsubmit="return confirm('Sao chép phiếu @order.Code thành phiếu Nháp mới?')">
                                 @Html.AntiForgeryToken()
                                 <button type="submit" class="btn-action" title="Sao chép thành phiếu Nháp" aria-label="Sao chép @order.Code">
@@ -139,6 +147,17 @@
         <form id="createImportForm" asp-controller="ImportOrder" asp-action="Create" method="post" novalidate onsubmit="return validateCreateImportForm()">
             @Html.AntiForgeryToken()
             <div class="modal-body">
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="createImportCode">Số phiếu nhập</label>
+                        <input type="text" id="createImportCode" name="Code" class="form-input" maxlength="30" placeholder="Để trống để tự sinh mã PN-..." oninput="validateCreateImportField('createImportCode')" />
+                        <span class="validation-error" id="err-createImportCode"></span>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label class="form-label" for="createImportCreator">Người tạo</label>
+                        <input type="text" id="createImportCreator" class="form-input readonly-input" value="@User.Identity?.Name" readonly />
+                    </div>
+                </div>
                 <div class="form-group">
                     <label class="form-label" for="createImportSupplierId">Nhà cung cấp <span class="required">*</span></label>
                     <select id="createImportSupplierId" name="SupplierId" class="form-select" onchange="validateCreateImportField('createImportSupplierId')">
@@ -168,6 +187,7 @@
 </div>
 
 @await Html.PartialAsync("~/Views/ImportOrder/Partials/_AddImportDetailsModal.cshtml")
+@await Html.PartialAsync("~/Views/Shared/_OrderStatusHistoryModal.cshtml", Model.StatusHistory)
 
 <!-- MODAL SỬA PHIẾU NHẬP NHÁP (UI-07) -->
 <div id="editImportModal" class="modal-overlay">

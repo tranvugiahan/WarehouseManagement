@@ -134,8 +134,161 @@
     display: inline;
 }
 
+a.btn-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    vertical-align: middle;
+}
+
 .empty-state-cell {
     text-align: center;
     padding: 32px 16px;
     color: #64748b;
+}
+
+.order-history-meta {
+    margin: 0 0 12px;
+    font-size: 13px;
+    color: #475569;
+}
+
+.order-history-state {
+    padding: 20px 14px;
+    text-align: center;
+    font-size: 13px;
+    color: #64748b;
+    background: #f8fafc;
+    border: 1px dashed #cbd5e1;
+    border-radius: 8px;
+}
+
+.order-history-state.is-error {
+    color: #b91c1c;
+    background: #fef2f2;
+    border-color: #fecaca;
+}
+
+.status-transition {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.status-transition-arrow {
+    color: #94a3b8;
+    font-size: 11px;
+}
+
+.status-origin-label {
+    font-size: 12px;
+    color: #64748b;
+    font-style: italic;
+}
+
+.order-details-table .detail-expiry-disabled {
+    background-color: #f1f5f9;
+    color: #94a3b8;
+    cursor: not-allowed;
+}
+
+.order-stock-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    background: #f1f5f9;
+    color: #475569;
+    white-space: nowrap;
+    margin-top: 4px;
+}
+
+.order-stock-badge.stock-ok {
+    background: #ecfdf5;
+    color: #047857;
+}
+
+.order-stock-badge.stock-low {
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
+.readonly-input {
+    background-color: #f8fafc !important;
+    color: #475569;
+    cursor: not-allowed;
+}
+
+.product-history-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 14px;
+}
+
+.product-history-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.product-history-product {
+    flex: 2 1 320px;
+}
+
+.product-history-status {
+    flex: 1 1 180px;
+}
+
+.product-history-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.product-history-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+.product-history-stat {
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.product-history-stat-title {
+    font-size: 15px;
+    color: #0f172a;
+}
+
+.product-history-stat-value {
+    font-size: 22px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.product-history-stat-sub {
+    font-size: 12px;
+    color: #64748b;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.order-code-link {
+    color: #2563eb;
+    text-decoration: none;
+}
+
+.order-code-link:hover {
+    text-decoration: underline;
 }

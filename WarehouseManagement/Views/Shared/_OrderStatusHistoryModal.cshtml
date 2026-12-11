@@ -1,0 +1,87 @@
+@model WarehouseManagement.Models.OrderStatusHistoryViewModel?
+@{
+    static (string CssClass, string Label) FormatOrderStatus(string? status) =>
+        (status ?? string.Empty).ToUpperInvariant() switch
+        {
+            "DRAFT" => ("status-draft", "Nháp"),
+            "PENDING" => ("status-pending", "Chờ duyệt"),
+            "APPROVED" => ("status-approved", "Đã duyệt"),
+            "REJECTED" => ("status-rejected", "Bị từ chối"),
+            "CANCELLED" => ("status-cancelled", "Đã hủy"),
+            _ => ("status-draft", string.IsNullOrWhiteSpace(status) ? "—" : status)
+        };
+
+    var isOpen = Model is not null;
+    var currentBadge = FormatOrderStatus(Model?.CurrentStatus);
+}
+<!-- MODAL XEM LỊCH SỬ TRẠNG THÁI PHIẾU (FR5.7 / BL20 - PURE MVC) -->
+<div id="orderStatusHistoryModal" class="modal-overlay@(isOpen ? " show" : "")">
+    <div class="modal-container" style="max-width: 780px;">
+        <div class="modal-header">
+            <h3>Lịch sử trạng thái phiếu <span id="orderHistoryCodeLabel" class="font-mono">@Model?.OrderCode</span></h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('orderStatusHistoryModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            @if (Model is not null)
+            {
+                <p class="order-history-meta">
+                    Trạng thái hiện tại: <span class="status-badge @currentBadge.CssClass">@currentBadge.Label</span>
+                </p>
+
+                @if (Model.Items.Count == 0)
+                {
+                    <div class="order-history-state" role="status">
+                        Chưa có lịch sử thay đổi trạng thái nào cho phiếu này.
+                    </div>
+                }
+                else
+                {
+                    <div class="order-details-table-wrap" style="margin-bottom: 0;">
+                        <table class="order-details-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 145px;">THỜI ĐIỂM</th>
+                                    <th style="min-width: 220px;">CHUYỂN TRẠNG THÁI</th>
+                                    <th style="width: 170px;">NGƯỜI THỰC HIỆN</th>
+                                    <th>LÝ DO</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in Model.Items)
+                                {
+                                    var newBadge = FormatOrderStatus(item.NewStatus);
+                                    var actorName = string.IsNullOrWhiteSpace(item.ChangedByNavigation?.FullName)
+                                        ? (item.ChangedByNavigation?.Username ?? $"User #{item.ChangedBy}")
+                                        : item.ChangedByNavigation.FullName;
+                                    <tr>
+                                        <td class="font-mono" style="white-space: nowrap;">@item.ChangedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                                        <td>
+                                            <div class="status-transition">
+                                                @if (!string.IsNullOrWhiteSpace(item.OldStatus))
+                                                {
+                                                    var oldBadge = FormatOrderStatus(item.OldStatus);
+                                                    <span class="status-badge @oldBadge.CssClass">@oldBadge.Label</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="status-origin-label">Khởi tạo</span>
+                                                }
+                                                <i class="fa-solid fa-arrow-right status-transition-arrow" aria-hidden="true"></i>
+                                                <span class="status-badge @newBadge.CssClass">@newBadge.Label</span>
+                                            </div>
+                                        </td>
+                                        <td class="font-medium">@actorName</td>
+                                        <td>@(string.IsNullOrWhiteSpace(item.Reason) ? "—" : item.Reason)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="closeDraftModal('orderStatusHistoryModal')">Đóng</button>
+        </div>
+    </div>
+</div>

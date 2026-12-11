@@ -14,6 +14,26 @@ public class ExportOrderController(OrderService orders, ProductService products)
     [Authorize(Roles = "ADMIN,MANAGER")]
     public async Task<IActionResult> Damaged() => View(await BuildPageModelAsync(true));
 
+    [HttpGet]
+    public async Task<IActionResult> StatusHistory(int id)
+    {
+        var (result, history) = await orders.GetStatusHistoryAsync(id, User, false);
+        if (result == OrderHistoryResult.Forbidden) return Forbid();
+        if (result == OrderHistoryResult.NotFound) return NotFound();
+
+        var isDamaged = (await orders.GetExportTotalsAsync(true)).Any(o => o.Id == id);
+        var model = await BuildPageModelAsync(isDamaged);
+        var order = model.Orders.FirstOrDefault(o => o.Id == id);
+        model.StatusHistory = new OrderStatusHistoryViewModel
+        {
+            OrderId = id,
+            OrderCode = order?.Code ?? $"#{id}",
+            CurrentStatus = order?.Status ?? string.Empty,
+            Items = history
+        };
+        return View(isDamaged ? "Damaged" : "Index", model);
+    }
+
     private async Task<ExportOrderPageViewModel> BuildPageModelAsync(bool isDamaged)
     {
         Response.Headers.CacheControl = "no-store";

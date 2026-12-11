@@ -23,6 +23,66 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
 
     public async Task<IActionResult> Index() => View(await BuildPageModelAsync());
 
+    [HttpGet]
+    public async Task<IActionResult> ProductHistory(int? productId, string? status)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var allProducts = (await products.GetAllAsync())
+            .OrderBy(p => p.Status != "ACTIVE")
+            .ThenBy(p => p.Name)
+            .ToList();
+
+        var normalizedStatus = status?.Trim().ToUpperInvariant() switch
+        {
+            "DRAFT" or "PENDING" or "APPROVED" or "REJECTED" or "CANCELLED" => status.Trim().ToUpperInvariant(),
+            _ => string.Empty
+        };
+
+        var model = new ProductImportHistoryViewModel
+        {
+            Products = allProducts,
+            SelectedProductId = productId,
+            StatusFilter = normalizedStatus
+        };
+
+        if (productId.HasValue)
+        {
+            if (productId.Value <= 0)
+            {
+                model.ErrorMessage = "Sản phẩm cần tra cứu không hợp lệ.";
+            }
+            else
+            {
+                model.SelectedProduct = allProducts.FirstOrDefault(p => p.Id == productId.Value);
+                if (model.SelectedProduct is null)
+                {
+                    model.ErrorMessage = "Không tìm thấy sản phẩm cần tra cứu.";
+                }
+            }
+        }
+
+        return View(model);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> StatusHistory(int id)
+    {
+        var (result, history) = await orders.GetStatusHistoryAsync(id, User, true);
+        if (result == OrderHistoryResult.Forbidden) return Forbid();
+        if (result == OrderHistoryResult.NotFound) return NotFound();
+
+        var model = await BuildPageModelAsync();
+        var order = model.Orders.FirstOrDefault(o => o.Id == id);
+        model.StatusHistory = new OrderStatusHistoryViewModel
+        {
+            OrderId = id,
+            OrderCode = order?.Code ?? $"#{id}",
+            CurrentStatus = order?.Status ?? string.Empty,
+            Items = history
+        };
+        return View("Index", model);
+    }
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "ADMIN,MANAGER")]

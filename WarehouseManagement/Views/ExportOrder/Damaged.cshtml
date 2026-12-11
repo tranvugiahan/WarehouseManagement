@@ -121,6 +121,9 @@
                                     <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
                                 </button>
                             }
+                            <a asp-controller="ExportOrder" asp-action="StatusHistory" asp-route-id="@order.Id" class="btn-action" title="Xem lịch sử trạng thái" aria-label="Lịch sử trạng thái @order.Code">
+                                <i class="fa-solid fa-clock-rotate-left" style="color:#6366f1;"></i>
+                            </a>
                             <form asp-controller="ExportOrder" asp-action="Copy" asp-route-id="@order.Id" method="post" class="inline-action-form" onsubmit="return confirm('Sao chép phiếu @order.Code thành phiếu Nháp mới?')">
                                 @Html.AntiForgeryToken()
                                 <button type="submit" class="btn-action" title="Sao chép thành phiếu Nháp" aria-label="Sao chép @order.Code">
@@ -188,6 +191,7 @@
 </div>
 
 @await Html.PartialAsync("~/Views/ExportOrder/Partials/_AddExportDetailsModal.cshtml")
+@await Html.PartialAsync("~/Views/Shared/_OrderStatusHistoryModal.cshtml", Model.StatusHistory)
 
 <!-- MODAL SỬA PHIẾU HƯ HỎNG / HẾT HẠN NHÁP (UI-09) -->
 <div id="editDamagedModal" class="modal-overlay">

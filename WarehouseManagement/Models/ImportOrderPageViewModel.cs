@@ -8,4 +8,5 @@ public sealed class ImportOrderPageViewModel
     public int? FailedOrderId { get; set; }
     public string? DetailsError { get; set; }
     public List<WarehouseManagement.Models.Requests.AddImportDetailRequest> FailedDetails { get; set; } = [];
+    public OrderStatusHistoryViewModel? StatusHistory { get; set; }
 }

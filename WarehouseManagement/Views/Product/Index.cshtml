@@ -88,6 +88,9 @@
                         <td class="col-expiry">@(product.HasExpiry ? "Có HSD" : "Không")</td>
                         <td><span class="status-badge @(isActive ? "status-active" : "status-inactive")">@(isActive ? "Đang bán" : "Ngừng bán")</span></td>
                         <td class="text-right">
+                            <a asp-controller="ImportOrder" asp-action="ProductHistory" asp-route-productId="@product.Id" class="btn-action" title="Xem lịch sử nhập" aria-label="Xem lịch sử nhập @product.Name" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;vertical-align:middle;">
+                                <i class="fa-solid fa-clock-rotate-left" style="color:#6366f1;"></i>
+                            </a>
                             @if (isActive)
                             {
                                 <button type="button" class="btn-action edit" title="Chỉnh sửa" onclick="openEditProductModal(this)"><i class="fa-solid fa-pen-to-square"></i></button>

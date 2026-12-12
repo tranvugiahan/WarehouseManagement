@@ -12,11 +12,10 @@
 TestResults/
 *.log
 
-# Local agent instructions, analysis artifacts and checks
+# Local agent instructions and analysis artifacts
 /AGENTS.md
 /.graphifyignore
 /graphify-out/
-/tests/
 
 # Local credentials and machine-specific settings
 .env

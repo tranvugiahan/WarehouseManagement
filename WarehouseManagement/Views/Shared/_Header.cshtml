@@ -9,7 +9,29 @@
     <div class="header-breadcrumb">
         <i class="fa-solid fa-house" style="font-size: 12px; margin-right: 6px;"></i> Quản lý Kho / <span>@ViewData["Title"]</span>
     </div>
-    <details class="account-menu" id="accountMenu">
+    @if (WarehouseManagement.Services.DashboardPolicy.TryResolveActor(User, out var userId, out _))
+    {
+        <details class="notification-menu" id="notificationMenu" name="header-menu"
+                 data-summary="@Url.Action("Summary", "Notification")"
+                 data-stream="@Url.Action("Stream", "Notification")"
+                 data-base="@Context.Request.PathBase" data-user="@userId">
+            <summary aria-label="Thông báo" title="Thông báo">
+                <i class="fa-solid fa-bell" aria-hidden="true"></i>
+                <span class="notification-badge" aria-hidden="true" hidden></span>
+            </summary>
+            <section class="notification-panel" aria-label="Thông báo">
+                <div class="notification-heading">
+                    <strong>Thông báo</strong>
+                    <button type="button" aria-label="Làm mới thông báo" title="Làm mới thông báo">
+                        <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <p role="status">Đang tải thông báo…</p>
+                <div class="notification-list"></div>
+            </section>
+        </details>
+    }
+    <details class="account-menu" id="accountMenu" name="header-menu">
         <summary class="account-menu-trigger">
             <span>@User.Identity?.Name <b>(@userRole)</b></span>
             <span class="user-avatar" aria-hidden="true">@User.Identity?.Name?.FirstOrDefault()</span>

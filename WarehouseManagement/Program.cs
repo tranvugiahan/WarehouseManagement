@@ -5,7 +5,7 @@ using WarehouseManagement.Models;
 using WarehouseManagement.Services;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews(options => options.Filters.Add<NotificationChangeFilter>());
 builder.Services.AddProblemDetails();
 builder.Services.AddOptions<SessionTimeoutOptions>()
     .Bind(builder.Configuration.GetSection(SessionTimeoutOptions.SectionName))
@@ -32,6 +32,9 @@ builder.Services.Configure<ExpiryAlertOptions>(
     builder.Configuration.GetSection(ExpiryAlertOptions.SectionName));
 builder.Services.AddScoped<IExpiryAlertStore, ExpiryAlertRepository>();
 builder.Services.AddScoped<ExpiryAlertService>();
+builder.Services.AddScoped<INotificationStore, NotificationRepository>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddSingleton<INotificationBroadcaster, NotificationBroadcaster>();
 builder.Services.AddScoped<IInventoryStore, InventoryRepository>();
 builder.Services.AddScoped<InventoryService>();
 builder.Services.AddScoped<IOrderStore, OrderRepository>();

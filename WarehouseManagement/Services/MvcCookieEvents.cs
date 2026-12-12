@@ -61,6 +61,11 @@ public sealed class MvcCookieEvents(ILoginSessionStore store, LoginSessionServic
             return;
         }
 
+        // Automatic refresh and SSE reconnects must not count as user activity.
+        if (string.Equals(context.Request.RouteValues["controller"] as string,
+                "Notification", StringComparison.OrdinalIgnoreCase))
+            return;
+
         if (renewAfter <= DateTimeOffset.UtcNow)
         {
             var expiresAt = await sessions.RenewAsync(sessionId, userId, role);

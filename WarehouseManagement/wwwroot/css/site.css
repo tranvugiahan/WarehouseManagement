@@ -103,6 +103,7 @@ body {
 
 /* 3. THANH HEADER TRÊN CÙNG */
 .app-header {
+  position: relative;
   height: 64px;
   background-color: #ffffff;
   border-bottom: 1px solid #e2e8f0;
@@ -114,6 +115,10 @@ body {
 }
 
 .header-breadcrumb {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 14px;
   color: #64748b;
 }
@@ -139,6 +144,90 @@ body {
   align-items: center;
   justify-content: center;
   font-weight: 600;
+}
+
+.notification-menu {
+  margin: 0 12px 0 auto;
+  flex: none;
+  font-size: 14px;
+}
+
+.notification-menu summary,
+.notification-heading button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  border: 0;
+  color: #475569;
+  background: transparent;
+  cursor: pointer;
+}
+
+.notification-menu summary { position: relative; font-size: 19px; list-style: none; }
+.notification-menu summary::-webkit-details-marker { display: none; }
+.notification-menu summary:hover,
+.notification-menu[open] summary,
+.notification-heading button:hover,
+.notification-item:hover { background: #f1f5f9; }
+.notification-menu :focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
+.notification-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 12px;
+  background: #475569;
+  color: #fff;
+  font-weight: 700;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.notification-menu.is-new .notification-badge { background: #1d4ed8; }
+.notification-menu.has-critical .notification-badge { background: #b91c1c; }
+.notification-menu.is-new summary { color: #1d4ed8; }
+.notification-panel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% - 4px);
+  right: 16px;
+  width: min(390px, calc(100% - 32px));
+  max-height: min(540px, 70vh);
+  display: flex;
+  flex-direction: column;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+.notification-heading, .notification-item { display: flex; align-items: center; gap: 12px; }
+.notification-heading { padding: 6px 10px 0 16px; justify-content: space-between; font-size: 16px; }
+.notification-panel p { margin: 0; padding: 0 16px 12px; font-size: 13px; color: #475569; }
+.notification-list { overflow: auto; overscroll-behavior: contain; border-radius: 0 0 12px 12px; }
+.notification-item {
+  color: #1e293b;
+  text-decoration: none;
+  line-height: 1.45;
+  padding: 14px 16px;
+  border-top: 1px solid #e2e8f0;
+  --accent: #1d4ed8;
+  --tint: #eff6ff;
+}
+
+.notification-item[data-severity="critical"] { --accent: #b91c1c; --tint: #fef2f2; }
+.notification-item[data-severity="warning"] { --accent: #92400e; --tint: #fffbeb; }
+.notification-item i { color: var(--accent); width: 20px; text-align: center; flex: none; font-size: 17px; }
+.notification-item small { display: block; margin-top: 3px; color: #475569; font-size: 13px; }
+.notification-item b { margin-left: auto; padding: 2px 8px; border-radius: 12px; color: var(--accent); background: var(--tint); }
+
+@media (max-width: 700px) {
+  .account-menu-trigger > span:first-child { display: none; }
+  .notification-menu { margin-right: 0; }
 }
 
 .account-menu {

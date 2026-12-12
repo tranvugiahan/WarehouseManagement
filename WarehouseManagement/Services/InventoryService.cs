@@ -103,6 +103,12 @@ public sealed class InventoryService(IInventoryStore store)
             return new InventoryPageViewModel
             {
                 Filter = expiryPage.Filter,
+                WarningThresholdDays = expiryPage.WarningThresholdDays,
+                UrgentThresholdDays = expiryPage.UrgentThresholdDays,
+                ExpiredProductCount = expiryPage.ExpiredProductCount,
+                ExpiringProductCount = expiryPage.ExpiringProductCount,
+                ExpiredAlertCount = expiryPage.ExpiredAlertCount,
+                ExpiringAlertCount = expiryPage.ExpiringAlertCount,
                 Alerts = expiryPage.Alerts,
                 InventoryFilter = normalized,
                 InventoryFilterError = InvalidFilterMessage,
@@ -117,6 +123,12 @@ public sealed class InventoryService(IInventoryStore store)
         return new InventoryPageViewModel
         {
             Filter = expiryPage.Filter,
+            WarningThresholdDays = expiryPage.WarningThresholdDays,
+            UrgentThresholdDays = expiryPage.UrgentThresholdDays,
+            ExpiredProductCount = expiryPage.ExpiredProductCount,
+            ExpiringProductCount = expiryPage.ExpiringProductCount,
+            ExpiredAlertCount = expiryPage.ExpiredAlertCount,
+            ExpiringAlertCount = expiryPage.ExpiringAlertCount,
             Alerts = expiryPage.Alerts,
             InventoryFilter = snapshot.Filter,
             InventoryFilterError = null,

@@ -24,6 +24,8 @@ builder.Services.AddScoped<CategoryRepository>();
 builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped<IProductStore, ProductRepository>();
 builder.Services.AddScoped<ProductService>();
+builder.Services.Configure<ExpiryAlertOptions>(
+    builder.Configuration.GetSection(ExpiryAlertOptions.SectionName));
 builder.Services.AddScoped<IExpiryAlertStore, ExpiryAlertRepository>();
 builder.Services.AddScoped<ExpiryAlertService>();
 builder.Services.AddScoped<IInventoryStore, InventoryRepository>();

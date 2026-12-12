@@ -2,11 +2,14 @@
 @using WarehouseManagement.Services
 @{
     ViewData["Title"] = "Dashboard Tổng quan";
+    var expiringWindowLabel = Model.WarningThresholdDays == 0
+        ? "hôm nay"
+        : $"0–{Model.WarningThresholdDays} ngày";
 }
 <div class="page-header">
     <div>
         <h1 class="page-title">Tổng quan Kho hàng</h1>
-        <p class="page-subtitle">Cảnh báo hạn sử dụng tự làm mới khoảng 5 phút khi trang đang hiển thị.</p>
+        <p class="page-subtitle">Cảnh báo hạn sử dụng theo ngưỡng cấu hình (@Model.WarningThresholdDays ngày), tự làm mới khoảng 5 phút khi trang đang hiển thị.</p>
     </div>
     <div class="page-actions">
         <a asp-controller="ImportOrder" asp-action="Index" class="btn btn-secondary">Nhập kho</a>
@@ -15,23 +18,43 @@
 </div>
 <div class="kpi-grid">
     <div class="kpi-card">
-        <div class="kpi-icon rose"><i class="fa-solid fa-calendar-xmark"></i></div>
+        <div class="kpi-icon amber"><i class="fa-solid fa-hourglass-half"></i></div>
         <div class="kpi-info">
             <span class="kpi-value" data-expiring-count="@Model.ExpiringProductCount">@Model.ExpiringProductCount</span>
-            <span class="kpi-label">Sản phẩm hết hạn trong 0–30 ngày</span>
-            <span data-expired-count="@Model.ExpiredProductCount">Đã hết hạn: @Model.ExpiredProductCount sản phẩm</span>
+            <span class="kpi-label">Sản phẩm sắp hết hạn (@expiringWindowLabel)</span>
+            <span class="kpi-meta" data-warning-threshold-days="@Model.WarningThresholdDays">@Model.ExpiringAlertCount dòng nhập · Ngưỡng @Model.WarningThresholdDays ngày</span>
+        </div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-icon rose"><i class="fa-solid fa-calendar-xmark"></i></div>
+        <div class="kpi-info">
+            <span class="kpi-value" data-expired-count="@Model.ExpiredProductCount">@Model.ExpiredProductCount</span>
+            <span class="kpi-label">Sản phẩm đã quá HSD</span>
+            <span class="kpi-meta">@Model.ExpiredAlertCount dòng nhập đã quá hạn</span>
         </div>
     </div>
 </div>
 <div class="card">
     <div class="card-header card-header-actions">
-        <h3>Cảnh báo hạn sử dụng</h3>
+        <div>
+            <h3>Cảnh báo hạn sử dụng</h3>
+            <p class="card-description">Ngưỡng cảnh báo hiện tại: ≤ @Model.WarningThresholdDays ngày · Chỉ xét dòng nhập đã duyệt của sản phẩm có quản lý HSD và còn tồn (&gt; 0).</p>
+        </div>
         <a class="card-link" asp-controller="Inventory" asp-action="Index" asp-fragment="expiry-alerts">Xem tất cả <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
     </div>
     <div class="table-responsive"><table class="data-table">
-        <thead><tr><th>SẢN PHẨM</th><th>PHIẾU NHẬP</th><th>HẠN SỬ DỤNG</th><th>CẢNH BÁO</th></tr></thead>
+        <thead>
+            <tr>
+                <th>SẢN PHẨM</th>
+                <th>PHIẾU NHẬP</th>
+                <th>HẠN SỬ DỤNG</th>
+                <th>MỨC CẢNH BÁO</th>
+                <th>THỜI GIAN CÒN LẠI</th>
+                <th>TỔNG TỒN SẢN PHẨM</th>
+            </tr>
+        </thead>
         <tbody>
-        @if (Model.Alerts.Count == 0) { <tr><td colspan="4">Không có cảnh báo hạn sử dụng.</td></tr> }
+        @if (Model.Alerts.Count == 0) { <tr><td colspan="6">Không có cảnh báo hạn sử dụng.</td></tr> }
         @foreach (var alert in Model.Alerts.Take(5))
         {
             var item = alert.Source;
@@ -41,12 +64,30 @@
                 ExpiryAlertStatus.Today => "Hết hạn hôm nay",
                 _ => $"Còn {item.DaysToExpiry} ngày"
             };
-            <tr><td>@item.ProductName (@item.Sku)</td><td>@item.ImportCode (dòng #@item.ImportDetailId)</td>
-                <td>@item.ExpiryDate?.ToString("dd/MM/yyyy")</td><td><span class="expiry-countdown" data-expiry-date="@item.ExpiryDate?.ToString("yyyy-MM-dd")">@label</span></td></tr>
+            var countdownClass = alert.IsExpired
+                ? "is-expired"
+                : alert.Status == ExpiryAlertStatus.Soon ? "is-soon" : "is-urgent";
+            <tr class="@(alert.IsExpired ? "expiry-row-expired" : "expiry-row-expiring")" data-expiry-level="@(alert.IsExpired ? "expired" : "expiring")">
+                <td>@item.ProductName (@item.Sku)</td>
+                <td>@item.ImportCode (dòng #@item.ImportDetailId)</td>
+                <td>@item.ExpiryDate?.ToString("dd/MM/yyyy")</td>
+                <td>
+                    @if (alert.IsExpired)
+                    {
+                        <span class="expiry-level-badge is-expired">Đã quá HSD</span>
+                    }
+                    else
+                    {
+                        <span class="expiry-level-badge is-expiring">Sắp hết hạn</span>
+                    }
+                </td>
+                <td><span class="expiry-countdown @countdownClass" data-expiry-date="@item.ExpiryDate?.ToString("yyyy-MM-dd")">@label</span></td>
+                <td><strong>@item.CurrentStock</strong></td>
+            </tr>
         }
         </tbody>
     </table></div>
-    <p class="card-note">Cảnh báo theo dòng nhập chỉ mang tính tham khảo vì chưa theo dõi tồn riêng từng lô.</p>
+    <p class="card-note expiry-reference-notice">Cảnh báo theo HSD của dòng nhập đã duyệt và tổng tồn hiện tại của sản phẩm chỉ mang tính tham khảo vì hệ thống chưa theo dõi tồn riêng từng lô và không tự suy ra số lượng xuất hủy (EXPIRED) từ từng dòng NSX/HSD.</p>
 </div>
 @section Scripts {
     <script src="~/js/expiry-refresh.js" asp-append-version="true" defer></script>

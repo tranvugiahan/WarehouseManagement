@@ -13,7 +13,16 @@ public sealed record CategoryInventorySummary(
 public sealed class InventoryPageViewModel
 {
     public string Filter { get; init; } = "all";
+    public int WarningThresholdDays { get; init; } = ExpiryAlertOptions.DefaultWarningThresholdDays;
+    public int UrgentThresholdDays { get; init; } = ExpiryAlertOptions.DefaultUrgentThresholdDays;
+    public int ExpiredProductCount { get; init; }
+    public int ExpiringProductCount { get; init; }
+    public int ExpiredAlertCount { get; init; }
+    public int ExpiringAlertCount { get; init; }
     public IReadOnlyList<ExpiryAlertItem> Alerts { get; init; } = [];
+    public IReadOnlyList<ExpiryAlertItem> ExpiredAlerts => Alerts.Where(item => item.IsExpired).ToList();
+    public IReadOnlyList<ExpiryAlertItem> ExpiringSoonAlerts => Alerts.Where(item => !item.IsExpired).ToList();
+    public bool HasSoonBucket => WarningThresholdDays > UrgentThresholdDays;
     public InventoryFilterRequest InventoryFilter { get; init; } = new();
     public string? InventoryFilterError { get; init; }
     public IReadOnlyList<VInventoryStatus> Items { get; init; } = [];

@@ -1,6 +1,17 @@
 @model WarehouseManagement.Models.ImportOrderPageViewModel
 @{
     ViewData["Title"] = "Quản lý Phiếu nhập kho";
+    var canExportReport = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
+    Dictionary<string, string?> BuildImportExportRoute(string format)
+    {
+        var route = new Dictionary<string, string?> { ["format"] = format };
+        if (!string.IsNullOrEmpty(Model.Filter.Status)) route["Status"] = Model.Filter.Status;
+        if (Model.Filter.FromDate.HasValue) route["FromDate"] = Model.Filter.FromDate.Value.ToString("yyyy-MM-dd");
+        if (Model.Filter.ToDate.HasValue) route["ToDate"] = Model.Filter.ToDate.Value.ToString("yyyy-MM-dd");
+        if (Model.Filter.SupplierId.HasValue) route["SupplierId"] = Model.Filter.SupplierId.Value.ToString();
+        if (!string.IsNullOrEmpty(Model.Filter.Keyword)) route["Keyword"] = Model.Filter.Keyword;
+        return route;
+    }
 }
 
 @section Styles {
@@ -13,6 +24,25 @@
         <p class="page-subtitle">Quản lý lập phiếu nháp, nhập chi tiết, gửi duyệt và sao chép phiếu nhập</p>
     </div>
     <div class="page-actions" style="display:flex; gap:10px; align-items:center;">
+        @if (canExportReport)
+        {
+            <div class="export-actions" data-import-export-actions="true">
+                <a asp-controller="ImportOrder"
+                   asp-action="Export"
+                   asp-all-route-data='BuildImportExportRoute("xlsx")'
+                   data-order-export-tbody="importTableBody"
+                   class="btn btn-export-excel">
+                    <i class="fa-solid fa-file-excel" aria-hidden="true"></i> Xuất Excel
+                </a>
+                <a asp-controller="ImportOrder"
+                   asp-action="Export"
+                   asp-all-route-data='BuildImportExportRoute("pdf")'
+                   data-order-export-tbody="importTableBody"
+                   class="btn btn-export-pdf">
+                    <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Xuất PDF
+                </a>
+            </div>
+        }
         <a asp-controller="ImportOrder" asp-action="ProductHistory" class="btn btn-secondary">
             <i class="fa-solid fa-clock-rotate-left"></i> Tra cứu lịch sử nhập SP
         </a>
@@ -24,6 +54,7 @@
 
 @if (TempData["SuccessMessage"] is string success) { <p role="status" style="margin-bottom: 12px; color: #15803d; font-weight: 500;">@success</p> }
 @if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger" style="margin-bottom: 12px; color: #dc2626; font-weight: 500;">@error</p> }
+@if (!string.IsNullOrWhiteSpace(Model.FilterError)) { <p role="alert" class="form-error" style="margin-bottom: 12px;">@Model.FilterError</p> }
 
 <div class="card toolbar-card">
     <div class="toolbar">

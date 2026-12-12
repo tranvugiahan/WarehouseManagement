@@ -1,6 +1,7 @@
 @model WarehouseManagement.Models.AuditLogPageViewModel
 @{
     ViewData["Title"] = "Nhật ký hệ thống";
+    var canExportAudit = User.IsInRole("ADMIN");
     var today = Model.TodayGmt7;
     var sevenDaysAgo = today.AddDays(-6);
     var thirtyDaysAgo = today.AddDays(-29);
@@ -127,6 +128,25 @@
                 <button type="submit" class="btn btn-primary">
                     <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Tra cứu
                 </button>
+                @if (canExportAudit)
+                {
+                    <button type="submit"
+                            formaction="@Url.Action("Export", "AuditLog")"
+                            name="format"
+                            value="xlsx"
+                            class="btn btn-export-excel"
+                            data-export-format="xlsx">
+                        <i class="fa-solid fa-file-excel" aria-hidden="true"></i> Xuất Excel
+                    </button>
+                    <button type="submit"
+                            formaction="@Url.Action("Export", "AuditLog")"
+                            name="format"
+                            value="pdf"
+                            class="btn btn-export-pdf"
+                            data-export-format="pdf">
+                        <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Xuất PDF
+                    </button>
+                }
                 @if (Model.HasActiveFilters)
                 {
                     <a asp-controller="AuditLog" asp-action="Index" class="btn btn-secondary">

@@ -21,6 +21,7 @@ public sealed record AuditLogReferenceInfo(string Summary, string? Url);
 public interface IAuditLogStore
 {
     Task<AuditLogQueryPage> QueryAsync(AuditLogFilterRequest filter);
+    Task<IReadOnlyList<AuditLog>> QueryAllForExportAsync(AuditLogFilterRequest filter, int maxRows = 5000);
     Task<IReadOnlyList<AuditLogUserOption>> GetFilterUsersAsync();
     Task<IReadOnlyList<string>> GetDistinctModulesAsync();
     Task<IReadOnlyDictionary<(string CanonicalModule, long ReferenceId), AuditLogReferenceInfo>> ResolveReferencesAsync(
@@ -102,6 +103,32 @@ public sealed class AuditLogService(IAuditLogStore store)
             PageSize = pageResult.PageSize,
             TodayGmt7 = todayGmt7
         });
+    }
+
+    public async Task<(AuditLogQueryResult Result, IReadOnlyList<AuditLogEntryViewModel> Items, AuditLogFilterRequest Filter, IReadOnlyList<AuditLogUserOption> Users, string? Error)>
+        GetExportEntriesAsync(
+            ClaimsPrincipal user,
+            AuditLogFilterRequest? filter = null,
+            bool hasInvalidFilterInput = false,
+            int maxRows = 5000)
+    {
+        if (!IsAuthorizedAdmin(user))
+            return (AuditLogQueryResult.Forbidden, [], new AuditLogFilterRequest(), [], null);
+
+        var (normalized, error) = AuditLogPolicy.NormalizeFilter(filter);
+        if (hasInvalidFilterInput)
+            return (AuditLogQueryResult.Found, [], normalized, [], AuditLogPolicy.InvalidFilterMessage);
+
+        if (error is not null)
+            return (AuditLogQueryResult.Found, [], normalized, [], error);
+
+        var users = await store.GetFilterUsersAsync();
+        var logs = await store.QueryAllForExportAsync(normalized, maxRows);
+        var references = await store.ResolveReferencesAsync(logs);
+        var userById = users.ToDictionary(u => u.Id);
+        var items = logs.Select(log => MapEntry(log, userById, references)).ToList();
+
+        return (AuditLogQueryResult.Found, items, normalized, users, null);
     }
 
     private static AuditLogEntryViewModel MapEntry(

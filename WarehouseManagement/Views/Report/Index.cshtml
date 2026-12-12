@@ -2,6 +2,7 @@
 @using WarehouseManagement.Models
 @{
     ViewData["Title"] = "Báo cáo";
+    var canExportReport = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
 }
 
 <div class="page-header">
@@ -16,7 +17,7 @@
         <h3>Bộ lọc báo cáo</h3>
     </div>
     <div class="card-body">
-        <form method="get" asp-controller="Report" asp-action="Index" class="filter-form">
+        <form id="reportFilterForm" method="get" asp-controller="Report" asp-action="Index" class="filter-form">
             <label for="kind">Loại báo cáo</label>
             <select id="kind" name="kind" class="form-select">
                 <option value="Movement" selected="@(Model.Kind == ReportKind.Movement)">Nhập – xuất tổng hợp</option>
@@ -28,10 +29,32 @@
             <label for="toDate">Đến ngày</label>
             <input id="toDate" name="toDate" type="date" class="form-control" value="@Model.ToDate?.ToString("yyyy-MM-dd")" />
             <button class="btn btn-primary" type="submit"><i class="fa-solid fa-filter"></i> Lọc</button>
+            @if (canExportReport)
+            {
+                <div class="export-actions" data-report-export-actions="true">
+                    <button type="submit"
+                            formaction="@Url.Action("Export", "Report")"
+                            name="format"
+                            value="xlsx"
+                            class="btn btn-export-excel"
+                            data-export-format="xlsx">
+                        <i class="fa-solid fa-file-excel" aria-hidden="true"></i> Xuất Excel
+                    </button>
+                    <button type="submit"
+                            formaction="@Url.Action("Export", "Report")"
+                            name="format"
+                            value="pdf"
+                            class="btn btn-export-pdf"
+                            data-export-format="pdf">
+                        <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Xuất PDF
+                    </button>
+                </div>
+            }
         </form>
+        <span class="validation-error" id="reportClientDateError" role="alert"></span>
         @if (!string.IsNullOrWhiteSpace(Model.Error))
         {
-            <p class="form-error">@Model.Error</p>
+            <p class="form-error" role="alert">@Model.Error</p>
         }
     </div>
 </section>
@@ -182,4 +205,8 @@ else
             </table>
         </div>
     </section>
+}
+
+@section Scripts {
+    <script src="~/js/report-export.js" asp-append-version="true" defer></script>
 }

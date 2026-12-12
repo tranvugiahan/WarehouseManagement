@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WarehouseManagement.Models;
 using WarehouseManagement.Models.Requests;
 using WarehouseManagement.Services;
 
@@ -27,5 +28,36 @@ public class AuditLogController(AuditLogService auditLogs) : Controller
             return Forbid();
 
         return View(model);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Export(
+        [FromServices] ExportService exports,
+        string? format = null,
+        [FromQuery] AuditLogFilterRequest? filter = null)
+    {
+        Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        var hasInvalidFilter = HasFilterBindingError(
+            nameof(AuditLogFilterRequest.UserId),
+            nameof(AuditLogFilterRequest.FromDate),
+            nameof(AuditLogFilterRequest.ToDate),
+            nameof(AuditLogFilterRequest.Page),
+            nameof(AuditLogFilterRequest.PageSize));
+
+        var result = await exports.ExportAuditLogsAsync(User, format, filter, hasInvalidFilter);
+        if (result.Status == ExportOperationStatus.Forbidden)
+            return Forbid();
+
+        if (result.Status != ExportOperationStatus.Succeeded || result.File is null)
+        {
+            Response.StatusCode = StatusCodes.Status400BadRequest;
+            var (pageResult, model) = await auditLogs.GetPageAsync(User, filter, hasInvalidFilter);
+            if (pageResult == AuditLogQueryResult.Forbidden || model is null)
+                return Forbid();
+            model.FilterError = result.ErrorMessage ?? model.FilterError ?? ExportService.InvalidFormatMessage;
+            return View("Index", model);
+        }
+
+        return File(result.File.Content, result.File.ContentType, result.File.FileName);
     }
 }

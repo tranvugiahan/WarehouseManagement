@@ -30,6 +30,20 @@ public sealed class AuditLogRepository(WarehouseDbContext db) : IAuditLogStore
         return new AuditLogQueryPage(items, totalCount, effectivePage, pageSize);
     }
 
+    public async Task<IReadOnlyList<AuditLog>> QueryAllForExportAsync(AuditLogFilterRequest filter, int maxRows = 5000)
+    {
+        var effectiveLimit = Math.Clamp(maxRows, 1, 20000);
+        var query = AuditLogPolicy.ApplyFilter(
+            db.AuditLogs.AsNoTracking().Include(log => log.User),
+            filter);
+
+        return await query
+            .OrderByDescending(log => log.CreatedAt)
+            .ThenByDescending(log => log.Id)
+            .Take(effectiveLimit)
+            .ToListAsync();
+    }
+
     public async Task<IReadOnlyList<AuditLogUserOption>> GetFilterUsersAsync() =>
         await db.Users.AsNoTracking()
             .OrderBy(user => user.Status != "ACTIVE")

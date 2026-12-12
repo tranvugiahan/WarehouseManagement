@@ -55,6 +55,78 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
         View(await BuildPageModelAsync(filter, HasFilterBindingError("FromDate", "ToDate", "SupplierId")));
 
     [HttpGet]
+    [Authorize(Roles = "ADMIN,MANAGER")]
+    public async Task<IActionResult> Export(
+        [FromServices] ExportService exports,
+        string? format = null,
+        [FromQuery] ImportOrderFilterRequest? filter = null)
+    {
+        Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        var hasInvalidFilter = HasFilterBindingError(
+            "FromDate", "ToDate", "SupplierId",
+            "filter.FromDate", "filter.ToDate", "filter.SupplierId");
+        var result = await exports.ExportImportOrdersAsync(User, format, filter, hasInvalidFilter);
+        if (result.Status == ExportOperationStatus.Forbidden)
+            return Forbid();
+
+        if (result.Status != ExportOperationStatus.Succeeded || result.File is null)
+        {
+            Response.StatusCode = StatusCodes.Status400BadRequest;
+            var model = await BuildPageModelAsync(filter, hasInvalidFilter);
+            model.FilterError = result.ErrorMessage ?? model.FilterError ?? ExportService.InvalidFormatMessage;
+            return View("Index", model);
+        }
+
+        return File(result.File.Content, result.File.ContentType, result.File.FileName);
+    }
+
+    [HttpGet]
+    [Authorize(Roles = "ADMIN,MANAGER")]
+    public async Task<IActionResult> ExportProductHistory(
+        [FromServices] ExportService exports,
+        string? format = null,
+        int? productId = null,
+        string? status = null)
+    {
+        Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        var hasInvalidInput = HasFilterBindingError("productId");
+        var result = await exports.ExportProductImportHistoryAsync(User, format, productId, status, hasInvalidInput);
+        if (result.Status == ExportOperationStatus.Forbidden)
+            return Forbid();
+
+        if (result.Status != ExportOperationStatus.Succeeded || result.File is null)
+        {
+            Response.StatusCode = result.Status == ExportOperationStatus.NotFound
+                ? StatusCodes.Status404NotFound
+                : StatusCodes.Status400BadRequest;
+            var allProducts = (await products.GetAllAsync())
+                .OrderBy(p => p.Status != "ACTIVE")
+                .ThenBy(p => p.Name)
+                .ToList();
+            var model = new ProductImportHistoryViewModel
+            {
+                Products = allProducts,
+                SelectedProductId = productId,
+                SelectedProduct = productId.HasValue ? allProducts.FirstOrDefault(p => p.Id == productId.Value) : null,
+                StatusFilter = OrderService.NormalizeStatusFilter(status),
+                ErrorMessage = result.ErrorMessage ?? ExportService.InvalidProductMessage
+            };
+            if (model.SelectedProduct is not null && productId is > 0)
+            {
+                var (historyResult, history, appliedStatus) = await orders.GetProductImportHistoryAsync(productId.Value, status, User);
+                if (historyResult == ProductImportHistoryResult.Found)
+                {
+                    model.StatusFilter = appliedStatus;
+                    model.History = history.ToList();
+                }
+            }
+            return View("ProductHistory", model);
+        }
+
+        return File(result.File.Content, result.File.ContentType, result.File.FileName);
+    }
+
+    [HttpGet]
     public async Task<IActionResult> ProductHistory(int? productId, string? status)
     {
         Response.Headers.CacheControl = "no-store";

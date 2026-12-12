@@ -23,4 +23,30 @@ public class ReportController(ReportService reports) : Controller
         var model = await reports.GetAsync(kind, fromDate, toDate, hasInvalidFilterInput);
         return View(model);
     }
+
+    [HttpGet]
+    public async Task<IActionResult> Export(
+        [FromServices] ExportService exports,
+        string? format = null,
+        ReportKind kind = ReportKind.Movement,
+        DateOnly? fromDate = null,
+        DateOnly? toDate = null)
+    {
+        Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        var hasInvalidFilterInput = HasBindingError("kind", "fromDate", "toDate");
+        var result = await exports.ExportReportAsync(User, format, kind, fromDate, toDate, hasInvalidFilterInput);
+
+        if (result.Status == ExportOperationStatus.Forbidden)
+            return Forbid();
+
+        if (result.Status != ExportOperationStatus.Succeeded || result.File is null)
+        {
+            Response.StatusCode = StatusCodes.Status400BadRequest;
+            var model = await reports.GetAsync(kind, fromDate, toDate, hasInvalidFilterInput);
+            model.Error = result.ErrorMessage ?? ReportService.InvalidFilterMessage;
+            return View("Index", model);
+        }
+
+        return File(result.File.Content, result.File.ContentType, result.File.FileName);
+    }
 }

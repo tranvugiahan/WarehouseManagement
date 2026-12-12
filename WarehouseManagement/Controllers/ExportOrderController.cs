@@ -17,6 +17,45 @@ public class ExportOrderController(OrderService orders, ProductService products)
         View(await BuildPageModelAsync(true, filter, HasFilterBindingError("FromDate", "ToDate")));
 
     [HttpGet]
+    [Authorize(Roles = "ADMIN,MANAGER")]
+    public async Task<IActionResult> Export(
+        [FromServices] ExportService exports,
+        string? format = null,
+        [FromQuery] ExportOrderFilterRequest? filter = null) =>
+        await HandleOrderExportAsync(exports, format, false, filter);
+
+    [HttpGet]
+    [Authorize(Roles = "ADMIN,MANAGER")]
+    public async Task<IActionResult> ExportDamaged(
+        [FromServices] ExportService exports,
+        string? format = null,
+        [FromQuery] ExportOrderFilterRequest? filter = null) =>
+        await HandleOrderExportAsync(exports, format, true, filter);
+
+    private async Task<IActionResult> HandleOrderExportAsync(
+        ExportService exports,
+        string? format,
+        bool isDamaged,
+        ExportOrderFilterRequest? filter)
+    {
+        Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        var hasInvalidFilter = HasFilterBindingError("FromDate", "ToDate", "filter.FromDate", "filter.ToDate");
+        var result = await exports.ExportExportOrdersAsync(User, format, isDamaged, filter, hasInvalidFilter);
+        if (result.Status == ExportOperationStatus.Forbidden)
+            return Forbid();
+
+        if (result.Status != ExportOperationStatus.Succeeded || result.File is null)
+        {
+            Response.StatusCode = StatusCodes.Status400BadRequest;
+            var model = await BuildPageModelAsync(isDamaged, filter, hasInvalidFilter);
+            model.FilterError = result.ErrorMessage ?? model.FilterError ?? ExportService.InvalidFormatMessage;
+            return View(isDamaged ? "Damaged" : "Index", model);
+        }
+
+        return File(result.File.Content, result.File.ContentType, result.File.FileName);
+    }
+
+    [HttpGet]
     public async Task<IActionResult> StatusHistory(int id, string? source = null)
     {
         Response.Headers.CacheControl = "no-store";

@@ -2,6 +2,7 @@
 @{
     ViewData["Title"] = "Phiếu xuất hủy";
     var canApproveExport = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
+    var hasInvalidDateRange = Model.Filter.FromDate.HasValue && Model.Filter.ToDate.HasValue && Model.Filter.FromDate.Value > Model.Filter.ToDate.Value;
     Dictionary<string, string?> BuildDamagedExportRoute(string format)
     {
         var route = new Dictionary<string, string?> { ["format"] = format };
@@ -51,36 +52,72 @@
 
 @if (TempData["SuccessMessage"] is string success) { <p role="status" class="order-feedback-banner is-success">@success</p> }
 @if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger order-feedback-banner is-error">@error</p> }
-@if (!string.IsNullOrWhiteSpace(Model.FilterError)) { <p role="alert" class="form-error" style="margin-bottom: 12px;">@Model.FilterError</p> }
+@if (!string.IsNullOrWhiteSpace(Model.FilterError)) { <p role="alert" class="form-error" id="damagedFilterServerError" style="margin-bottom: 12px;">@Model.FilterError</p> }
 
-<div class="card toolbar-card">
-    <div class="toolbar">
-        <div class="search-box">
-            <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
-            <input type="text" id="searchDamagedInput" placeholder="Tìm theo mã phiếu PH, loại xuất..." oninput="onOrderFilterChange('damagedTableBody')" />
+<div class="card toolbar-card order-filter-card">
+    <form id="damagedFilterForm" asp-controller="ExportOrder" asp-action="Damaged" method="get" class="order-filter-form" data-order-filter-form="damagedTableBody" novalidate>
+        <div class="order-filter-grid">
+            <div class="order-filter-field order-filter-keyword">
+                <label class="form-label" for="searchDamagedInput">Từ khóa / mã phiếu</label>
+                <input type="text" id="searchDamagedInput" name="Keyword" class="form-input" value="@Model.Filter.Keyword" placeholder="Tìm theo mã phiếu PH, loại xuất..." />
+            </div>
+            <div class="order-filter-field">
+                <label class="form-label" for="damagedTypeFilter">Loại phiếu</label>
+                <select id="damagedTypeFilter" name="Type" class="form-select">
+                    <option value="" selected="@(string.IsNullOrEmpty(Model.Filter.Type))">Tất cả loại phiếu</option>
+                    <option value="DAMAGE" selected="@(Model.Filter.Type == "DAMAGE")">Hư hỏng (DAMAGE)</option>
+                    <option value="EXPIRED" selected="@(Model.Filter.Type == "EXPIRED")">Hết hạn (EXPIRED)</option>
+                </select>
+            </div>
+            <div class="order-filter-field">
+                <label class="form-label" for="damagedStatusFilter">Trạng thái</label>
+                <select id="damagedStatusFilter" name="Status" class="form-select">
+                    <option value="" selected="@(string.IsNullOrEmpty(Model.Filter.Status))">Tất cả trạng thái</option>
+                    <option value="DRAFT" selected="@(Model.Filter.Status == "DRAFT")">Nháp</option>
+                    <option value="PENDING" selected="@(Model.Filter.Status == "PENDING")">Chờ duyệt</option>
+                    <option value="APPROVED" selected="@(Model.Filter.Status == "APPROVED")">Đã duyệt</option>
+                    <option value="REJECTED" selected="@(Model.Filter.Status == "REJECTED")">Bị từ chối</option>
+                    <option value="CANCELLED" selected="@(Model.Filter.Status == "CANCELLED")">Đã hủy</option>
+                </select>
+            </div>
+            <div class="order-filter-field">
+                <label class="form-label" for="damagedFromDate">Từ ngày</label>
+                <input type="date" id="damagedFromDate" name="FromDate" class="form-input @(hasInvalidDateRange ? "is-invalid" : "")" value="@Model.Filter.FromDate?.ToString("yyyy-MM-dd")" />
+            </div>
+            <div class="order-filter-field">
+                <label class="form-label" for="damagedToDate">Đến ngày</label>
+                <input type="date" id="damagedToDate" name="ToDate" class="form-input @(hasInvalidDateRange ? "is-invalid" : "")" value="@Model.Filter.ToDate?.ToString("yyyy-MM-dd")" />
+            </div>
         </div>
-        <div class="filters">
-            <select id="damagedStatusFilter" onchange="onOrderFilterChange('damagedTableBody')" class="form-select">
-                <option value="">Tất cả trạng thái</option>
-                <option value="DRAFT">Nháp</option>
-                <option value="PENDING">Chờ duyệt</option>
-                <option value="APPROVED">Đã duyệt</option>
-                <option value="REJECTED">Bị từ chối</option>
-                <option value="CANCELLED">Đã hủy</option>
-            </select>
-            <select id="damagedTypeFilter" onchange="onOrderFilterChange('damagedTableBody')" class="form-select">
-                <option value="">Tất cả loại phiếu</option>
-                <option value="DAMAGE">Hư hỏng (DAMAGE)</option>
-                <option value="EXPIRED">Hết hạn (EXPIRED)</option>
-            </select>
-            <select id="damagedPageSize" onchange="onOrderFilterChange('damagedTableBody')" class="form-select">
-                <option value="5">5 dòng / trang</option>
-                <option value="10" selected>10 dòng / trang</option>
-                <option value="20">20 dòng / trang</option>
-                <option value="50">50 dòng / trang</option>
-            </select>
+        <div class="order-filter-footer">
+            <div class="order-filter-meta">
+                <div class="order-filter-pagesize">
+                    <label class="form-label" for="damagedPageSize">Hiển thị</label>
+                    <select id="damagedPageSize" onchange="onOrderFilterChange('damagedTableBody')" class="form-select">
+                        <option value="5">5 dòng / trang</option>
+                        <option value="10" selected>10 dòng / trang</option>
+                        <option value="20">20 dòng / trang</option>
+                        <option value="50">50 dòng / trang</option>
+                    </select>
+                </div>
+                @if (Model.Filter.HasActiveFilters)
+                {
+                    <span class="order-filter-active-badge" data-active-filter-indicator="true">
+                        <i class="fa-solid fa-filter" aria-hidden="true"></i> Đang lọc: @Model.Orders.Count phiếu
+                    </span>
+                }
+            </div>
+            <div class="order-filter-actions">
+                <span class="validation-error" id="damagedFilterDateError" role="alert"></span>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fa-solid fa-filter" aria-hidden="true"></i> Lọc
+                </button>
+                <a asp-controller="ExportOrder" asp-action="Damaged" class="btn btn-secondary" data-clear-order-filter="true">
+                    <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Xóa lọc
+                </a>
+            </div>
         </div>
-    </div>
+    </form>
 </div>
 
 <div class="card table-card">

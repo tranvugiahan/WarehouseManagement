@@ -2,6 +2,7 @@
 @{
     ViewData["Title"] = "Quản lý Phiếu nhập kho";
     var canExportReport = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
+    var hasInvalidDateRange = Model.Filter.FromDate.HasValue && Model.Filter.ToDate.HasValue && Model.Filter.FromDate.Value > Model.Filter.ToDate.Value;
     Dictionary<string, string?> BuildImportExportRoute(string format)
     {
         var route = new Dictionary<string, string?> { ["format"] = format };
@@ -54,31 +55,75 @@
 
 @if (TempData["SuccessMessage"] is string success) { <p role="status" style="margin-bottom: 12px; color: #15803d; font-weight: 500;">@success</p> }
 @if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger" style="margin-bottom: 12px; color: #dc2626; font-weight: 500;">@error</p> }
-@if (!string.IsNullOrWhiteSpace(Model.FilterError)) { <p role="alert" class="form-error" style="margin-bottom: 12px;">@Model.FilterError</p> }
+@if (!string.IsNullOrWhiteSpace(Model.FilterError)) { <p role="alert" class="form-error" id="importFilterServerError" style="margin-bottom: 12px;">@Model.FilterError</p> }
 
-<div class="card toolbar-card">
-    <div class="toolbar">
-        <div class="search-box">
-            <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
-            <input type="text" id="searchImportInput" placeholder="Tìm theo mã phiếu PN, tên nhà cung cấp..." oninput="onOrderFilterChange('importTableBody')" />
+<div class="card toolbar-card order-filter-card">
+    <form id="importFilterForm" asp-controller="ImportOrder" asp-action="Index" method="get" class="order-filter-form" data-order-filter-form="importTableBody" novalidate>
+        <div class="order-filter-grid">
+            <div class="order-filter-field order-filter-keyword">
+                <label class="form-label" for="searchImportInput">Từ khóa / mã phiếu</label>
+                <input type="text" id="searchImportInput" name="Keyword" class="form-input" value="@Model.Filter.Keyword" placeholder="Tìm theo mã phiếu PN, tên nhà cung cấp..." />
+            </div>
+            <div class="order-filter-field">
+                <label class="form-label" for="importStatusFilter">Trạng thái</label>
+                <select id="importStatusFilter" name="Status" class="form-select">
+                    <option value="" selected="@(string.IsNullOrEmpty(Model.Filter.Status))">Tất cả trạng thái</option>
+                    <option value="DRAFT" selected="@(Model.Filter.Status == "DRAFT")">Nháp</option>
+                    <option value="PENDING" selected="@(Model.Filter.Status == "PENDING")">Chờ duyệt</option>
+                    <option value="APPROVED" selected="@(Model.Filter.Status == "APPROVED")">Đã duyệt</option>
+                    <option value="REJECTED" selected="@(Model.Filter.Status == "REJECTED")">Bị từ chối</option>
+                    <option value="CANCELLED" selected="@(Model.Filter.Status == "CANCELLED")">Đã hủy</option>
+                </select>
+            </div>
+            <div class="order-filter-field">
+                <label class="form-label" for="importSupplierFilter">Nhà cung cấp</label>
+                <select id="importSupplierFilter" name="SupplierId" class="form-select">
+                    <option value="" selected="@(!Model.Filter.SupplierId.HasValue)">Tất cả nhà cung cấp</option>
+                    @foreach (var supplier in Model.FilterSuppliers)
+                    {
+                        var inactiveSuffix = supplier.Status != "ACTIVE" ? " — Ngừng sử dụng" : string.Empty;
+                        <option value="@supplier.Id" selected="@(Model.Filter.SupplierId == supplier.Id)">@supplier.Name@inactiveSuffix</option>
+                    }
+                </select>
+            </div>
+            <div class="order-filter-field">
+                <label class="form-label" for="importFromDate">Từ ngày</label>
+                <input type="date" id="importFromDate" name="FromDate" class="form-input @(hasInvalidDateRange ? "is-invalid" : "")" value="@Model.Filter.FromDate?.ToString("yyyy-MM-dd")" />
+            </div>
+            <div class="order-filter-field">
+                <label class="form-label" for="importToDate">Đến ngày</label>
+                <input type="date" id="importToDate" name="ToDate" class="form-input @(hasInvalidDateRange ? "is-invalid" : "")" value="@Model.Filter.ToDate?.ToString("yyyy-MM-dd")" />
+            </div>
         </div>
-        <div class="filters">
-            <select id="importStatusFilter" onchange="onOrderFilterChange('importTableBody')" class="form-select">
-                <option value="">Tất cả trạng thái</option>
-                <option value="DRAFT">Nháp</option>
-                <option value="PENDING">Chờ duyệt</option>
-                <option value="APPROVED">Đã duyệt</option>
-                <option value="REJECTED">Bị từ chối</option>
-                <option value="CANCELLED">Đã hủy</option>
-            </select>
-            <select id="importPageSize" onchange="onOrderFilterChange('importTableBody')" class="form-select">
-                <option value="5">5 dòng / trang</option>
-                <option value="10" selected>10 dòng / trang</option>
-                <option value="20">20 dòng / trang</option>
-                <option value="50">50 dòng / trang</option>
-            </select>
+        <div class="order-filter-footer">
+            <div class="order-filter-meta">
+                <div class="order-filter-pagesize">
+                    <label class="form-label" for="importPageSize">Hiển thị</label>
+                    <select id="importPageSize" onchange="onOrderFilterChange('importTableBody')" class="form-select">
+                        <option value="5">5 dòng / trang</option>
+                        <option value="10" selected>10 dòng / trang</option>
+                        <option value="20">20 dòng / trang</option>
+                        <option value="50">50 dòng / trang</option>
+                    </select>
+                </div>
+                @if (Model.Filter.HasActiveFilters)
+                {
+                    <span class="order-filter-active-badge" data-active-filter-indicator="true">
+                        <i class="fa-solid fa-filter" aria-hidden="true"></i> Đang lọc: @Model.Orders.Count phiếu
+                    </span>
+                }
+            </div>
+            <div class="order-filter-actions">
+                <span class="validation-error" id="importFilterDateError" role="alert"></span>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fa-solid fa-filter" aria-hidden="true"></i> Lọc
+                </button>
+                <a asp-controller="ImportOrder" asp-action="Index" class="btn btn-secondary" data-clear-order-filter="true">
+                    <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Xóa lọc
+                </a>
+            </div>
         </div>
-    </div>
+    </form>
 </div>
 
 <div class="card table-card">

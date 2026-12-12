@@ -434,3 +434,120 @@ a.btn-action {
 .order-code-link:hover {
     text-decoration: underline;
 }
+
+.order-filter-card {
+    padding: 18px 20px;
+}
+
+.order-filter-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.order-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+    align-items: end;
+}
+
+.order-filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.order-filter-field .form-label {
+    margin-bottom: 0;
+}
+
+.order-filter-field .form-input,
+.order-filter-field .form-select {
+    width: 100%;
+    min-width: 0;
+}
+
+.order-filter-keyword {
+    grid-column: span 2;
+}
+
+.order-filter-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-top: 10px;
+    border-top: 1px solid #f1f5f9;
+}
+
+.order-filter-meta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.order-filter-pagesize {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.order-filter-pagesize .form-label {
+    margin-bottom: 0;
+    font-weight: 500;
+    color: #475569;
+    white-space: nowrap;
+}
+
+.order-filter-pagesize .form-select {
+    width: auto;
+    min-width: 145px;
+}
+
+.order-filter-active-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background-color: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+.order-filter-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.order-filter-actions .validation-error {
+    margin-top: 0;
+}
+
+@media (max-width: 1200px) {
+    .order-filter-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .order-filter-keyword {
+        grid-column: span 3;
+    }
+}
+
+@media (max-width: 768px) {
+    .order-filter-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .order-filter-keyword {
+        grid-column: span 1;
+    }
+}

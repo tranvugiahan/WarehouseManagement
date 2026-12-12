@@ -21,6 +21,11 @@
         <h2 class="title">Đăng nhập</h2>
         <p class="subtitle">Nhập tài khoản để truy cập kho hàng</p>
 
+        @if (ViewData["SessionExpired"] is true)
+        {
+            <p role="alert" class="login-error">Phiên đăng nhập đã hết hạn do không hoạt động. Vui lòng đăng nhập lại.</p>
+        }
+
         <form asp-controller="Auth" asp-action="Login" method="post">
             @Html.AntiForgeryToken()
             <div asp-validation-summary="All" role="alert" class="login-error"></div>

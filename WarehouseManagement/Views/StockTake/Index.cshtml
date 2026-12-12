@@ -1,7 +1,184 @@
 @model WarehouseManagement.Models.StockTakePageViewModel
-@{ ViewData["Title"] = "Kiểm kê kho"; }
-<div class="page-header"><div><h1 class="page-title">Kiểm kê kho</h1><p class="page-subtitle">Số hệ thống được chụp tại thời điểm lập phiếu.</p></div></div>
-@if (!string.IsNullOrWhiteSpace(Model.Error)) { <div class="alert alert-danger">@Model.Error</div> }
-<section class="card"><div class="card-body"><h3>Lập phiếu kiểm kê</h3><form asp-action="Create" method="post" class="d-flex gap-2 align-items-end">@Html.AntiForgeryToken()<div><label class="form-label" for="categoryId">Phạm vi sản phẩm</label><select class="form-select" name="CategoryId" id="categoryId"><option value="">Toàn bộ kho</option>@foreach (var category in Model.Categories) { <option value="@category.Id">@category.Name</option> }</select></div><button class="btn btn-primary" type="submit">Tạo phiếu</button></form></div></section>
-<section class="card table-card"><div class="card-header"><h3>Danh sách phiếu</h3></div><div class="table-responsive"><table class="data-table"><thead><tr><th>Mã phiếu</th><th>Ngày lập</th><th>Trạng thái</th><th></th></tr></thead><tbody>@foreach (var take in Model.StockTakes) { <tr><td>@take.Code</td><td>@take.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td><td>@take.Status</td><td><a class="btn btn-secondary btn-sm" asp-route-id="@take.Id">Mở</a></td></tr> }</tbody></table></div></section>
-@if (Model.Selected is not null) { <section class="card table-card"><div class="card-header"><h3>Phiếu @Model.Selected.Code (@Model.Selected.Status)</h3></div><form asp-action="Update" method="post">@Html.AntiForgeryToken()<input type="hidden" name="StockTakeId" value="@Model.Selected.Id"/><div class="table-responsive"><table class="data-table"><thead><tr><th>SKU</th><th>Sản phẩm</th><th>Nhóm</th><th>Số hệ thống</th><th>Số thực tế</th><th>Chênh lệch</th></tr></thead><tbody>@foreach (var line in Model.Lines) { <tr><td>@line.Sku</td><td>@line.ProductName</td><td>@line.CategoryName</td><td>@line.SystemQuantity</td><td><input class="form-control" type="number" min="0" name="ActualQuantities[@line.ProductId]" value="@line.ActualQuantity" @(Model.Selected.Status is not ("DRAFT" or "PENDING") ? "readonly" : "") /></td><td>@line.Difference</td></tr>}</tbody></table></div>@if (Model.Selected.Status is "DRAFT" or "PENDING") { <button class="btn btn-primary" type="submit">Lưu số thực tế</button> }</form></section> }
+@using WarehouseManagement.Services
+@{
+    ViewData["Title"] = "Kiểm kê kho";
+    var canEditSelected = Model.Selected is not null && Model.Selected.Status == OrderStatus.Draft;
+
+    string StatusBadgeClass(string status) => status.ToUpperInvariant() switch
+    {
+        "PENDING" => "status-pending",
+        "APPROVED" => "status-completed",
+        "REJECTED" or "CANCELLED" => "status-cancelled",
+        _ => "status-draft"
+    };
+}
+
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Kiểm kê kho</h1>
+        <p class="page-subtitle">Lập phiếu kiểm kê theo toàn bộ kho hoặc theo nhóm sản phẩm. Số tồn hệ thống được chốt cố định tại thời điểm lập phiếu; tồn kho chỉ điều chỉnh sau khi phiếu được duyệt.</p>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.Success))
+{
+    <p role="status" style="margin-bottom: 12px; color: #15803d; font-weight: 500;">@Model.Success</p>
+}
+@if (!string.IsNullOrWhiteSpace(Model.Error))
+{
+    <p role="alert" style="margin-bottom: 12px; color: #dc2626; font-weight: 500;">@Model.Error</p>
+}
+
+<section class="card" style="margin-bottom: 20px;">
+    <div class="card-header">
+        <h3>Lập phiếu kiểm kê mới</h3>
+    </div>
+    <div class="card-body">
+        <form asp-action="Create" method="post" style="display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap;">
+            @Html.AntiForgeryToken()
+            <div class="form-group" style="margin-bottom: 0; min-width: 240px;">
+                <label class="form-label" for="categoryId">Phạm vi sản phẩm</label>
+                <select class="form-select" name="CategoryId" id="categoryId">
+                    <option value="">Toàn bộ kho</option>
+                    @foreach (var category in Model.Categories)
+                    {
+                        <option value="@category.Id">@category.Name</option>
+                    }
+                </select>
+            </div>
+            <button class="btn btn-primary" type="submit">
+                <i class="fa-solid fa-plus"></i> Tạo phiếu kiểm kê
+            </button>
+        </form>
+    </div>
+</section>
+
+<section class="card table-card" style="margin-bottom: 20px;">
+    <div class="card-header">
+        <h3>Danh sách phiếu kiểm kê</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Mã phiếu</th>
+                    <th>Người lập</th>
+                    <th>Thời gian lập</th>
+                    <th>Trạng thái</th>
+                    <th class="text-right">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.StockTakes.Count == 0)
+                {
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: #64748b; padding: 20px;">
+                            Chưa có phiếu kiểm kê nào. Hãy lập phiếu kiểm kê mới ở phía trên.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var take in Model.StockTakes)
+                    {
+                        var isSelected = Model.Selected?.Id == take.Id;
+                        <tr style="@(isSelected ? "background-color: #f8fafc;" : null)">
+                            <td><strong>@take.Code</strong></td>
+                            <td>@(take.CreatedByNavigation?.FullName ?? $"#{take.CreatedBy}")</td>
+                            <td>@take.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td>
+                                <span class="status-badge @StatusBadgeClass(take.Status)">@OrderStatus.DisplayName(take.Status)</span>
+                            </td>
+                            <td class="text-right">
+                                <a class="btn btn-secondary" asp-action="Index" asp-route-id="@take.Id">
+                                    @(isSelected ? "Đang mở" : "Mở phiếu")
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@if (Model.Selected is not null)
+{
+    <section class="card table-card">
+        <div class="card-header card-header-actions">
+            <div>
+                <h3>Chi tiết phiếu @Model.Selected.Code</h3>
+                <p class="card-description">
+                    Trạng thái: <strong>@OrderStatus.DisplayName(Model.Selected.Status)</strong>
+                    · Chênh lệch = Số thực tế − Số hệ thống.
+                    @if (!canEditSelected)
+                    {
+                        <span>Phiếu không ở trạng thái Nháp nên chỉ được xem.</span>
+                    }
+                </p>
+            </div>
+            <span class="status-badge @StatusBadgeClass(Model.Selected.Status)">@OrderStatus.DisplayName(Model.Selected.Status)</span>
+        </div>
+
+        <form asp-action="Update" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="StockTakeId" value="@Model.Selected.Id" />
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>SKU</th>
+                            <th>Sản phẩm</th>
+                            <th>Nhóm hàng</th>
+                            <th>Số hệ thống</th>
+                            <th>Số thực tế</th>
+                            <th>Chênh lệch</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in Model.Lines)
+                        {
+                            var diffText = line.Difference.HasValue
+                                ? (line.Difference.Value > 0 ? $"+{line.Difference.Value}" : line.Difference.Value.ToString())
+                                : "—";
+                            var diffColor = line.Difference switch
+                            {
+                                > 0 => "#15803d",
+                                < 0 => "#dc2626",
+                                _ => "#475569"
+                            };
+                            <tr data-product-id="@line.ProductId">
+                                <td>@line.Sku</td>
+                                <td><strong>@line.ProductName</strong></td>
+                                <td>@line.CategoryName</td>
+                                <td data-system-qty="@line.SystemQuantity">@line.SystemQuantity</td>
+                                <td>
+                                    <input class="form-input"
+                                           style="max-width: 120px;"
+                                           type="number"
+                                           min="0"
+                                           step="1"
+                                           name="ActualQuantities[@line.ProductId]"
+                                           value="@line.ActualQuantity"
+                                           aria-label="Số thực tế cho @line.ProductName"
+                                           @(canEditSelected ? null : "readonly") />
+                                </td>
+                                <td data-difference="@(line.Difference?.ToString() ?? "")" style="font-weight: 600; color: @diffColor;">
+                                    @diffText
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (canEditSelected)
+            {
+                <div class="card-body" style="display: flex; justify-content: flex-end; gap: 10px;">
+                    <button class="btn btn-primary" type="submit">
+                        <i class="fa-solid fa-floppy-disk"></i> Lưu số thực tế
+                    </button>
+                </div>
+            }
+        </form>
+    </section>
+}

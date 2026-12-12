@@ -140,7 +140,7 @@ public class ExportOrderController(OrderService orders, ProductService products)
 
     private async Task<(bool IsDamaged, string? Code)> GetOrderScreenInfoAsync(int id)
     {
-        var header = await orders.GetOrderHistoryHeaderAsync(id, false);
+        var header = await orders.GetOrderHeaderAsync(id, isImport: false);
         return header is null ? (false, null) : (header.IsDamaged, header.Code);
     }
 

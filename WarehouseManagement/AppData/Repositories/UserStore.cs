@@ -22,7 +22,7 @@ public sealed class UserStore(WarehouseDbContext db) : IUserStore
 
     public async Task RecordLoginAsync(User user)
     {
-        user.LastLoginAt = DateTime.UtcNow;
+        user.LastLoginAt = AuditLogPolicy.NowGmt7();
         db.AuditLogs.Add(new AuditLog { UserId = user.Id, Action = "LOGIN", Module = "AUTH" });
         await db.SaveChangesAsync();
     }
@@ -65,7 +65,7 @@ public sealed class UserStore(WarehouseDbContext db) : IUserStore
             return false;
 
         await using var transaction = await db.Database.BeginTransactionAsync();
-        user.UpdatedAt = DateTime.UtcNow;
+        user.UpdatedAt = AuditLogPolicy.NowGmt7();
         db.AuditLogs.Add(new AuditLog
         {
             UserId = updatedBy, Action = "UPDATE_USER", Module = "USER", ReferenceId = user.Id
@@ -99,7 +99,7 @@ public sealed class UserStore(WarehouseDbContext db) : IUserStore
             .Where(user => user.Id == userId && user.Status == "INACTIVE")
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(user => user.Status, "ACTIVE")
-                .SetProperty(user => user.UpdatedAt, DateTime.UtcNow));
+                .SetProperty(user => user.UpdatedAt, AuditLogPolicy.NowGmt7()));
         if (changed == 0)
             return await db.Users.AnyAsync(user => user.Id == userId)
                 ? ActivateUserResult.AlreadyActive
@@ -117,7 +117,7 @@ public sealed class UserStore(WarehouseDbContext db) : IUserStore
     public async Task ResetPasswordAsync(User user, int resetBy)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
-        user.UpdatedAt = DateTime.UtcNow;
+        user.UpdatedAt = AuditLogPolicy.NowGmt7();
         db.AuditLogs.Add(new AuditLog
         {
             UserId = resetBy, Action = "RESET_PASSWORD", Module = "USER", ReferenceId = user.Id
@@ -136,7 +136,7 @@ public sealed class UserStore(WarehouseDbContext db) : IUserStore
             .Where(user => user.Id == userId && user.Status == "ACTIVE")
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(user => user.Status, "INACTIVE")
-                .SetProperty(user => user.UpdatedAt, DateTime.UtcNow));
+                .SetProperty(user => user.UpdatedAt, AuditLogPolicy.NowGmt7()));
         if (changed == 0)
             return await db.Users.AnyAsync(user => user.Id == userId)
                 ? DeactivateUserResult.AlreadyInactive

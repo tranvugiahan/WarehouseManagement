@@ -149,6 +149,9 @@ public sealed class OrderService(IOrderStore orders)
         return (ProductImportHistoryResult.Found, history, normalizedStatus);
     }
 
+    public Task<OrderHistoryHeader?> GetOrderHeaderAsync(int id, bool isImport) =>
+        id <= 0 ? Task.FromResult<OrderHistoryHeader?>(null) : orders.GetOrderHistoryHeaderAsync(id, isImport);
+
     public Task<List<VExportOrderTotal>> GetExportTotalsAsync(bool damaged) => orders.GetExportTotalsAsync(damaged);
 
     public async Task<(List<VExportOrderTotal> Orders, ExportOrderFilterRequest Filter, string? Error)>

@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
-using System.Data;
 using System.Text.Json;
 using WarehouseManagement.Models;
 using WarehouseManagement.Models.Requests;
@@ -234,7 +233,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
 
     public async Task<string?> CreateEntryAsync(OrderEntryRequest request, int userId, bool isImport)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        await using var transaction = await db.Database.BeginTransactionAsync();
         var product = await db.Products.SingleOrDefaultAsync(p => p.Id == request.ProductId);
         if (product is null) return "Sản phẩm không tồn tại. Vui lòng chọn sản phẩm khác.";
         if (product.Status != "ACTIVE") return $"{product.Name} đã ngừng kinh doanh. Vui lòng chọn sản phẩm khác.";
@@ -347,7 +346,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
 
     public async Task<CopyOrderResult> CopyAsync(int id, int userId, bool isImport, bool canManage)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        await using var transaction = await db.Database.BeginTransactionAsync();
         var today = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).DateTime);
         ImportOrder? copiedImport = null;
         ExportOrder? copiedExport = null;
@@ -418,7 +417,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
 
     public async Task<AddDetailsResult> AddImportDetailsAsync(int id, List<AddImportDetailRequest> lines)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        await using var transaction = await db.Database.BeginTransactionAsync();
         var order = await db.ImportOrders.FromSqlInterpolated($"SELECT * FROM dbo.import_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}").SingleOrDefaultAsync();
         if (order is null) return AddDetailsResult.NotFound;
         if (order.Status != "DRAFT") return AddDetailsResult.NotDraft;
@@ -438,7 +437,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
 
     public async Task<AddDetailsResult> AddExportDetailsAsync(int id, List<AddExportDetailRequest> lines, bool canManage)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        await using var transaction = await db.Database.BeginTransactionAsync();
         var order = await db.ExportOrders.FromSqlInterpolated($"SELECT * FROM dbo.export_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}").SingleOrDefaultAsync();
         if (order is null) return AddDetailsResult.NotFound;
         if (order.Type != "DELIVERY" && !canManage) return AddDetailsResult.Forbidden;
@@ -467,7 +466,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
 
     public async Task<UpdateOrderResult> UpdateImportAsync(int id, UpdateImportOrderRequest request, int? userId = null)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        await using var transaction = await db.Database.BeginTransactionAsync();
         var order = await db.ImportOrders.FromSqlInterpolated($"SELECT * FROM dbo.import_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}").SingleOrDefaultAsync();
         if (order is null) return UpdateOrderResult.NotFound;
         if (order.Status != OrderStatus.Draft) return UpdateOrderResult.NotDraft;
@@ -507,7 +506,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
 
     public async Task<UpdateOrderResult> UpdateExportAsync(int id, UpdateExportOrderRequest request, bool canManage, int? userId = null)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        await using var transaction = await db.Database.BeginTransactionAsync();
         var order = await db.ExportOrders.FromSqlInterpolated($"SELECT * FROM dbo.export_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}").SingleOrDefaultAsync();
         if (order is null) return UpdateOrderResult.NotFound;
         if (order.Type != "DELIVERY" && !canManage) return UpdateOrderResult.Forbidden;
@@ -560,7 +559,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
 
     public async Task<DeleteOrderResult> DeleteDraftAsync(int id, bool isImport, bool canManage, int? userId = null)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        await using var transaction = await db.Database.BeginTransactionAsync();
         var import = isImport
             ? await db.ImportOrders.FromSqlInterpolated($"SELECT * FROM dbo.import_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}").SingleOrDefaultAsync()
             : null;

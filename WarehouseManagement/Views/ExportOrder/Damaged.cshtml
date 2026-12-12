@@ -142,7 +142,9 @@
                         <td>@lineCount dòng</td>
                         <td><strong>@order.TotalQuantity.ToString("N0")</strong></td>
                         <td><strong>@order.TotalAmount.ToString("N0") ₫</strong></td>
-                        <td><span class="status-badge @statusClass">@statusText</span></td>
+                        <td>
+                            <span class="status-badge @statusClass" title="@(status == "REJECTED" && !string.IsNullOrWhiteSpace(draftInfo?.RejectionReason) ? $"Lý do từ chối: {draftInfo.RejectionReason}" : null)">@statusText</span>
+                        </td>
                         <td class="text-right">
                             @if (status == "DRAFT")
                             {
@@ -167,12 +169,30 @@
                             }
                             @if (status == "PENDING" && canApproveExport)
                             {
-                                <form asp-controller="ExportOrder" asp-action="Approve" asp-route-id="@order.Id" method="post" class="inline-action-form" data-code="@order.Code" onsubmit="return confirmApproveOrder(this.dataset.code)">
+                                <form asp-controller="ExportOrder" asp-action="Approve" asp-route-id="@order.Id" method="post" class="inline-action-form" data-code="@order.Code" onsubmit="return confirmApproveOrder(this.dataset.code, false)">
                                     @Html.AntiForgeryToken()
                                     <button type="submit" class="btn-action approve" title="Duyệt phiếu xuất" aria-label="Duyệt phiếu @order.Code">
                                         <i class="fa-solid fa-circle-check" style="color:#16a34a;"></i>
                                     </button>
                                 </form>
+                                <button type="button" class="btn-action reject" title="Từ chối phiếu" aria-label="Từ chối phiếu @order.Code" onclick="openRejectOrderModal(this)">
+                                    <i class="fa-solid fa-circle-xmark" style="color:#dc2626;"></i>
+                                </button>
+                            }
+                            @if (status == "REJECTED" && canApproveExport)
+                            {
+                                <form asp-controller="ExportOrder" asp-action="Reopen" asp-route-id="@order.Id" method="post" class="inline-action-form" data-code="@order.Code" onsubmit="return confirmReopenOrder(this.dataset.code)">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn-action reopen" title="Trả về Nháp" aria-label="Trả về Nháp @order.Code">
+                                        <i class="fa-solid fa-rotate-left" style="color:#2563eb;"></i>
+                                    </button>
+                                </form>
+                            }
+                            @if (status == "APPROVED" && canApproveExport)
+                            {
+                                <button type="button" class="btn-action cancel" title="Hủy phiếu" aria-label="Hủy phiếu @order.Code" onclick="openCancelOrderModal(this)">
+                                    <i class="fa-solid fa-ban" style="color:#dc2626;"></i>
+                                </button>
                             }
                             <a asp-controller="ExportOrder" asp-action="StatusHistory" asp-route-id="@order.Id" asp-route-source="damaged" class="btn-action" title="Xem lịch sử trạng thái" aria-label="Lịch sử trạng thái @order.Code">
                                 <i class="fa-solid fa-clock-rotate-left" style="color:#6366f1;"></i>
@@ -245,6 +265,15 @@
 
 @await Html.PartialAsync("~/Views/ExportOrder/Partials/_AddExportDetailsModal.cshtml")
 @await Html.PartialAsync("~/Views/Shared/_OrderStatusHistoryModal.cshtml", Model.StatusHistory)
+@if (canApproveExport)
+{
+    @await Html.PartialAsync("~/Views/Shared/_OrderActionModals.cshtml", new WarehouseManagement.Models.OrderActionModalsViewModel
+    {
+        ControllerName = "ExportOrder",
+        OrderTypeLabel = "phiếu xuất hủy/hết hạn",
+        CancelWarning = "Hủy phiếu xuất hủy/hết hạn sẽ chuyển trạng thái sang Đã hủy và hoàn tác tăng tồn kho tương ứng."
+    })
+}
 
 <!-- MODAL SỬA PHIẾU HƯ HỎNG / HẾT HẠN NHÁP (UI-09) -->
 <div id="editDamagedModal" class="modal-overlay">

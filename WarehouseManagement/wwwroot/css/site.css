@@ -554,8 +554,9 @@ body {
   border-radius: 14px;
   width: 90%;
   max-width: 600px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
-  overflow: hidden;
   animation: modalSlide 0.2s ease-out;
 }
 
@@ -863,19 +864,29 @@ body {
   padding: 20px;
 }
 
-@media (max-width: 700px) {
+@media (max-width: 1024px) {
   body { height: auto; min-height: 100vh; overflow: auto; flex-direction: column; }
   .app-sidebar { width: 100%; height: auto; }
+  .app-sidebar > div { min-width: 0; }
   .sidebar-menu { flex-direction: row; overflow-x: auto; padding: 8px 12px; }
   .sidebar-menu li { flex: 0 0 auto; }
   .sidebar-menu a, .sidebar-menu button { white-space: nowrap; }
   .app-main { height: auto; min-height: 70vh; overflow: visible; }
+  .app-content { overflow: visible; }
+  .toolbar { align-items: stretch; }
+  .search-box { min-width: min(100%, 280px); }
+  .filters { flex-wrap: wrap; min-width: 0; }
+  .filters > * { min-width: 0; max-width: 100%; }
+  .modal-overlay { padding: 16px; }
+  .modal-container { max-height: calc(100vh - 32px); }
+}
+
+@media (max-width: 700px) {
   .app-header { padding: 0 16px; gap: 12px; }
   .header-breadcrumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app-content { padding: 20px 16px; overflow: visible; }
   .form-row { flex-wrap: wrap; }
   .form-row .form-group { min-width: 180px; }
-  .modal-container { max-height: 90vh; overflow-y: auto; }
   .modal-footer { position: sticky; bottom: 0; z-index: 1; }
   .table-responsive::before {
     content: "Vuốt ngang để xem thêm các cột →";

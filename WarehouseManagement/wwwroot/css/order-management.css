@@ -188,6 +188,11 @@ a.btn-action {
     font-style: italic;
 }
 
+.order-history-reason {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 .order-details-table .detail-expiry-disabled {
     background-color: #f1f5f9;
     color: #94a3b8;

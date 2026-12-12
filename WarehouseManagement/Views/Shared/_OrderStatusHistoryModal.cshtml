@@ -1,34 +1,54 @@
 @model WarehouseManagement.Models.OrderStatusHistoryViewModel?
+@using WarehouseManagement.Services
 @{
-    static (string CssClass, string Label) FormatOrderStatus(string? status) =>
-        (status ?? string.Empty).ToUpperInvariant() switch
+    static (string CssClass, string Label) FormatOrderStatus(string? status)
+    {
+        var normalized = (status ?? string.Empty).Trim().ToUpperInvariant();
+        var css = normalized switch
         {
-            "DRAFT" => ("status-draft", "Nháp"),
-            "PENDING" => ("status-pending", "Chờ duyệt"),
-            "APPROVED" => ("status-approved", "Đã duyệt"),
-            "REJECTED" => ("status-rejected", "Bị từ chối"),
-            "CANCELLED" => ("status-cancelled", "Đã hủy"),
-            _ => ("status-draft", string.IsNullOrWhiteSpace(status) ? "—" : status)
+            OrderStatus.Draft => "status-draft",
+            OrderStatus.Pending => "status-pending",
+            OrderStatus.Approved => "status-approved",
+            OrderStatus.Rejected => "status-rejected",
+            OrderStatus.Cancelled => "status-cancelled",
+            _ => "status-draft"
         };
+        var label = string.IsNullOrWhiteSpace(normalized) ? "—" : OrderStatus.DisplayName(normalized);
+        return (css, label);
+    }
 
     var isOpen = Model is not null;
+    var hasCurrentStatus = !string.IsNullOrWhiteSpace(Model?.CurrentStatus);
     var currentBadge = FormatOrderStatus(Model?.CurrentStatus);
 }
 <!-- MODAL XEM LỊCH SỬ TRẠNG THÁI PHIẾU (FR5.7 / BL20 - PURE MVC) -->
-<div id="orderStatusHistoryModal" class="modal-overlay@(isOpen ? " show" : "")">
-    <div class="modal-container" style="max-width: 780px;">
+<div id="orderStatusHistoryModal"
+     class="modal-overlay@(isOpen ? " show" : "")"
+     data-order-id="@(Model?.OrderId > 0 ? Model.OrderId : null)"
+     data-order-code="@Model?.OrderCode"
+     data-current-status="@Model?.CurrentStatus">
+    <div class="modal-container" style="max-width: 820px;">
         <div class="modal-header">
             <h3>Lịch sử trạng thái phiếu <span id="orderHistoryCodeLabel" class="font-mono">@Model?.OrderCode</span></h3>
-            <button type="button" class="modal-close" onclick="closeDraftModal('orderStatusHistoryModal')">&times;</button>
+            <button type="button" class="modal-close" aria-label="Đóng" onclick="closeDraftModal('orderStatusHistoryModal')">&times;</button>
         </div>
         <div class="modal-body">
             @if (Model is not null)
             {
-                <p class="order-history-meta">
-                    Trạng thái hiện tại: <span class="status-badge @currentBadge.CssClass">@currentBadge.Label</span>
-                </p>
+                @if (hasCurrentStatus)
+                {
+                    <p class="order-history-meta">
+                        Trạng thái hiện tại: <span id="orderHistoryCurrentStatus" class="status-badge @currentBadge.CssClass">@currentBadge.Label</span>
+                    </p>
+                }
 
-                @if (Model.Items.Count == 0)
+                @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+                {
+                    <div class="order-history-state is-error" role="alert">
+                        @Model.ErrorMessage
+                    </div>
+                }
+                else if (Model.Items.Count == 0)
                 {
                     <div class="order-history-state" role="status">
                         Chưa có lịch sử thay đổi trạng thái nào cho phiếu này.
@@ -51,10 +71,12 @@
                                 {
                                     var newBadge = FormatOrderStatus(item.NewStatus);
                                     var actorName = string.IsNullOrWhiteSpace(item.ChangedByNavigation?.FullName)
-                                        ? (item.ChangedByNavigation?.Username ?? $"User #{item.ChangedBy}")
+                                        ? (string.IsNullOrWhiteSpace(item.ChangedByNavigation?.Username)
+                                            ? $"User #{item.ChangedBy}"
+                                            : item.ChangedByNavigation.Username)
                                         : item.ChangedByNavigation.FullName;
-                                    <tr>
-                                        <td class="font-mono" style="white-space: nowrap;">@item.ChangedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                                    <tr class="order-history-row" data-history-id="@item.Id" data-old-status="@item.OldStatus" data-new-status="@item.NewStatus">
+                                        <td class="font-mono" style="white-space: nowrap;" title="@item.ChangedAt.ToString("dd/MM/yyyy HH:mm:ss")">@item.ChangedAt.ToString("dd/MM/yyyy HH:mm")</td>
                                         <td>
                                             <div class="status-transition">
                                                 @if (!string.IsNullOrWhiteSpace(item.OldStatus))
@@ -71,7 +93,7 @@
                                             </div>
                                         </td>
                                         <td class="font-medium">@actorName</td>
-                                        <td>@(string.IsNullOrWhiteSpace(item.Reason) ? "—" : item.Reason)</td>
+                                        <td class="order-history-reason">@(string.IsNullOrWhiteSpace(item.Reason) ? "—" : item.Reason)</td>
                                     </tr>
                                 }
                             </tbody>

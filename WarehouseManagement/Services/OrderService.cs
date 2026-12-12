@@ -16,6 +16,13 @@ public enum ReopenOrderResult { Reopened, Forbidden, NotFound, NotRejected }
 public enum RejectOrderResult { Rejected, Forbidden, NotFound, NotPending, InvalidReason }
 public enum CancelOrderResult { Cancelled, Forbidden, NotFound, NotApproved, InvalidReason, InsufficientStock, InventoryUnavailable }
 public enum OrderHistoryResult { Found, Forbidden, NotFound }
+public sealed record OrderStatusHistoryDetails(
+    int OrderId,
+    string OrderCode,
+    string CurrentStatus,
+    bool IsDamaged,
+    string DocumentType,
+    IReadOnlyList<StatusHistory> Items);
 public enum ProductImportHistoryResult { Found, Forbidden, NotFound }
 public enum ExportHistoryResult { Found, Forbidden, InvalidRange }
 
@@ -34,15 +41,25 @@ public sealed class OrderService(OrderRepository orders)
     public async Task<(OrderHistoryResult Result, IReadOnlyList<StatusHistory> History)> GetStatusHistoryAsync(
         int id, ClaimsPrincipal user, bool isImport)
     {
-        if (!TryGetUser(user, out _)) return (OrderHistoryResult.Forbidden, []);
-        if (id <= 0) return (OrderHistoryResult.NotFound, []);
+        var (result, details) = await GetStatusHistoryDetailsAsync(id, user, isImport);
+        return (result, details?.Items ?? []);
+    }
 
-        var access = await orders.GetHistoryAccessAsync(id, isImport);
-        if (!access.Exists) return (OrderHistoryResult.NotFound, []);
-        if (access.Restricted && !user.IsInRole("ADMIN") && !user.IsInRole("MANAGER"))
-            return (OrderHistoryResult.Forbidden, []);
+    public async Task<(OrderHistoryResult Result, OrderStatusHistoryDetails? Details)> GetStatusHistoryDetailsAsync(
+        int id, ClaimsPrincipal user, bool isImport)
+    {
+        if (!TryGetUser(user, out _)) return (OrderHistoryResult.Forbidden, null);
+        if (id <= 0) return (OrderHistoryResult.NotFound, null);
 
-        return (OrderHistoryResult.Found, await orders.GetStatusHistoryAsync(id, isImport));
+        var header = await orders.GetOrderHistoryHeaderAsync(id, isImport);
+        if (header is null) return (OrderHistoryResult.NotFound, null);
+        if (header.Restricted && !user.IsInRole("ADMIN") && !user.IsInRole("MANAGER"))
+            return (OrderHistoryResult.Forbidden, null);
+
+        var items = await orders.GetStatusHistoryAsync(id, isImport);
+        var documentType = isImport ? "IMPORT_ORDER" : "EXPORT_ORDER";
+        return (OrderHistoryResult.Found, new OrderStatusHistoryDetails(
+            header.OrderId, header.Code, header.Status, header.IsDamaged, documentType, items));
     }
 
     public Task<List<VImportOrderTotal>> GetImportTotalsAsync() => orders.GetImportTotalsAsync();

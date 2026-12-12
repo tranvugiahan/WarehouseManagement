@@ -7,20 +7,37 @@ using WarehouseManagement.Services;
 
 namespace WarehouseManagement.AppData.Repositories;
 
+public sealed record OrderHistoryHeader(int OrderId, string Code, string Status, bool IsDamaged, bool Restricted);
+
 public sealed class OrderRepository(WarehouseDbContext db)
 {
-    public async Task<(bool Exists, bool Restricted)> GetHistoryAccessAsync(int id, bool isImport)
+    public async Task<OrderHistoryHeader?> GetOrderHistoryHeaderAsync(int id, bool isImport)
     {
         if (isImport)
-            return (await db.ImportOrders.AsNoTracking().AnyAsync(o => o.Id == id), false);
+            return await db.ImportOrders.AsNoTracking()
+                .Where(o => o.Id == id)
+                .Select(o => new OrderHistoryHeader(o.Id, o.Code, o.Status, false, false))
+                .SingleOrDefaultAsync();
 
-        var type = await db.ExportOrders.AsNoTracking().Where(o => o.Id == id)
-            .Select(o => o.Type).SingleOrDefaultAsync();
-        return (type is not null, type is not null && type != "DELIVERY");
+        var export = await db.ExportOrders.AsNoTracking()
+            .Where(o => o.Id == id)
+            .Select(o => new { o.Id, o.Code, o.Status, o.Type })
+            .SingleOrDefaultAsync();
+        if (export is null) return null;
+
+        var isDamaged = !string.Equals(export.Type, "DELIVERY", StringComparison.OrdinalIgnoreCase);
+        return new OrderHistoryHeader(export.Id, export.Code, export.Status, isDamaged, isDamaged);
+    }
+
+    public async Task<(bool Exists, bool Restricted)> GetHistoryAccessAsync(int id, bool isImport)
+    {
+        var header = await GetOrderHistoryHeaderAsync(id, isImport);
+        return header is null ? (false, false) : (true, header.Restricted);
     }
 
     public Task<List<StatusHistory>> GetStatusHistoryAsync(int id, bool isImport) =>
         db.StatusHistories.AsNoTracking()
+            .Include(h => h.ChangedByNavigation)
             .Where(h => h.DocumentType == (isImport ? "IMPORT_ORDER" : "EXPORT_ORDER") && h.DocumentId == id)
             .OrderBy(h => h.ChangedAt).ThenBy(h => h.Id).ToListAsync();
 

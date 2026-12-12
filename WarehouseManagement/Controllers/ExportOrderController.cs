@@ -17,23 +17,39 @@ public class ExportOrderController(OrderService orders, ProductService products)
         View(await BuildPageModelAsync(true, filter, HasFilterBindingError("FromDate", "ToDate")));
 
     [HttpGet]
-    public async Task<IActionResult> StatusHistory(int id)
+    public async Task<IActionResult> StatusHistory(int id, string? source = null)
     {
-        var (result, history) = await orders.GetStatusHistoryAsync(id, User, false);
-        if (result == OrderHistoryResult.Forbidden) return Forbid();
-        if (result == OrderHistoryResult.NotFound) return NotFound();
+        Response.Headers.CacheControl = "no-store";
+        var isDamagedSource = string.Equals(source, "damaged", StringComparison.OrdinalIgnoreCase);
+        if (isDamagedSource && !User.IsInRole("ADMIN") && !User.IsInRole("MANAGER")) return Forbid();
 
-        var isDamaged = (await orders.GetExportTotalsAsync(true)).Any(o => o.Id == id);
-        var model = await BuildPageModelAsync(isDamaged);
-        var order = model.Orders.FirstOrDefault(o => o.Id == id);
+        var (result, details) = await orders.GetStatusHistoryDetailsAsync(id, User, false);
+        if (result == OrderHistoryResult.Forbidden) return Forbid();
+
+        if (result == OrderHistoryResult.NotFound || details is null)
+        {
+            Response.StatusCode = StatusCodes.Status404NotFound;
+            var notFoundModel = await BuildPageModelAsync(isDamagedSource);
+            notFoundModel.StatusHistory = new OrderStatusHistoryViewModel
+            {
+                OrderId = id,
+                OrderCode = id > 0 ? $"#{id}" : string.Empty,
+                ErrorMessage = isDamagedSource
+                    ? "Không tìm thấy phiếu xuất hủy/hết hạn hoặc không thể tải lịch sử trạng thái."
+                    : "Không tìm thấy phiếu xuất hoặc không thể tải lịch sử trạng thái."
+            };
+            return View(isDamagedSource ? "Damaged" : "Index", notFoundModel);
+        }
+
+        var model = await BuildPageModelAsync(details.IsDamaged);
         model.StatusHistory = new OrderStatusHistoryViewModel
         {
-            OrderId = id,
-            OrderCode = order?.Code ?? $"#{id}",
-            CurrentStatus = order?.Status ?? string.Empty,
-            Items = history
+            OrderId = details.OrderId,
+            OrderCode = details.OrderCode,
+            CurrentStatus = details.CurrentStatus,
+            Items = details.Items
         };
-        return View(isDamaged ? "Damaged" : "Index", model);
+        return View(details.IsDamaged ? "Damaged" : "Index", model);
     }
 
     private bool HasFilterBindingError(params string[] keys) =>

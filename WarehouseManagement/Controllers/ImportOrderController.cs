@@ -103,18 +103,29 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
     [HttpGet]
     public async Task<IActionResult> StatusHistory(int id)
     {
-        var (result, history) = await orders.GetStatusHistoryAsync(id, User, true);
+        Response.Headers.CacheControl = "no-store";
+        var (result, details) = await orders.GetStatusHistoryDetailsAsync(id, User, true);
         if (result == OrderHistoryResult.Forbidden) return Forbid();
-        if (result == OrderHistoryResult.NotFound) return NotFound();
 
         var model = await BuildPageModelAsync();
-        var order = model.Orders.FirstOrDefault(o => o.Id == id);
+        if (result == OrderHistoryResult.NotFound || details is null)
+        {
+            Response.StatusCode = StatusCodes.Status404NotFound;
+            model.StatusHistory = new OrderStatusHistoryViewModel
+            {
+                OrderId = id,
+                OrderCode = id > 0 ? $"#{id}" : string.Empty,
+                ErrorMessage = "Không tìm thấy phiếu nhập hoặc không thể tải lịch sử trạng thái."
+            };
+            return View("Index", model);
+        }
+
         model.StatusHistory = new OrderStatusHistoryViewModel
         {
-            OrderId = id,
-            OrderCode = order?.Code ?? $"#{id}",
-            CurrentStatus = order?.Status ?? string.Empty,
-            Items = history
+            OrderId = details.OrderId,
+            OrderCode = details.OrderCode,
+            CurrentStatus = details.CurrentStatus,
+            Items = details.Items
         };
         return View("Index", model);
     }

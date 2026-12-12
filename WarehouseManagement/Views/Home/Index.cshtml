@@ -1,53 +1,650 @@
-@model WarehouseManagement.Services.ExpiryAlertSummary
+@model WarehouseManagement.Models.DashboardViewModel
+@using WarehouseManagement.Models
 @using WarehouseManagement.Services
 @{
     ViewData["Title"] = "Dashboard Tổng quan";
+    var roleBadgeClass = Model.Role switch
+    {
+        DashboardRole.Admin => "dashboard-role-admin",
+        DashboardRole.Manager => "dashboard-role-manager",
+        _ => "dashboard-role-employee"
+    };
 }
-<div class="page-header">
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/dashboard.css" asp-append-version="true" />
+}
+
+<div class="page-header" data-dashboard-role="@Model.RoleCode">
     <div>
         <h1 class="page-title">Tổng quan Kho hàng</h1>
-        <p class="page-subtitle">Cảnh báo hạn sử dụng tự làm mới khoảng 5 phút khi trang đang hiển thị.</p>
+        <div class="dashboard-header-meta">
+            <span class="dashboard-role-badge @roleBadgeClass">
+                <i class="fa-solid fa-user-shield" aria-hidden="true"></i>
+                @Model.RoleDisplayName (@Model.RoleCode)
+            </span>
+            <span class="dashboard-timestamp">
+                Cập nhật lúc @Model.GeneratedAtGmt7.ToString("HH:mm dd/MM/yyyy") (GMT+7) · Tự làm mới cảnh báo sau 5 phút
+            </span>
+        </div>
     </div>
     <div class="page-actions">
-        <a asp-controller="ImportOrder" asp-action="Index" class="btn btn-secondary">Nhập kho</a>
-        <a asp-controller="ExportOrder" asp-action="Index" class="btn btn-primary">Xuất kho</a>
+        <a asp-controller="ImportOrder" asp-action="Index" class="btn btn-secondary">
+            <i class="fa-solid fa-file-import" aria-hidden="true"></i> Nhập kho
+        </a>
+        <a asp-controller="ExportOrder" asp-action="Index" class="btn btn-primary">
+            <i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i> Xuất kho
+        </a>
+        @if (Model.CanViewDamagedExports)
+        {
+            <a asp-controller="Report" asp-action="Index" class="btn btn-secondary">
+                <i class="fa-solid fa-chart-line" aria-hidden="true"></i> Báo cáo
+            </a>
+        }
+        else
+        {
+            <a asp-controller="StockTake" asp-action="Index" class="btn btn-secondary">
+                <i class="fa-solid fa-clipboard-check" aria-hidden="true"></i> Kiểm kê
+            </a>
+        }
+        @if (Model.CanViewAdminOverview)
+        {
+            <a asp-controller="AuditLog" asp-action="Index" class="btn btn-secondary">
+                <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Audit Log
+            </a>
+        }
     </div>
 </div>
-<div class="kpi-grid">
-    <div class="kpi-card">
-        <div class="kpi-icon rose"><i class="fa-solid fa-calendar-xmark"></i></div>
+
+<!-- 1. CHỈ SỐ TỒN KHO & CẢNH BÁO CHÍNH -->
+<div class="kpi-grid dashboard-kpi-grid">
+    <div class="kpi-card dashboard-kpi-card">
+        <div class="kpi-icon blue"><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i></div>
         <div class="kpi-info">
-            <span class="kpi-value" data-expiring-count="@Model.ExpiringProductCount">@Model.ExpiringProductCount</span>
-            <span class="kpi-label">Sản phẩm hết hạn trong 0–30 ngày</span>
-            <span data-expired-count="@Model.ExpiredProductCount">Đã hết hạn: @Model.ExpiredProductCount sản phẩm</span>
+            <span class="kpi-value dashboard-numeric" data-total-stock-qty="@Model.Inventory.TotalQuantity">
+                @Model.Inventory.TotalQuantity.ToString("N0")
+            </span>
+            <span class="kpi-label">Tổng số lượng tồn kho</span>
+            <span class="dashboard-kpi-sub">
+                <span>@Model.Inventory.ActiveProductCount.ToString("N0") SP đang bán</span>
+                <span>·</span>
+                <span>@Model.Inventory.InStockProductCount.ToString("N0")/@Model.Inventory.TotalProductCount.ToString("N0") còn tồn</span>
+            </span>
+        </div>
+    </div>
+
+    @if (Model.CanViewFinancialMetrics && Model.Inventory.TotalStockValue.HasValue)
+    {
+        <div class="kpi-card dashboard-kpi-card">
+            <div class="kpi-icon green"><i class="fa-solid fa-coins" aria-hidden="true"></i></div>
+            <div class="kpi-info">
+                <span class="kpi-value dashboard-numeric" data-total-stock-value="@Model.Inventory.TotalStockValue.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)">
+                    @Model.Inventory.TotalStockValue.Value.ToString("N0") ₫
+                </span>
+                <span class="kpi-label">Tổng giá trị tồn kho</span>
+                <span class="dashboard-kpi-sub">Tính theo số lượng tồn × giá vốn</span>
+            </div>
+        </div>
+    }
+    else if (Model.PersonalTasks is not null)
+    {
+        <div class="kpi-card dashboard-kpi-card">
+            <div class="kpi-icon purple"><i class="fa-solid fa-clipboard-list" aria-hidden="true"></i></div>
+            <div class="kpi-info">
+                <span class="kpi-value dashboard-numeric" data-personal-action-count="@Model.PersonalTasks.TotalActionNeededCount">
+                    @Model.PersonalTasks.TotalActionNeededCount.ToString("N0")
+                </span>
+                <span class="kpi-label">Phiếu cần xử lý</span>
+                <span class="dashboard-kpi-sub">
+                    <span>Nháp: @Model.PersonalTasks.TotalDraftCount</span>
+                    <span>·</span>
+                    <span>Từ chối: @Model.PersonalTasks.TotalRejectedCount</span>
+                    <span>·</span>
+                    <span>Kiểm kê nháp: @Model.PersonalTasks.ActiveDraftStockTakeCount</span>
+                </span>
+            </div>
+        </div>
+    }
+
+    <div class="kpi-card dashboard-kpi-card">
+        <div class="kpi-icon amber"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></div>
+        <div class="kpi-info">
+            <span class="kpi-value dashboard-numeric" data-low-stock-count="@Model.TotalLowStockCount">
+                @Model.TotalLowStockCount.ToString("N0")
+            </span>
+            <span class="kpi-label">Cảnh báo tồn kho thấp</span>
+            <span class="dashboard-kpi-sub">
+                <span class="dashboard-pill dashboard-pill-danger" data-out-of-stock-count="@Model.OutOfStockCount">
+                    Hết hàng: @Model.OutOfStockCount
+                </span>
+                <span class="dashboard-pill dashboard-pill-warning" data-low-stock-only-count="@Model.LowStockOnlyCount">
+                    Sắp hết: @Model.LowStockOnlyCount
+                </span>
+            </span>
+        </div>
+    </div>
+
+    <div class="kpi-card dashboard-kpi-card">
+        <div class="kpi-icon rose"><i class="fa-solid fa-calendar-xmark" aria-hidden="true"></i></div>
+        <div class="kpi-info">
+            <span class="kpi-value dashboard-numeric" data-expiring-count="@Model.ExpiringProductCount">
+                @Model.ExpiringProductCount.ToString("N0")
+            </span>
+            <span class="kpi-label">Sản phẩm sắp hết hạn (0–30 ngày)</span>
+            <span class="dashboard-kpi-sub">
+                <span class="dashboard-pill dashboard-pill-danger" data-expired-count="@Model.ExpiredProductCount">
+                    Đã hết hạn: @Model.ExpiredProductCount SP
+                </span>
+                @if (Model.UrgentExpiringLineCount > 0)
+                {
+                    <span class="dashboard-pill dashboard-pill-warning">
+                        0–7 ngày: @Model.UrgentExpiringLineCount dòng
+                    </span>
+                }
+            </span>
         </div>
     </div>
 </div>
-<div class="card">
-    <div class="card-header card-header-actions">
-        <h3>Cảnh báo hạn sử dụng</h3>
-        <a class="card-link" asp-controller="Inventory" asp-action="Index" asp-fragment="expiry-alerts">Xem tất cả <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+
+<!-- 2. TỔNG QUAN NHẬP / XUẤT (GMT+7) -->
+<section class="dashboard-section" aria-label="Tổng quan nhập xuất kho">
+    <div class="dashboard-section-header">
+        <h2 class="dashboard-section-title">
+            <i class="fa-solid fa-arrows-left-right" aria-hidden="true"></i>
+            Tổng quan Nhập / Xuất đã duyệt
+        </h2>
+        <span class="dashboard-section-period">
+            Tháng @Model.TodayGmt7.ToString("MM/yyyy") · Hôm nay @Model.TodayGmt7.ToString("dd/MM/yyyy") (GMT+7)
+        </span>
     </div>
-    <div class="table-responsive"><table class="data-table">
-        <thead><tr><th>SẢN PHẨM</th><th>PHIẾU NHẬP</th><th>HẠN SỬ DỤNG</th><th>CẢNH BÁO</th></tr></thead>
-        <tbody>
-        @if (Model.Alerts.Count == 0) { <tr><td colspan="4">Không có cảnh báo hạn sử dụng.</td></tr> }
-        @foreach (var alert in Model.Alerts.Take(5))
-        {
-            var item = alert.Source;
-            var label = alert.Status switch
+
+    <div class="dashboard-flow-grid">
+        <div class="card dashboard-flow-card">
+            <div class="dashboard-flow-top">
+                <span class="dashboard-flow-title">
+                    <span class="dashboard-flow-icon import"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></span>
+                    Nhập kho tháng này
+                </span>
+                <a class="card-link" asp-controller="ImportOrder" asp-action="Index">Chi tiết</a>
+            </div>
+            <div class="dashboard-flow-main">
+                <span class="dashboard-flow-number">@Model.ImportOverview.MonthApprovedQuantity.ToString("N0")</span>
+                <span class="dashboard-flow-unit">đơn vị · @Model.ImportOverview.MonthApprovedOrderCount phiếu đã duyệt</span>
+            </div>
+            @if (Model.CanViewFinancialMetrics && Model.ImportOverview.MonthApprovedAmount.HasValue)
             {
-                ExpiryAlertStatus.Expired => "Đã hết hạn",
-                ExpiryAlertStatus.Today => "Hết hạn hôm nay",
-                _ => $"Còn {item.DaysToExpiry} ngày"
-            };
-            <tr><td>@item.ProductName (@item.Sku)</td><td>@item.ImportCode (dòng #@item.ImportDetailId)</td>
-                <td>@item.ExpiryDate?.ToString("dd/MM/yyyy")</td><td><span class="expiry-countdown" data-expiry-date="@item.ExpiryDate?.ToString("yyyy-MM-dd")">@label</span></td></tr>
+                <div class="dashboard-flow-amount">
+                    Giá trị nhập: @Model.ImportOverview.MonthApprovedAmount.Value.ToString("N0") ₫
+                </div>
+            }
+            <div class="dashboard-flow-divider">
+                <span>Hôm nay (@Model.TodayGmt7.ToString("dd/MM")): <strong>@Model.ImportOverview.TodayApprovedOrderCount phiếu</strong> · <strong>@Model.ImportOverview.TodayApprovedQuantity.ToString("N0")</strong> đơn vị</span>
+                @if (Model.CanViewFinancialMetrics && Model.ImportOverview.TodayApprovedAmount.HasValue)
+                {
+                    <strong class="dashboard-numeric">@Model.ImportOverview.TodayApprovedAmount.Value.ToString("N0") ₫</strong>
+                }
+            </div>
+        </div>
+
+        <div class="card dashboard-flow-card">
+            <div class="dashboard-flow-top">
+                <span class="dashboard-flow-title">
+                    <span class="dashboard-flow-icon export"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></span>
+                    Xuất giao hàng tháng này
+                </span>
+                <a class="card-link" asp-controller="ExportOrder" asp-action="Index">Chi tiết</a>
+            </div>
+            <div class="dashboard-flow-main">
+                <span class="dashboard-flow-number">@Model.DeliveryExportOverview.MonthApprovedQuantity.ToString("N0")</span>
+                <span class="dashboard-flow-unit">đơn vị · @Model.DeliveryExportOverview.MonthApprovedOrderCount phiếu đã duyệt</span>
+            </div>
+            @if (Model.CanViewFinancialMetrics && Model.DeliveryExportOverview.MonthApprovedAmount.HasValue)
+            {
+                <div class="dashboard-flow-amount">
+                    Giá trị xuất: @Model.DeliveryExportOverview.MonthApprovedAmount.Value.ToString("N0") ₫
+                </div>
+            }
+            <div class="dashboard-flow-divider">
+                <span>Hôm nay (@Model.TodayGmt7.ToString("dd/MM")): <strong>@Model.DeliveryExportOverview.TodayApprovedOrderCount phiếu</strong> · <strong>@Model.DeliveryExportOverview.TodayApprovedQuantity.ToString("N0")</strong> đơn vị</span>
+                @if (Model.CanViewFinancialMetrics && Model.DeliveryExportOverview.TodayApprovedAmount.HasValue)
+                {
+                    <strong class="dashboard-numeric">@Model.DeliveryExportOverview.TodayApprovedAmount.Value.ToString("N0") ₫</strong>
+                }
+            </div>
+        </div>
+
+        @if (Model.CanViewDamagedExports && Model.DamagedExportOverview is not null)
+        {
+            <div class="card dashboard-flow-card" data-damaged-overview="true">
+                <div class="dashboard-flow-top">
+                    <span class="dashboard-flow-title">
+                        <span class="dashboard-flow-icon damaged"><i class="fa-solid fa-ban" aria-hidden="true"></i></span>
+                        Xuất hủy / Hết hạn tháng này
+                    </span>
+                    <a class="card-link" asp-controller="ExportOrder" asp-action="Damaged">Chi tiết</a>
+                </div>
+                <div class="dashboard-flow-main">
+                    <span class="dashboard-flow-number">@Model.DamagedExportOverview.MonthApprovedQuantity.ToString("N0")</span>
+                    <span class="dashboard-flow-unit">đơn vị · @Model.DamagedExportOverview.MonthApprovedOrderCount phiếu đã duyệt</span>
+                </div>
+                <div class="dashboard-flow-amount">
+                    Giá trị hủy/hỏng: @Model.DamagedExportOverview.MonthApprovedAmount.ToString("N0") ₫
+                </div>
+                <div class="dashboard-flow-divider">
+                    <span>Hư hỏng: <strong>@Model.DamagedExportOverview.DamageOrderCount phiếu</strong></span>
+                    <span>Hết hạn: <strong>@Model.DamagedExportOverview.ExpiredOrderCount phiếu</strong></span>
+                </div>
+            </div>
         }
-        </tbody>
-    </table></div>
-    <p class="card-note">Cảnh báo theo dòng nhập chỉ mang tính tham khảo vì chưa theo dõi tồn riêng từng lô.</p>
+        else if (Model.PersonalTasks is not null)
+        {
+            <div class="card dashboard-flow-card" data-personal-tasks="true">
+                <div class="dashboard-flow-top">
+                    <span class="dashboard-flow-title">
+                        <span class="dashboard-flow-icon tasks"><i class="fa-solid fa-list-check" aria-hidden="true"></i></span>
+                        Tiến độ phiếu của tôi
+                    </span>
+                    <a class="card-link" asp-controller="ImportOrder" asp-action="Index">Mở danh sách</a>
+                </div>
+                <div class="dashboard-flow-sublist">
+                    <div class="dashboard-flow-subrow">
+                        <span>Phiếu nhập (Nháp / Chờ duyệt / Từ chối)</span>
+                        <strong class="dashboard-numeric">
+                            @Model.PersonalTasks.MyDraftImportCount / @Model.PersonalTasks.MyPendingImportCount / @Model.PersonalTasks.MyRejectedImportCount
+                        </strong>
+                    </div>
+                    <div class="dashboard-flow-subrow">
+                        <span>Xuất giao hàng (Nháp / Chờ duyệt / Từ chối)</span>
+                        <strong class="dashboard-numeric">
+                            @Model.PersonalTasks.MyDraftDeliveryExportCount / @Model.PersonalTasks.MyPendingDeliveryExportCount / @Model.PersonalTasks.MyRejectedDeliveryExportCount
+                        </strong>
+                    </div>
+                    <div class="dashboard-flow-subrow">
+                        <span>Phiếu kiểm kê Nháp đang mở</span>
+                        <strong class="dashboard-numeric">@Model.PersonalTasks.ActiveDraftStockTakeCount phiếu</strong>
+                    </div>
+                </div>
+                <div class="dashboard-flow-divider">
+                    <span>Chờ quản lý duyệt: <strong>@Model.PersonalTasks.TotalPendingCount phiếu</strong></span>
+                    <a class="card-link" asp-controller="StockTake" asp-action="Index">Kiểm kê</a>
+                </div>
+            </div>
+        }
+    </div>
+</section>
+
+<!-- 3. HÀNG ĐỢI PHÊ DUYỆT (ADMIN & MANAGER) -->
+@if (Model.CanApproveOrders && Model.PendingApprovals is not null)
+{
+    <section class="card dashboard-section" data-pending-approvals="true">
+        <div class="card-header card-header-actions">
+            <h3>
+                <i class="fa-solid fa-clipboard-check" style="margin-right:8px; color:#d97706;" aria-hidden="true"></i>
+                Phiếu đang chờ phê duyệt (@Model.PendingApprovals.TotalPendingCount)
+            </h3>
+            <span class="dashboard-section-period">Phạm vi duyệt của @Model.RoleDisplayName</span>
+        </div>
+        <div class="dashboard-ops-grid">
+            <a asp-controller="ImportOrder" asp-action="Index"
+               class="dashboard-queue-tile @(Model.PendingApprovals.PendingImportCount > 0 ? "has-pending" : "")">
+                <span class="dashboard-queue-label">Phiếu nhập chờ duyệt</span>
+                <span class="dashboard-queue-count">@Model.PendingApprovals.PendingImportCount</span>
+            </a>
+            <a asp-controller="ExportOrder" asp-action="Index"
+               class="dashboard-queue-tile @(Model.PendingApprovals.PendingDeliveryExportCount > 0 ? "has-pending" : "")">
+                <span class="dashboard-queue-label">Xuất giao hàng chờ duyệt</span>
+                <span class="dashboard-queue-count">@Model.PendingApprovals.PendingDeliveryExportCount</span>
+            </a>
+            <a asp-controller="ExportOrder" asp-action="Damaged"
+               class="dashboard-queue-tile @(Model.PendingApprovals.PendingDamagedExportCount > 0 ? "has-pending" : "")">
+                <span class="dashboard-queue-label">Xuất hủy / hết hạn chờ duyệt</span>
+                <span class="dashboard-queue-count">@Model.PendingApprovals.PendingDamagedExportCount</span>
+            </a>
+            <a asp-controller="StockTake" asp-action="Index"
+               class="dashboard-queue-tile @(Model.PendingApprovals.PendingStockTakeCount > 0 ? "has-pending" : "")">
+                <span class="dashboard-queue-label">Phiếu kiểm kê chờ duyệt</span>
+                <span class="dashboard-queue-count">@Model.PendingApprovals.PendingStockTakeCount</span>
+            </a>
+        </div>
+    </section>
+}
+
+<!-- 4. QUẢN TRỊ HỆ THỐNG (CHỈ ADMIN) -->
+@if (Model.CanViewAdminOverview && Model.AdminOverview is not null)
+{
+    <section class="card dashboard-section" data-admin-overview="true">
+        <div class="card-header card-header-actions">
+            <h3>
+                <i class="fa-solid fa-shield-halved" style="margin-right:8px; color:#b91c1c;" aria-hidden="true"></i>
+                Quản trị hệ thống
+            </h3>
+            <span class="dashboard-section-period">Chỉ hiển thị với Quản trị viên (ADMIN)</span>
+        </div>
+        <div class="dashboard-admin-grid">
+            <div class="dashboard-admin-box">
+                <div class="dashboard-admin-box-header">
+                    <span class="dashboard-admin-box-title">
+                        <i class="fa-solid fa-users-gear" aria-hidden="true"></i> Tài khoản người dùng
+                    </span>
+                    <a class="card-link" asp-controller="User" asp-action="Index">Quản lý tài khoản <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+                </div>
+                <div class="dashboard-admin-stats">
+                    <span>Hoạt động: <strong>@Model.AdminOverview.ActiveUserCount</strong> / @Model.AdminOverview.TotalUserCount</span>
+                    <span>Ngừng hoạt động: <strong>@Model.AdminOverview.InactiveUserCount</strong></span>
+                </div>
+                <div class="dashboard-admin-stats">
+                    <span>Admin: <strong>@Model.AdminOverview.AdminCount</strong></span>
+                    <span>Quản lý kho: <strong>@Model.AdminOverview.ManagerCount</strong></span>
+                    <span>Nhân viên kho: <strong>@Model.AdminOverview.EmployeeCount</strong></span>
+                </div>
+            </div>
+            <div class="dashboard-admin-box">
+                <div class="dashboard-admin-box-header">
+                    <span class="dashboard-admin-box-title">
+                        <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Nhật ký hệ thống (Audit Log)
+                    </span>
+                    <a class="card-link" asp-controller="AuditLog" asp-action="Index">Tra cứu nhật ký <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+                </div>
+                <div class="dashboard-admin-stats">
+                    <span>Hôm nay (@Model.TodayGmt7.ToString("dd/MM/yyyy")): <strong>@Model.AdminOverview.AuditLogsTodayCount</strong> sự kiện</span>
+                    <span>7 ngày qua: <strong>@Model.AdminOverview.AuditLogsLast7DaysCount</strong> sự kiện</span>
+                </div>
+                <span class="dashboard-timestamp">Thống kê theo mốc ngày GMT+7 · Nhật ký ở chế độ chỉ đọc (BR-17).</span>
+            </div>
+        </div>
+    </section>
+}
+
+<!-- 5. CẢNH BÁO TỒN KHO THẤP (FR9.3) & CẢNH BÁO HẠN SỬ DỤNG (FR9.4-FR9.5) -->
+<div class="grid-2">
+    <section class="card table-card" id="dashboard-low-stock">
+        <div class="card-header card-header-actions">
+            <h3>
+                <i class="fa-solid fa-triangle-exclamation" style="margin-right:8px; color:#d97706;" aria-hidden="true"></i>
+                Cảnh báo tồn kho thấp
+            </h3>
+            <a class="card-link" asp-controller="Inventory" asp-action="Index">
+                Kiểm tra tồn <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            </a>
+        </div>
+        <div class="dashboard-card-summary">
+            <span class="dashboard-pill dashboard-pill-danger">Hết hàng: @Model.OutOfStockCount</span>
+            <span class="dashboard-pill dashboard-pill-warning">Sắp hết: @Model.LowStockOnlyCount</span>
+            <span class="dashboard-pill dashboard-pill-neutral">Tổng cảnh báo: @Model.TotalLowStockCount</span>
+        </div>
+        <div class="table-responsive">
+            <table class="data-table dashboard-table-compact">
+                <thead>
+                    <tr>
+                        <th>SẢN PHẨM</th>
+                        <th>NHÓM HÀNG</th>
+                        <th>TỒN / TỐI THIỂU</th>
+                        <th>CẢNH BÁO</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.LowStockAlerts.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="4" class="dashboard-empty-cell">
+                                Không có sản phẩm đang kinh doanh nào dưới mức tồn tối thiểu.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        foreach (var item in Model.LowStockAlerts)
+                        {
+                            <tr>
+                                <td>
+                                    <span class="font-medium">@item.ProductName</span>
+                                    <span class="dashboard-cell-sub font-mono">@item.Sku</span>
+                                </td>
+                                <td><span class="badge badge-gray">@item.CategoryName</span></td>
+                                <td class="dashboard-numeric">
+                                    <strong>@item.Quantity.ToString("N0")</strong> / @item.MinimumStock.ToString("N0") @item.UnitName
+                                    @if (item.ShortageQuantity > 0)
+                                    {
+                                        <span class="dashboard-cell-sub">Thiếu @item.ShortageQuantity.ToString("N0") @item.UnitName</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (item.IsOutOfStock)
+                                    {
+                                        <span class="dashboard-pill dashboard-pill-danger">Hết hàng</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="dashboard-pill dashboard-pill-warning">Sắp hết</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="card-note">
+            Cảnh báo tồn thấp áp dụng cho sản phẩm đang kinh doanh (ACTIVE) có số lượng tồn hiện tại ≤ mức tồn tối thiểu.
+        </p>
+    </section>
+
+    <section class="card table-card" id="dashboard-expiry-alerts">
+        <div class="card-header card-header-actions">
+            <h3>
+                <i class="fa-solid fa-calendar-xmark" style="margin-right:8px; color:#e11d48;" aria-hidden="true"></i>
+                Cảnh báo hạn sử dụng
+            </h3>
+            <a class="card-link" asp-controller="Inventory" asp-action="Index" asp-fragment="expiry-alerts">
+                Xem tất cả <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            </a>
+        </div>
+        <div class="dashboard-card-summary">
+            <span class="dashboard-pill dashboard-pill-danger">Đã hết hạn: @Model.ExpiredLineCount dòng</span>
+            <span class="dashboard-pill dashboard-pill-danger">Khẩn cấp (0–7 ngày): @Model.UrgentExpiringLineCount dòng</span>
+            <span class="dashboard-pill dashboard-pill-warning">Sắp hết hạn (8–30 ngày): @Model.SoonExpiringLineCount dòng</span>
+        </div>
+        <div class="table-responsive">
+            <table class="data-table dashboard-table-compact">
+                <thead>
+                    <tr>
+                        <th>SẢN PHẨM</th>
+                        <th>PHIẾU NHẬP</th>
+                        <th>HẠN SỬ DỤNG</th>
+                        <th>CẢNH BÁO</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.ExpiryAlerts.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="4" class="dashboard-empty-cell">
+                                Không có cảnh báo hạn sử dụng trong 30 ngày tới.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        foreach (var alert in Model.ExpiryAlerts)
+                        {
+                            var item = alert.Source;
+                            var label = alert.Status switch
+                            {
+                                ExpiryAlertStatus.Expired => "Đã hết hạn",
+                                ExpiryAlertStatus.Today => "Hết hạn hôm nay",
+                                _ => $"Còn {item.DaysToExpiry} ngày"
+                            };
+                            var pillClass = alert.Status == ExpiryAlertStatus.Soon
+                                ? "dashboard-pill-warning"
+                                : "dashboard-pill-danger";
+                            <tr>
+                                <td>
+                                    <span class="font-medium">@item.ProductName</span>
+                                    <span class="dashboard-cell-sub font-mono">@item.Sku</span>
+                                </td>
+                                <td>
+                                    <span class="font-mono">@item.ImportCode</span>
+                                    <span class="dashboard-cell-sub">dòng #@item.ImportDetailId</span>
+                                </td>
+                                <td class="dashboard-numeric">@item.ExpiryDate?.ToString("dd/MM/yyyy")</td>
+                                <td>
+                                    <span class="dashboard-pill @pillClass">
+                                        <span class="expiry-countdown" data-expiry-date="@item.ExpiryDate?.ToString("yyyy-MM-dd")">@label</span>
+                                    </span>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="card-note">
+            Cảnh báo theo dòng nhập chỉ mang tính tham khảo vì chưa theo dõi tồn riêng từng lô.
+        </p>
+    </section>
 </div>
+
+<!-- 6. HOẠT ĐỘNG NHẬP / XUẤT GẦN ĐÂY & PHÂN BỔ TỒN THEO NHÓM HÀNG -->
+<div class="grid-2 dashboard-bottom-grid">
+    <section class="card table-card" id="dashboard-recent-activities">
+        <div class="card-header card-header-actions">
+            <h3>
+                <i class="fa-solid fa-clock-rotate-left" style="margin-right:8px; color:#64748b;" aria-hidden="true"></i>
+                Hoạt động Nhập / Xuất gần đây
+            </h3>
+            <a class="card-link" asp-controller="ImportOrder" asp-action="Index">
+                Xem phiếu nhập <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            </a>
+        </div>
+        <div class="table-responsive">
+            <table class="data-table dashboard-table-compact">
+                <thead>
+                    <tr>
+                        <th>MÃ PHIẾU</th>
+                        <th>LOẠI</th>
+                        <th>ĐỐI TÁC / NƠI ĐẾN</th>
+                        <th>NGÀY</th>
+                        <th>SL</th>
+                        @if (Model.CanViewFinancialMetrics)
+                        {
+                            <th>GIÁ TRỊ</th>
+                        }
+                        <th>TRẠNG THÁI</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.RecentActivities.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="@(Model.CanViewFinancialMetrics ? 7 : 6)" class="dashboard-empty-cell">
+                                Chưa có hoạt động nhập / xuất nào.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        foreach (var activity in Model.RecentActivities)
+                        {
+                            var dirClass = activity.Direction switch
+                            {
+                                "IMPORT" => "dashboard-dir-import",
+                                "EXPORT_DELIVERY" => "dashboard-dir-export",
+                                _ => "dashboard-dir-damaged"
+                            };
+                            var statusClass = activity.Status switch
+                            {
+                                "DRAFT" => "dashboard-status-draft",
+                                "PENDING" => "dashboard-status-pending",
+                                "APPROVED" => "dashboard-status-approved",
+                                "REJECTED" => "dashboard-status-rejected",
+                                "CANCELLED" => "dashboard-status-cancelled",
+                                _ => "dashboard-status-draft"
+                            };
+                            <tr>
+                                <td class="font-mono">
+                                    <a class="card-link" asp-controller="@activity.TargetController" asp-action="@activity.TargetAction">
+                                        @activity.Code
+                                    </a>
+                                </td>
+                                <td><span class="badge @dirClass">@activity.DirectionLabel</span></td>
+                                <td class="font-medium">@activity.PartnerOrDestination</td>
+                                <td class="dashboard-numeric">@activity.OrderDate.ToString("dd/MM/yyyy")</td>
+                                <td class="dashboard-numeric"><strong>@activity.TotalQuantity.ToString("N0")</strong></td>
+                                @if (Model.CanViewFinancialMetrics)
+                                {
+                                    <td class="dashboard-numeric">@((activity.TotalAmount ?? 0m).ToString("N0")) ₫</td>
+                                }
+                                <td><span class="status-badge @statusClass">@activity.StatusLabel</span></td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (!Model.CanViewDamagedExports)
+        {
+            <p class="card-note">Hiển thị phiếu nhập kho và phiếu xuất giao hàng thuộc phạm vi Nhân viên kho.</p>
+        }
+    </section>
+
+    <section class="card table-card" id="dashboard-category-summary">
+        <div class="card-header card-header-actions">
+            <h3>
+                <i class="fa-solid fa-layer-group" style="margin-right:8px; color:#2563eb;" aria-hidden="true"></i>
+                Tồn kho theo nhóm hàng
+            </h3>
+            <a class="card-link" asp-controller="Inventory" asp-action="Index">
+                Tra cứu chi tiết <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            </a>
+        </div>
+        <div class="table-responsive">
+            <table class="data-table dashboard-table-compact">
+                <thead>
+                    <tr>
+                        <th>NHÓM HÀNG</th>
+                        <th>SỐ SP</th>
+                        <th>TỔNG TỒN</th>
+                        @if (Model.CanViewFinancialMetrics)
+                        {
+                            <th>GIÁ TRỊ TỒN</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.CategorySummaries.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="@(Model.CanViewFinancialMetrics ? 4 : 3)" class="dashboard-empty-cell">
+                                Chưa có dữ liệu tồn kho theo nhóm hàng.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        foreach (var category in Model.CategorySummaries)
+                        {
+                            <tr>
+                                <td class="font-medium">@category.CategoryName</td>
+                                <td class="dashboard-numeric">@category.ProductCount.ToString("N0")</td>
+                                <td class="dashboard-numeric"><strong>@category.TotalQuantity.ToString("N0")</strong></td>
+                                @if (Model.CanViewFinancialMetrics)
+                                {
+                                    <td class="dashboard-numeric">@((category.TotalStockValue ?? 0m).ToString("N0")) ₫</td>
+                                }
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="card-note">
+            @(Model.CanViewFinancialMetrics
+                ? "Top nhóm hàng theo giá trị tồn kho hiện tại."
+                : "Top nhóm hàng theo tổng số lượng tồn kho hiện tại.")
+        </p>
+    </section>
+</div>
+
 @section Scripts {
     <script src="~/js/expiry-refresh.js" asp-append-version="true" defer></script>
     <script src="~/js/expiry-countdown.js" asp-append-version="true" defer></script>

@@ -737,9 +737,15 @@ function validateOrderReasonForm(kind) {
 
 const ORDER_TABLE_CONFIGS = {
     importTableBody: {
+        formId: 'importFilterForm',
         searchId: 'searchImportInput',
         statusId: 'importStatusFilter',
         typeId: null,
+        supplierId: 'importSupplierFilter',
+        destinationId: null,
+        fromDateId: 'importFromDate',
+        toDateId: 'importToDate',
+        dateErrorId: 'importFilterDateError',
         pageSizeId: 'importPageSize',
         emptyRowId: 'importEmptyRow',
         infoId: 'importPaginationInfo',
@@ -748,9 +754,15 @@ const ORDER_TABLE_CONFIGS = {
         currentPage: 1
     },
     exportTableBody: {
+        formId: 'exportFilterForm',
         searchId: 'searchExportInput',
         statusId: 'exportStatusFilter',
         typeId: null,
+        supplierId: null,
+        destinationId: 'exportDestinationFilter',
+        fromDateId: 'exportFromDate',
+        toDateId: 'exportToDate',
+        dateErrorId: 'exportFilterDateError',
         pageSizeId: 'exportPageSize',
         emptyRowId: 'exportEmptyRow',
         infoId: 'exportPaginationInfo',
@@ -759,9 +771,15 @@ const ORDER_TABLE_CONFIGS = {
         currentPage: 1
     },
     damagedTableBody: {
+        formId: 'damagedFilterForm',
         searchId: 'searchDamagedInput',
         statusId: 'damagedStatusFilter',
         typeId: 'damagedTypeFilter',
+        supplierId: null,
+        destinationId: null,
+        fromDateId: 'damagedFromDate',
+        toDateId: 'damagedToDate',
+        dateErrorId: 'damagedFilterDateError',
         pageSizeId: 'damagedPageSize',
         emptyRowId: 'damagedEmptyRow',
         infoId: 'damagedPaginationInfo',
@@ -770,6 +788,84 @@ const ORDER_TABLE_CONFIGS = {
         currentPage: 1
     }
 };
+
+function setOptionalOrderSearchParam(url, key, value) {
+    const trimmed = (value || '').trim();
+    if (trimmed) url.searchParams.set(key, trimmed);
+    else url.searchParams.delete(key);
+}
+
+function validateOrderDateRange(tbodyId) {
+    const cfg = ORDER_TABLE_CONFIGS[tbodyId];
+    if (!cfg) return true;
+    const fromInput = cfg.fromDateId ? document.getElementById(cfg.fromDateId) : null;
+    const toInput = cfg.toDateId ? document.getElementById(cfg.toDateId) : null;
+    const errorEl = cfg.dateErrorId ? document.getElementById(cfg.dateErrorId) : null;
+    if (!fromInput || !toInput) return true;
+
+    const fromVal = fromInput.value;
+    const toVal = toInput.value;
+    const invalid = Boolean(fromVal && toVal && fromVal > toVal);
+
+    fromInput.classList.toggle('is-invalid', invalid);
+    toInput.classList.toggle('is-invalid', invalid);
+    if (errorEl) {
+        errorEl.textContent = invalid ? 'Từ ngày không được lớn hơn đến ngày.' : '';
+        errorEl.classList.toggle('show', invalid);
+    }
+    return !invalid;
+}
+
+function initOrderFilterForm(tbodyId) {
+    const cfg = ORDER_TABLE_CONFIGS[tbodyId];
+    if (!cfg) return;
+    const form = cfg.formId ? document.getElementById(cfg.formId) : null;
+    if (!form) return;
+
+    const fieldIds = [
+        cfg.searchId,
+        cfg.statusId,
+        cfg.typeId,
+        cfg.supplierId,
+        cfg.destinationId,
+        cfg.fromDateId,
+        cfg.toDateId
+    ].filter(Boolean);
+
+    fieldIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const onFieldUpdate = () => {
+            if (id === cfg.fromDateId || id === cfg.toDateId) {
+                validateOrderDateRange(tbodyId);
+            }
+            syncOrderExportLinks(tbodyId);
+        };
+        el.addEventListener('change', onFieldUpdate);
+        if (el.tagName === 'INPUT') {
+            el.addEventListener('input', onFieldUpdate);
+        }
+    });
+
+    form.addEventListener('submit', event => {
+        syncOrderExportLinks(tbodyId);
+        if (!validateOrderDateRange(tbodyId)) {
+            event.preventDefault();
+            document.getElementById(cfg.fromDateId)?.focus();
+        }
+    });
+
+    const links = document.querySelectorAll('a[data-order-export-tbody="' + tbodyId + '"]');
+    links.forEach(link => {
+        link.addEventListener('click', event => {
+            syncOrderExportLinks(tbodyId);
+            if (!validateOrderDateRange(tbodyId)) {
+                event.preventDefault();
+                document.getElementById(cfg.fromDateId)?.focus();
+            }
+        });
+    });
+}
 
 function onOrderFilterChange(tbodyId) {
     const cfg = ORDER_TABLE_CONFIGS[tbodyId];
@@ -793,29 +889,19 @@ function renderOrderTable(tbodyId) {
     const cfg = ORDER_TABLE_CONFIGS[tbodyId];
     if (!cfg || !document.getElementById(tbodyId)) return;
 
-    const keyword = (document.getElementById(cfg.searchId)?.value || '').trim().toLowerCase();
-    const status = document.getElementById(cfg.statusId)?.value || '';
-    const type = cfg.typeId ? (document.getElementById(cfg.typeId)?.value || '') : '';
     const pageSize = parseInt(document.getElementById(cfg.pageSizeId)?.value, 10) || 10;
-
     const rows = Array.from(document.querySelectorAll('#' + tbodyId + ' tr.order-row'));
-    const matchedRows = rows.filter(row => {
-        const text = (row.textContent || '').toLowerCase();
-        const matchText = !keyword || text.includes(keyword);
-        const matchStatus = !status || (row.dataset.status || '').toUpperCase() === status.toUpperCase();
-        const matchType = !type || row.dataset.type === type;
-        return matchText && matchStatus && matchType;
-    });
 
-    const total = matchedRows.length;
+    const total = rows.length;
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
     if (cfg.currentPage > totalPages) cfg.currentPage = totalPages;
 
     const startIndex = (cfg.currentPage - 1) * pageSize;
     const endIndex = startIndex + pageSize;
 
-    rows.forEach(row => { row.style.display = 'none'; });
-    matchedRows.slice(startIndex, endIndex).forEach(row => { row.style.display = ''; });
+    rows.forEach((row, index) => {
+        row.style.display = (index >= startIndex && index < endIndex) ? '' : 'none';
+    });
 
     const emptyRow = document.getElementById(cfg.emptyRowId);
     if (emptyRow) emptyRow.style.display = total === 0 ? '' : 'none';
@@ -841,21 +927,29 @@ function syncOrderExportLinks(tbodyId) {
     const links = document.querySelectorAll('a[data-order-export-tbody="' + tbodyId + '"]');
     if (!links.length) return;
 
-    const keyword = (document.getElementById(cfg.searchId)?.value || '').trim();
+    const keyword = document.getElementById(cfg.searchId)?.value || '';
     const status = document.getElementById(cfg.statusId)?.value || '';
     const type = cfg.typeId ? (document.getElementById(cfg.typeId)?.value || '') : '';
+    const supplierId = cfg.supplierId ? (document.getElementById(cfg.supplierId)?.value || '') : '';
+    const destination = cfg.destinationId ? (document.getElementById(cfg.destinationId)?.value || '') : '';
+    const fromDate = cfg.fromDateId ? (document.getElementById(cfg.fromDateId)?.value || '') : '';
+    const toDate = cfg.toDateId ? (document.getElementById(cfg.toDateId)?.value || '') : '';
 
     links.forEach(link => {
         const url = new URL(link.getAttribute('href') || '', window.location.origin);
-        if (keyword) url.searchParams.set('Keyword', keyword);
-        else url.searchParams.delete('Keyword');
-
-        if (status) url.searchParams.set('Status', status);
-        else url.searchParams.delete('Status');
+        setOptionalOrderSearchParam(url, 'Keyword', keyword);
+        setOptionalOrderSearchParam(url, 'Status', status);
+        setOptionalOrderSearchParam(url, 'FromDate', fromDate);
+        setOptionalOrderSearchParam(url, 'ToDate', toDate);
 
         if (cfg.typeId) {
-            if (type) url.searchParams.set('Type', type);
-            else url.searchParams.delete('Type');
+            setOptionalOrderSearchParam(url, 'Type', type);
+        }
+        if (cfg.supplierId) {
+            setOptionalOrderSearchParam(url, 'SupplierId', supplierId);
+        }
+        if (cfg.destinationId) {
+            setOptionalOrderSearchParam(url, 'Destination', destination);
         }
 
         link.setAttribute('href', url.pathname + url.search);
@@ -897,7 +991,10 @@ function renderOrderPagination(tbodyId, totalPages, totalItems) {
 
 document.addEventListener('DOMContentLoaded', () => {
     Object.keys(ORDER_TABLE_CONFIGS).forEach(tbodyId => {
-        if (document.getElementById(tbodyId)) renderOrderTable(tbodyId);
+        if (document.getElementById(tbodyId)) {
+            initOrderFilterForm(tbodyId);
+            renderOrderTable(tbodyId);
+        }
     });
     for (const isImport of [true, false]) {
         const data = document.getElementById(isImport ? 'restoreImportDetails' : 'restoreExportDetails');

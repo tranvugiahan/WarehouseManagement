@@ -12,6 +12,7 @@ public interface IInventoryStore
 {
     Task<List<VInventoryStatus>> GetCurrentInventoryAsync(InventoryFilterRequest? filter = null);
     Task<VInventoryStatus?> GetProductInventoryAsync(int productId);
+    Task<List<VStockMovementHistory>> GetStockMovementsAsync(int productId);
     Task<List<Category>> GetFilterCategoriesAsync();
     Task<List<Product>> GetFilterProductsAsync();
 }
@@ -82,6 +83,9 @@ public sealed class InventoryService(IInventoryStore store)
     public Task<VInventoryStatus?> GetProductStockAsync(int productId) =>
         productId <= 0 ? Task.FromResult<VInventoryStatus?>(null) : store.GetProductInventoryAsync(productId);
 
+    public Task<List<VStockMovementHistory>> GetStockMovementsAsync(int productId) =>
+        productId <= 0 ? Task.FromResult<List<VStockMovementHistory>>([]) : store.GetStockMovementsAsync(productId);
+
     public async Task<List<CategoryInventorySummary>> GetCategorySummariesAsync(int? categoryId = null)
     {
         var normalized = NormalizeFilter(new InventoryFilterRequest { CategoryId = categoryId });
@@ -120,6 +124,9 @@ public sealed class InventoryService(IInventoryStore store)
         }
 
         var snapshot = await GetInventoryAsync(normalized);
+        var movements = normalized.ProductId.HasValue
+            ? await GetStockMovementsAsync(normalized.ProductId.Value)
+            : [];
         return new InventoryPageViewModel
         {
             Filter = expiryPage.Filter,
@@ -134,6 +141,8 @@ public sealed class InventoryService(IInventoryStore store)
             InventoryFilterError = null,
             Items = snapshot.Items,
             CategorySummaries = snapshot.CategorySummaries,
+            Movements = movements,
+            SelectedMovementProductId = normalized.ProductId,
             FilterCategories = categories,
             FilterProducts = products
         };

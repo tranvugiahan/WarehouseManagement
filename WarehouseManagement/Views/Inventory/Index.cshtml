@@ -123,6 +123,79 @@
     </div>
 </section>
 
+<section class="card table-card" id="inventory">
+    <div class="card-header">
+        <h3>Tồn hiện tại</h3>
+        <p class="card-description">Chọn sản phẩm để xem toàn bộ lịch sử biến động tồn kho.</p>
+        <form class="expiry-filter" asp-controller="Inventory" asp-action="Index" method="get">
+            <input type="hidden" name="filter" value="@Model.Filter" />
+            <label for="inventoryProduct">Sản phẩm</label>
+            <select id="inventoryProduct" name="inventoryFilter.ProductId" class="form-select">
+                <option value="">Tất cả sản phẩm</option>
+                @foreach (var product in Model.FilterProducts)
+                {
+                    <option value="@product.Id" selected="@(Model.InventoryFilter.ProductId == product.Id)">@product.Sku - @product.Name</option>
+                }
+            </select>
+            <button type="submit" class="btn btn-secondary">Tra cứu</button>
+        </form>
+    </div>
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead><tr><th>MÃ SKU</th><th>SẢN PHẨM</th><th>NHÓM HÀNG</th><th>TỒN</th><th>ĐỊNH MỨC</th><th>THAO TÁC</th></tr></thead>
+            <tbody>
+            @if (Model.Items.Count == 0)
+            {
+                <tr><td colspan="6">Không có sản phẩm tồn kho phù hợp.</td></tr>
+            }
+            @foreach (var item in Model.Items)
+            {
+                <tr>
+                    <td class="font-mono">@item.Sku</td>
+                    <td>@item.ProductName</td>
+                    <td>@item.CategoryName</td>
+                    <td>@item.Quantity</td>
+                    <td>@item.MinimumStock</td>
+                    <td><a class="btn btn-secondary" asp-controller="Inventory" asp-action="Index" asp-route-filter="@Model.Filter" asp-route-inventoryFilter.ProductId="@item.ProductId" asp-fragment="stock-movement-history">Xem biến động</a></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@if (Model.SelectedMovementProductId.HasValue)
+{
+    <section class="card table-card" id="stock-movement-history">
+        <div class="card-header">
+            <h3>Lịch sử biến động tồn</h3>
+            <p class="card-description">Thời gian hiển thị theo GMT+7; lịch sử là dữ liệu chỉ thêm, không chỉnh sửa hoặc xóa.</p>
+        </div>
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead><tr><th>THỜI ĐIỂM (GMT+7)</th><th>NGHIỆP VỤ</th><th>CHỨNG TỪ THAM CHIẾU</th><th>THAY ĐỔI</th><th>TỒN TRƯỚC</th><th>TỒN SAU</th></tr></thead>
+                <tbody>
+                @if (Model.Movements.Count == 0)
+                {
+                    <tr><td colspan="6">Sản phẩm chưa có bản ghi biến động tồn.</td></tr>
+                }
+                @foreach (var movement in Model.Movements)
+                {
+                    var changeClass = movement.Quantity >= 0 ? "text-success" : "text-danger";
+                    <tr>
+                        <td>@movement.CreatedAt.ToString("dd/MM/yyyy HH:mm:ss")</td>
+                        <td>@movement.Type</td>
+                        <td>@movement.ReferenceType #@movement.ReferenceId</td>
+                        <td class="@changeClass">@(movement.Quantity >= 0 ? "+" : "")@movement.Quantity</td>
+                        <td>@movement.QuantityBefore</td>
+                        <td>@movement.QuantityAfter</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
 
 @section Scripts {
     <script src="~/js/expiry-refresh.js" asp-append-version="true" defer></script>

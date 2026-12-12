@@ -18,6 +18,13 @@ public sealed class InventoryRepository(WarehouseDbContext context) : IInventory
         context.VInventoryStatuses.AsNoTracking()
             .SingleOrDefaultAsync(item => item.ProductId == productId);
 
+    public Task<List<VStockMovementHistory>> GetStockMovementsAsync(int productId) =>
+        context.VStockMovementHistories.AsNoTracking()
+            .Where(item => item.ProductId == productId)
+            .OrderByDescending(item => item.CreatedAt)
+            .ThenByDescending(item => item.Id)
+            .ToListAsync();
+
     public Task<List<Category>> GetFilterCategoriesAsync() =>
         context.Categories.AsNoTracking()
             .OrderBy(category => category.Status != "ACTIVE")

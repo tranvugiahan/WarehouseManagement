@@ -26,6 +26,8 @@ public sealed class InventoryPageViewModel
     public InventoryFilterRequest InventoryFilter { get; init; } = new();
     public string? InventoryFilterError { get; init; }
     public IReadOnlyList<VInventoryStatus> Items { get; init; } = [];
+    public IReadOnlyList<VStockMovementHistory> Movements { get; init; } = [];
+    public int? SelectedMovementProductId { get; init; }
     public IReadOnlyList<CategoryInventorySummary> CategorySummaries { get; init; } = [];
     public IReadOnlyList<Category> FilterCategories { get; init; } = [];
     public IReadOnlyList<Product> FilterProducts { get; init; } = [];

@@ -9,11 +9,12 @@ namespace WarehouseManagement.Controllers;
 public class AuthController(AuthService auth, LogoutService logout) : Controller
 {
     [HttpGet]
-    public IActionResult Login()
+    public IActionResult Login(string? reason)
     {
         if (User.Identity?.IsAuthenticated == true)
             return RedirectToAction("Index", "Home");
         Response.Headers.CacheControl = "no-store";
+        ViewData["SessionExpired"] = reason == "idle";
         return View(new LoginRequest());
     }
 
@@ -37,6 +38,7 @@ public class AuthController(AuthService auth, LogoutService logout) : Controller
             new Claim(ClaimTypes.Name, result.FullName),
             new Claim(ClaimTypes.Role, result.Role),
             new Claim("sid", result.SessionId),
+            new Claim("last_activity", DateTimeOffset.UtcNow.ToString("O")),
             new Claim("renew_after", DateTimeOffset.UtcNow.Add(LoginSessionService.RenewInterval).ToString("O"))
         };
         await HttpContext.SignInAsync("MvcCookie",

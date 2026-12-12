@@ -7,6 +7,10 @@ using WarehouseManagement.Services;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllersWithViews();
 builder.Services.AddProblemDetails();
+builder.Services.AddOptions<SessionTimeoutOptions>()
+    .Bind(builder.Configuration.GetSection(SessionTimeoutOptions.SectionName))
+    .Validate(options => options.IdleMinutes > 0, "SessionTimeout:IdleMinutes must be positive.")
+    .ValidateOnStart();
 builder.Services.AddAuthentication("MvcCookie")
     .AddCookie("MvcCookie", options =>
     {

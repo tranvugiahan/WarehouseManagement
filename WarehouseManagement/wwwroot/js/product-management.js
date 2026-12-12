@@ -36,7 +36,7 @@ function renderProductTable() {
     const rows = Array.from(document.querySelectorAll('#productTableBody tr.product-row'));
 
     const matchedRows = rows.filter(row => {
-        const text = (row.dataset.sku + ' ' + row.dataset.name).toLowerCase();
+        const text = [row.dataset.sku, row.dataset.name, row.dataset.barcode || ''].join(' ').toLowerCase();
         return (!keyword || text.includes(keyword))
             && (!category || row.dataset.category === category)
             && (!status || row.dataset.status === status);

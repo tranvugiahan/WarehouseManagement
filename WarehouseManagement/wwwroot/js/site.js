@@ -1,6 +1,28 @@
 ﻿// Please see documentation at https://learn.microsoft.com/aspnet/core/client-side/bundling-and-minification
 // for details on configuring this project to bundle and minify static web assets.
 
+function handleSessionResponse(status, expiredReason) {
+    if (status !== 401) return;
+    const loginUrl = new URL('/Auth/Login', window.location.origin);
+    if (expiredReason === 'idle') loginUrl.searchParams.set('reason', 'idle');
+    window.location.assign(loginUrl.href);
+}
+
+const originalFetch = window.fetch;
+window.fetch = async function (...args) {
+    const response = await originalFetch.apply(this, args);
+    handleSessionResponse(response.status, response.headers.get('X-Session-Expired'));
+    return response;
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    if (window.jQuery) {
+        window.jQuery(document).ajaxError((_, xhr) => {
+            handleSessionResponse(xhr.status, xhr.getResponseHeader('X-Session-Expired'));
+        });
+    }
+});
+
 document.querySelectorAll('.password-toggle').forEach(button => {
     button.addEventListener('click', () => {
         const input = document.getElementById(button.dataset.target);

@@ -731,6 +731,34 @@ function renderOrderTable(tbodyId) {
     }
 
     renderOrderPagination(tbodyId, totalPages, total);
+    syncOrderExportLinks(tbodyId);
+}
+
+function syncOrderExportLinks(tbodyId) {
+    const cfg = ORDER_TABLE_CONFIGS[tbodyId];
+    if (!cfg) return;
+    const links = document.querySelectorAll('a[data-order-export-tbody="' + tbodyId + '"]');
+    if (!links.length) return;
+
+    const keyword = (document.getElementById(cfg.searchId)?.value || '').trim();
+    const status = document.getElementById(cfg.statusId)?.value || '';
+    const type = cfg.typeId ? (document.getElementById(cfg.typeId)?.value || '') : '';
+
+    links.forEach(link => {
+        const url = new URL(link.getAttribute('href') || '', window.location.origin);
+        if (keyword) url.searchParams.set('Keyword', keyword);
+        else url.searchParams.delete('Keyword');
+
+        if (status) url.searchParams.set('Status', status);
+        else url.searchParams.delete('Status');
+
+        if (cfg.typeId) {
+            if (type) url.searchParams.set('Type', type);
+            else url.searchParams.delete('Type');
+        }
+
+        link.setAttribute('href', url.pathname + url.search);
+    });
 }
 
 function renderOrderPagination(tbodyId, totalPages, totalItems) {

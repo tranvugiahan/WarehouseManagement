@@ -8,6 +8,7 @@
     var urgentWindowLabel = Model.UrgentThresholdDays == 0
         ? "Hết hạn hôm nay"
         : $"Hết hạn hôm nay – {Model.UrgentThresholdDays} ngày";
+    var canExportReport = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
 }
 
 <div class="page-header">
@@ -148,10 +149,31 @@
             <label for="inventoryKeyword">Từ khóa</label>
             <input id="inventoryKeyword" name="Keyword" type="text" class="form-control" value="@Model.InventoryFilter.Keyword" placeholder="SKU, barcode, tên SP..." />
             <button type="submit" class="btn btn-secondary">Tra cứu</button>
+            @if (canExportReport)
+            {
+                <div class="export-actions" data-inventory-export-actions="true">
+                    <button type="submit"
+                            formaction="@Url.Action("Export", "Inventory")"
+                            name="format"
+                            value="xlsx"
+                            class="btn btn-export-excel"
+                            data-export-format="xlsx">
+                        <i class="fa-solid fa-file-excel" aria-hidden="true"></i> Xuất Excel
+                    </button>
+                    <button type="submit"
+                            formaction="@Url.Action("Export", "Inventory")"
+                            name="format"
+                            value="pdf"
+                            class="btn btn-export-pdf"
+                            data-export-format="pdf">
+                        <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Xuất PDF
+                    </button>
+                </div>
+            }
         </form>
         @if (!string.IsNullOrWhiteSpace(Model.InventoryFilterError))
         {
-            <p class="form-error">@Model.InventoryFilterError</p>
+            <p class="form-error" role="alert">@Model.InventoryFilterError</p>
         }
     </div>
     <div class="table-responsive">
@@ -240,14 +262,39 @@
 {
     <section class="card table-card" id="stock-movement-history" data-movement-product-id="@Model.SelectedMovementProductId">
         <div class="card-header">
-            <h3>
-                Lịch sử biến động tồn
-                @if (!string.IsNullOrWhiteSpace(Model.SelectedMovementProductLabel))
+            <div class="card-header-actions">
+                <div>
+                    <h3>
+                        Lịch sử biến động tồn
+                        @if (!string.IsNullOrWhiteSpace(Model.SelectedMovementProductLabel))
+                        {
+                            <span>— @Model.SelectedMovementProductLabel</span>
+                        }
+                    </h3>
+                    <p class="card-description">Thời gian hiển thị theo GMT+7; lịch sử là dữ liệu chỉ thêm (append-only), không chỉnh sửa hoặc xóa.</p>
+                </div>
+                @if (canExportReport)
                 {
-                    <span>— @Model.SelectedMovementProductLabel</span>
+                    <div class="export-actions" data-movement-export-actions="true">
+                        <a class="btn btn-export-excel"
+                           asp-controller="Inventory"
+                           asp-action="ExportMovements"
+                           asp-route-format="xlsx"
+                           asp-route-productId="@Model.SelectedMovementProductId"
+                           asp-route-filter="@Model.Filter">
+                            <i class="fa-solid fa-file-excel" aria-hidden="true"></i> Xuất Excel
+                        </a>
+                        <a class="btn btn-export-pdf"
+                           asp-controller="Inventory"
+                           asp-action="ExportMovements"
+                           asp-route-format="pdf"
+                           asp-route-productId="@Model.SelectedMovementProductId"
+                           asp-route-filter="@Model.Filter">
+                            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Xuất PDF
+                        </a>
+                    </div>
                 }
-            </h3>
-            <p class="card-description">Thời gian hiển thị theo GMT+7; lịch sử là dữ liệu chỉ thêm (append-only), không chỉnh sửa hoặc xóa.</p>
+            </div>
         </div>
         <div class="table-responsive">
             <table class="data-table">

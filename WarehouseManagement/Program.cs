@@ -48,6 +48,8 @@ builder.Services.AddScoped<IDashboardStore, DashboardRepository>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<IReportStore, ReportRepository>();
 builder.Services.AddScoped<ReportService>();
+builder.Services.AddSingleton<ExportFileBuilder>();
+builder.Services.AddScoped<ExportService>();
 
 var connectionString = builder.Configuration.GetConnectionString("WarehouseDb")
     ?? throw new InvalidOperationException("Chưa cấu hình ConnectionStrings:WarehouseDb.");

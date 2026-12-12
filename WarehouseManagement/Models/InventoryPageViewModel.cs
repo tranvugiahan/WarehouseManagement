@@ -24,7 +24,7 @@ public sealed class InventoryPageViewModel
     public IReadOnlyList<ExpiryAlertItem> ExpiringSoonAlerts => Alerts.Where(item => !item.IsExpired).ToList();
     public bool HasSoonBucket => WarningThresholdDays > UrgentThresholdDays;
     public InventoryFilterRequest InventoryFilter { get; init; } = new();
-    public string? InventoryFilterError { get; init; }
+    public string? InventoryFilterError { get; set; }
     public IReadOnlyList<VInventoryStatus> Items { get; init; } = [];
     public IReadOnlyList<VStockMovementHistory> Movements { get; init; } = [];
     public int? SelectedMovementProductId { get; init; }

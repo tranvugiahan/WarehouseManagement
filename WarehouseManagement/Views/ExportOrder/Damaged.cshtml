@@ -2,6 +2,16 @@
 @{
     ViewData["Title"] = "Phiếu xuất hủy";
     var canApproveExport = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
+    Dictionary<string, string?> BuildDamagedExportRoute(string format)
+    {
+        var route = new Dictionary<string, string?> { ["format"] = format };
+        if (!string.IsNullOrEmpty(Model.Filter.Type)) route["Type"] = Model.Filter.Type;
+        if (!string.IsNullOrEmpty(Model.Filter.Status)) route["Status"] = Model.Filter.Status;
+        if (Model.Filter.FromDate.HasValue) route["FromDate"] = Model.Filter.FromDate.Value.ToString("yyyy-MM-dd");
+        if (Model.Filter.ToDate.HasValue) route["ToDate"] = Model.Filter.ToDate.Value.ToString("yyyy-MM-dd");
+        if (!string.IsNullOrEmpty(Model.Filter.Keyword)) route["Keyword"] = Model.Filter.Keyword;
+        return route;
+    }
 }
 
 @section Styles {
@@ -13,13 +23,35 @@
         <h1 class="page-title">Xuất Hủy & Hỏng Hàng</h1>
         <p class="page-subtitle">Quản lý phiếu nháp, nhập chi tiết, gửi duyệt và sao chép phiếu hàng hư hỏng hoặc hết hạn</p>
     </div>
-    <button type="button" class="btn btn-primary" onclick="openCreateDamagedModal()">
-        <i class="fa-solid fa-plus"></i> Lập phiếu hủy hàng
-    </button>
+    <div class="page-actions">
+        @if (canApproveExport)
+        {
+            <div class="export-actions" data-damaged-export-actions="true">
+                <a asp-controller="ExportOrder"
+                   asp-action="ExportDamaged"
+                   asp-all-route-data='BuildDamagedExportRoute("xlsx")'
+                   data-order-export-tbody="damagedTableBody"
+                   class="btn btn-export-excel">
+                    <i class="fa-solid fa-file-excel" aria-hidden="true"></i> Xuất Excel
+                </a>
+                <a asp-controller="ExportOrder"
+                   asp-action="ExportDamaged"
+                   asp-all-route-data='BuildDamagedExportRoute("pdf")'
+                   data-order-export-tbody="damagedTableBody"
+                   class="btn btn-export-pdf">
+                    <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Xuất PDF
+                </a>
+            </div>
+        }
+        <button type="button" class="btn btn-primary" onclick="openCreateDamagedModal()">
+            <i class="fa-solid fa-plus"></i> Lập phiếu hủy hàng
+        </button>
+    </div>
 </div>
 
 @if (TempData["SuccessMessage"] is string success) { <p role="status" class="order-feedback-banner is-success">@success</p> }
 @if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger order-feedback-banner is-error">@error</p> }
+@if (!string.IsNullOrWhiteSpace(Model.FilterError)) { <p role="alert" class="form-error" style="margin-bottom: 12px;">@Model.FilterError</p> }
 
 <div class="card toolbar-card">
     <div class="toolbar">

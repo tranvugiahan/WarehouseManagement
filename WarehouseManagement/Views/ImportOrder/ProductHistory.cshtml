@@ -1,6 +1,7 @@
 @model WarehouseManagement.Models.ProductImportHistoryViewModel
 @{
     ViewData["Title"] = "Tra cứu Lịch sử nhập sản phẩm";
+    var canExportReport = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
 }
 
 @section Styles {
@@ -13,6 +14,27 @@
         <p class="page-subtitle">Tra cứu toàn bộ các lần nhập kho của từng sản phẩm trong hệ thống</p>
     </div>
     <div class="page-actions">
+        @if (canExportReport && Model.SelectedProduct is not null)
+        {
+            <div class="export-actions" data-product-history-export-actions="true">
+                <a asp-controller="ImportOrder"
+                   asp-action="ExportProductHistory"
+                   asp-route-format="xlsx"
+                   asp-route-productId="@Model.SelectedProductId"
+                   asp-route-status="@Model.StatusFilter"
+                   class="btn btn-export-excel">
+                    <i class="fa-solid fa-file-excel" aria-hidden="true"></i> Xuất Excel
+                </a>
+                <a asp-controller="ImportOrder"
+                   asp-action="ExportProductHistory"
+                   asp-route-format="pdf"
+                   asp-route-productId="@Model.SelectedProductId"
+                   asp-route-status="@Model.StatusFilter"
+                   class="btn btn-export-pdf">
+                    <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Xuất PDF
+                </a>
+            </div>
+        }
         <a asp-controller="ImportOrder" asp-action="Index" class="btn btn-secondary">
             <i class="fa-solid fa-arrow-left"></i> Quay lại Phiếu nhập
         </a>

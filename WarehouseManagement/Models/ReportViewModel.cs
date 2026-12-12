@@ -7,10 +7,28 @@ public sealed class ReportViewModel
     public ReportKind Kind { get; set; } = ReportKind.Movement;
     public DateOnly? FromDate { get; set; }
     public DateOnly? ToDate { get; set; }
+    public DateOnly TodayGmt7 { get; set; }
     public string? Error { get; set; }
     public List<ReportMovementRow> Movement { get; set; } = [];
     public List<VExportByDestination> Deliveries { get; set; } = [];
     public List<VDamageExpiredReport> DamageExpired { get; set; } = [];
+
+    public long TotalImportQuantity { get; set; }
+    public decimal TotalImportAmount { get; set; }
+    public long TotalExportQuantity { get; set; }
+    public decimal TotalExportAmount { get; set; }
+
+    public long TotalDeliveryQuantity { get; set; }
+    public decimal TotalDeliveryAmount { get; set; }
+
+    public long TotalDamageExpiredQuantity { get; set; }
+    public decimal TotalDamageExpiredAmount { get; set; }
 }
 
-public sealed record ReportMovementRow(DateOnly Date, string Direction, string Reference, string Counterparty, int Quantity, decimal Amount);
+public sealed record ReportMovementRow(
+    DateOnly Date,
+    string Direction,
+    string Reference,
+    string Counterparty,
+    int Quantity,
+    decimal Amount);

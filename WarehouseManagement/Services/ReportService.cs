@@ -1,42 +1,121 @@
-using Microsoft.EntityFrameworkCore;
 using WarehouseManagement.Models;
 
 namespace WarehouseManagement.Services;
 
-public sealed class ReportService(WarehouseDbContext db)
+public interface IReportStore
 {
-    public async Task<ReportViewModel> GetAsync(ReportKind kind, DateOnly? fromDate, DateOnly? toDate)
+    Task<List<VImportOrderTotal>> GetApprovedImportTotalsAsync(DateOnly? fromDate, DateOnly? toDate);
+    Task<List<VExportOrderTotal>> GetApprovedExportTotalsAsync(DateOnly? fromDate, DateOnly? toDate);
+    Task<List<VExportByDestination>> GetExportByDestinationAsync(DateOnly? fromDate, DateOnly? toDate);
+    Task<List<VDamageExpiredReport>> GetDamageExpiredReportsAsync(DateOnly? fromDate, DateOnly? toDate);
+}
+
+public sealed class ReportService(IReportStore store)
+{
+    public const string InvalidFilterMessage =
+        "Điều kiện lọc báo cáo không hợp lệ. Vui lòng kiểm tra lại loại báo cáo và khoảng thời gian.";
+
+    public async Task<ReportViewModel> GetAsync(
+        ReportKind kind,
+        DateOnly? fromDate,
+        DateOnly? toDate,
+        bool hasInvalidFilterInput = false,
+        DateTimeOffset? utcNow = null)
     {
-        var model = new ReportViewModel { Kind = kind, FromDate = fromDate, ToDate = toDate };
-        if (fromDate.HasValue && toDate.HasValue && fromDate > toDate)
+        var effectiveKind = Enum.IsDefined(kind) ? kind : ReportKind.Movement;
+        var todayGmt7 = DashboardPolicy.TodayGmt7(utcNow ?? DateTimeOffset.UtcNow);
+
+        var model = new ReportViewModel
+        {
+            Kind = effectiveKind,
+            FromDate = fromDate,
+            ToDate = toDate,
+            TodayGmt7 = todayGmt7
+        };
+
+        if (hasInvalidFilterInput || !Enum.IsDefined(kind))
+        {
+            model.Error = InvalidFilterMessage;
+            return model;
+        }
+
+        if (fromDate.HasValue && toDate.HasValue && fromDate.Value > toDate.Value)
         {
             model.Error = OrderFilterPolicy.InvalidDateRangeMessage;
             return model;
         }
-        if (kind == ReportKind.Movement)
+
+        if (effectiveKind == ReportKind.Movement)
         {
-            var imports = db.VImportOrderTotals.AsNoTracking().Where(row => row.Status == "APPROVED");
-            var exports = db.VExportOrderTotals.AsNoTracking().Where(row => row.Status == "APPROVED");
-            if (fromDate.HasValue) { var from = fromDate.Value; imports = imports.Where(row => row.ImportDate >= from); exports = exports.Where(row => row.ExportDate >= from); }
-            if (toDate.HasValue) { var to = toDate.Value; imports = imports.Where(row => row.ImportDate <= to); exports = exports.Where(row => row.ExportDate <= to); }
-            var importRows = await imports.Select(row => new ReportMovementRow(row.ImportDate, "IN", row.Code, row.SupplierName, row.TotalQuantity, row.TotalAmount)).ToListAsync();
-            var exportRows = await exports.Select(row => new ReportMovementRow(row.ExportDate, "OUT", row.Code, row.Destination ?? string.Empty, row.TotalQuantity, row.TotalAmount)).ToListAsync();
-            model.Movement = importRows.Concat(exportRows).OrderByDescending(row => row.Date).ThenBy(row => row.Direction).ToList();
+            var imports = (await store.GetApprovedImportTotalsAsync(fromDate, toDate))
+                .Where(row => string.Equals(row.Status, OrderStatus.Approved, StringComparison.OrdinalIgnoreCase)
+                           && (!fromDate.HasValue || row.ImportDate >= fromDate.Value)
+                           && (!toDate.HasValue || row.ImportDate <= toDate.Value))
+                .ToList();
+
+            var exports = (await store.GetApprovedExportTotalsAsync(fromDate, toDate))
+                .Where(row => string.Equals(row.Status, OrderStatus.Approved, StringComparison.OrdinalIgnoreCase)
+                           && (!fromDate.HasValue || row.ExportDate >= fromDate.Value)
+                           && (!toDate.HasValue || row.ExportDate <= toDate.Value))
+                .ToList();
+
+            var importRows = imports.Select(row => new ReportMovementRow(
+                row.ImportDate,
+                "IN",
+                row.Code,
+                row.SupplierName ?? string.Empty,
+                row.TotalQuantity,
+                row.TotalAmount));
+
+            var exportRows = exports.Select(row => new ReportMovementRow(
+                row.ExportDate,
+                "OUT",
+                row.Code,
+                row.Destination ?? string.Empty,
+                row.TotalQuantity,
+                row.TotalAmount));
+
+            model.Movement = importRows
+                .Concat(exportRows)
+                .OrderByDescending(row => row.Date)
+                .ThenBy(row => row.Direction, StringComparer.Ordinal)
+                .ThenBy(row => row.Reference, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            model.TotalImportQuantity = imports.Sum(row => (long)row.TotalQuantity);
+            model.TotalImportAmount = imports.Sum(row => row.TotalAmount);
+            model.TotalExportQuantity = exports.Sum(row => (long)row.TotalQuantity);
+            model.TotalExportAmount = exports.Sum(row => row.TotalAmount);
         }
-        else if (kind == ReportKind.Delivery)
+        else if (effectiveKind == ReportKind.Delivery)
         {
-            var query = db.VExportByDestinations.AsNoTracking();
-            if (fromDate.HasValue) { var from = fromDate.Value; query = query.Where(row => row.ExportDate >= from); }
-            if (toDate.HasValue) { var to = toDate.Value; query = query.Where(row => row.ExportDate <= to); }
-            model.Deliveries = await query.OrderByDescending(row => row.ExportDate).ThenBy(row => row.Destination).ThenBy(row => row.ProductName).ToListAsync();
+            var deliveries = (await store.GetExportByDestinationAsync(fromDate, toDate))
+                .Where(row => (!fromDate.HasValue || row.ExportDate >= fromDate.Value)
+                           && (!toDate.HasValue || row.ExportDate <= toDate.Value))
+                .OrderByDescending(row => row.ExportDate)
+                .ThenBy(row => row.Destination, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(row => row.ProductName, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+
+            model.Deliveries = deliveries;
+            model.TotalDeliveryQuantity = deliveries.Sum(row => (long)(row.TotalQuantity ?? 0));
+            model.TotalDeliveryAmount = deliveries.Sum(row => row.TotalAmount ?? 0m);
         }
         else
         {
-            var query = db.VDamageExpiredReports.AsNoTracking();
-            if (fromDate.HasValue) { var from = fromDate.Value; query = query.Where(row => row.ExportDate >= from); }
-            if (toDate.HasValue) { var to = toDate.Value; query = query.Where(row => row.ExportDate <= to); }
-            model.DamageExpired = await query.OrderByDescending(row => row.ExportDate).ThenBy(row => row.ProductName).ToListAsync();
+            var damaged = (await store.GetDamageExpiredReportsAsync(fromDate, toDate))
+                .Where(row => (!fromDate.HasValue || row.ExportDate >= fromDate.Value)
+                           && (!toDate.HasValue || row.ExportDate <= toDate.Value))
+                .OrderByDescending(row => row.ExportDate)
+                .ThenBy(row => row.ProductName, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(row => row.Code, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            model.DamageExpired = damaged;
+            model.TotalDamageExpiredQuantity = damaged.Sum(row => (long)row.Quantity);
+            model.TotalDamageExpiredAmount = damaged.Sum(row => row.Amount ?? 0m);
         }
+
         return model;
     }
 }

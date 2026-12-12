@@ -28,6 +28,8 @@ public sealed class InventoryPageViewModel
     public IReadOnlyList<VInventoryStatus> Items { get; init; } = [];
     public IReadOnlyList<VStockMovementHistory> Movements { get; init; } = [];
     public int? SelectedMovementProductId { get; init; }
+    public string? SelectedMovementProductLabel { get; init; }
+    public bool CanViewFinancialMetrics { get; init; }
     public IReadOnlyList<CategoryInventorySummary> CategorySummaries { get; init; } = [];
     public IReadOnlyList<Category> FilterCategories { get; init; } = [];
     public IReadOnlyList<Product> FilterProducts { get; init; } = [];

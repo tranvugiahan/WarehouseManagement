@@ -83,8 +83,51 @@ public sealed class InventoryService(IInventoryStore store)
     public Task<VInventoryStatus?> GetProductStockAsync(int productId) =>
         productId <= 0 ? Task.FromResult<VInventoryStatus?>(null) : store.GetProductInventoryAsync(productId);
 
-    public Task<List<VStockMovementHistory>> GetStockMovementsAsync(int productId) =>
-        productId <= 0 ? Task.FromResult<List<VStockMovementHistory>>([]) : store.GetStockMovementsAsync(productId);
+    public async Task<List<VStockMovementHistory>> GetStockMovementsAsync(int productId)
+    {
+        if (productId <= 0)
+            return [];
+
+        var movements = await store.GetStockMovementsAsync(productId);
+        return movements
+            .OrderByDescending(item => ToGmt7(item.CreatedAt))
+            .ThenByDescending(item => item.Id)
+            .ToList();
+    }
+
+    public static DateTime ToGmt7(DateTime timestamp)
+    {
+        if (timestamp.Kind == DateTimeKind.Utc)
+            return DateTime.SpecifyKind(timestamp.Add(AuditLogPolicy.Gmt7Offset), DateTimeKind.Unspecified);
+
+        if (timestamp.Kind == DateTimeKind.Local)
+            return DateTime.SpecifyKind(timestamp.ToUniversalTime().Add(AuditLogPolicy.Gmt7Offset), DateTimeKind.Unspecified);
+
+        return timestamp;
+    }
+
+    public static string FormatGmt7Timestamp(DateTime timestamp) =>
+        ToGmt7(timestamp).ToString("dd/MM/yyyy HH:mm:ss");
+
+    public static string MovementTypeDisplayName(string? type) =>
+        (type?.Trim().ToUpperInvariant()) switch
+        {
+            "IMPORT" => "Nhập kho",
+            "EXPORT" => "Xuất kho",
+            "ADJUST_IN" => "Điều chỉnh tăng",
+            "ADJUST_OUT" => "Điều chỉnh giảm",
+            "STOCKTAKE" or "ADJUST" => "Điều chỉnh kiểm kê",
+            _ => string.IsNullOrWhiteSpace(type) ? "—" : type.Trim()
+        };
+
+    public static string ReferenceTypeDisplayName(string? referenceType) =>
+        (referenceType?.Trim().ToUpperInvariant()) switch
+        {
+            "IMPORT" or "IMPORT_ORDER" => "Phiếu nhập",
+            "EXPORT" or "EXPORT_ORDER" => "Phiếu xuất",
+            "STOCKTAKE" or "STOCK_TAKE" => "Phiếu kiểm kê",
+            _ => string.IsNullOrWhiteSpace(referenceType) ? "Chứng từ" : referenceType.Trim()
+        };
 
     public async Task<List<CategoryInventorySummary>> GetCategorySummariesAsync(int? categoryId = null)
     {
@@ -96,7 +139,8 @@ public sealed class InventoryService(IInventoryStore store)
     public async Task<InventoryPageViewModel> BuildPageModelAsync(
         InventoryPageViewModel expiryPage,
         InventoryFilterRequest? filter = null,
-        bool hasInvalidFilterInput = false)
+        bool hasInvalidFilterInput = false,
+        bool canViewFinancialMetrics = false)
     {
         var categories = await store.GetFilterCategoriesAsync();
         var products = await store.GetFilterProductsAsync();
@@ -118,6 +162,7 @@ public sealed class InventoryService(IInventoryStore store)
                 InventoryFilterError = InvalidFilterMessage,
                 Items = [],
                 CategorySummaries = [],
+                CanViewFinancialMetrics = canViewFinancialMetrics,
                 FilterCategories = categories,
                 FilterProducts = products
             };
@@ -127,6 +172,22 @@ public sealed class InventoryService(IInventoryStore store)
         var movements = normalized.ProductId.HasValue
             ? await GetStockMovementsAsync(normalized.ProductId.Value)
             : [];
+        string? selectedProductLabel = null;
+        if (normalized.ProductId.HasValue)
+        {
+            var matchedProduct = products.FirstOrDefault(p => p.Id == normalized.ProductId.Value);
+            if (matchedProduct is not null)
+            {
+                selectedProductLabel = $"{matchedProduct.Sku} - {matchedProduct.Name}";
+            }
+            else
+            {
+                var matchedItem = snapshot.Items.FirstOrDefault(i => i.ProductId == normalized.ProductId.Value);
+                if (matchedItem is not null)
+                    selectedProductLabel = $"{matchedItem.Sku} - {matchedItem.ProductName}";
+            }
+        }
+
         return new InventoryPageViewModel
         {
             Filter = expiryPage.Filter,
@@ -143,6 +204,8 @@ public sealed class InventoryService(IInventoryStore store)
             CategorySummaries = snapshot.CategorySummaries,
             Movements = movements,
             SelectedMovementProductId = normalized.ProductId,
+            SelectedMovementProductLabel = selectedProductLabel,
+            CanViewFinancialMetrics = canViewFinancialMetrics,
             FilterCategories = categories,
             FilterProducts = products
         };

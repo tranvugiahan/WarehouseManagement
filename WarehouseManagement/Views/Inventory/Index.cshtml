@@ -126,23 +126,46 @@
 <section class="card table-card" id="inventory">
     <div class="card-header">
         <h3>Tồn hiện tại</h3>
-        <p class="card-description">Chọn sản phẩm để xem toàn bộ lịch sử biến động tồn kho.</p>
+        <p class="card-description">Tra cứu tồn kho theo nhóm hàng, sản phẩm hoặc từ khóa; chọn sản phẩm để xem toàn bộ lịch sử biến động tồn kho.</p>
         <form class="expiry-filter" asp-controller="Inventory" asp-action="Index" method="get">
             <input type="hidden" name="filter" value="@Model.Filter" />
+            <label for="inventoryCategory">Nhóm hàng</label>
+            <select id="inventoryCategory" name="CategoryId" class="form-select">
+                <option value="">Tất cả nhóm hàng</option>
+                @foreach (var category in Model.FilterCategories)
+                {
+                    <option value="@category.Id" selected="@(Model.InventoryFilter.CategoryId == category.Id)">@category.Name</option>
+                }
+            </select>
             <label for="inventoryProduct">Sản phẩm</label>
-            <select id="inventoryProduct" name="inventoryFilter.ProductId" class="form-select">
+            <select id="inventoryProduct" name="ProductId" class="form-select">
                 <option value="">Tất cả sản phẩm</option>
                 @foreach (var product in Model.FilterProducts)
                 {
                     <option value="@product.Id" selected="@(Model.InventoryFilter.ProductId == product.Id)">@product.Sku - @product.Name</option>
                 }
             </select>
+            <label for="inventoryKeyword">Từ khóa</label>
+            <input id="inventoryKeyword" name="Keyword" type="text" class="form-control" value="@Model.InventoryFilter.Keyword" placeholder="SKU, barcode, tên SP..." />
             <button type="submit" class="btn btn-secondary">Tra cứu</button>
         </form>
+        @if (!string.IsNullOrWhiteSpace(Model.InventoryFilterError))
+        {
+            <p class="form-error">@Model.InventoryFilterError</p>
+        }
     </div>
     <div class="table-responsive">
         <table class="data-table">
-            <thead><tr><th>MÃ SKU</th><th>SẢN PHẨM</th><th>NHÓM HÀNG</th><th>TỒN</th><th>ĐỊNH MỨC</th><th>THAO TÁC</th></tr></thead>
+            <thead>
+                <tr>
+                    <th>MÃ SKU</th>
+                    <th>SẢN PHẨM</th>
+                    <th>NHÓM HÀNG</th>
+                    <th>TỒN</th>
+                    <th>ĐỊNH MỨC</th>
+                    <th>THAO TÁC</th>
+                </tr>
+            </thead>
             <tbody>
             @if (Model.Items.Count == 0)
             {
@@ -154,9 +177,58 @@
                     <td class="font-mono">@item.Sku</td>
                     <td>@item.ProductName</td>
                     <td>@item.CategoryName</td>
-                    <td>@item.Quantity</td>
-                    <td>@item.MinimumStock</td>
-                    <td><a class="btn btn-secondary" asp-controller="Inventory" asp-action="Index" asp-route-filter="@Model.Filter" asp-route-inventoryFilter.ProductId="@item.ProductId" asp-fragment="stock-movement-history">Xem biến động</a></td>
+                    <td><strong>@item.Quantity.ToString("N0")</strong></td>
+                    <td>@item.MinimumStock.ToString("N0")</td>
+                    <td>
+                        <a class="btn btn-secondary"
+                           asp-controller="Inventory"
+                           asp-action="Index"
+                           asp-route-filter="@Model.Filter"
+                           asp-route-CategoryId="@Model.InventoryFilter.CategoryId"
+                           asp-route-Keyword="@Model.InventoryFilter.Keyword"
+                           asp-route-ProductId="@item.ProductId"
+                           asp-fragment="stock-movement-history">Xem biến động</a>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="card table-card" id="category-inventory-summary">
+    <div class="card-header">
+        <h3>Tổng hợp tồn theo nhóm hàng</h3>
+        <p class="card-description">Tổng số sản phẩm và tổng số lượng tồn kho theo nhóm hàng tương ứng với bộ lọc hiện tại.</p>
+    </div>
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>NHÓM HÀNG</th>
+                    <th>SỐ SẢN PHẨM</th>
+                    <th>TỔNG SỐ LƯỢNG TỒN</th>
+                    @if (Model.CanViewFinancialMetrics)
+                    {
+                        <th>TỔNG GIÁ TRỊ TỒN</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+            @if (Model.CategorySummaries.Count == 0)
+            {
+                <tr><td colspan="@(Model.CanViewFinancialMetrics ? 4 : 3)">Không có dữ liệu tổng hợp theo nhóm hàng.</td></tr>
+            }
+            @foreach (var summary in Model.CategorySummaries)
+            {
+                <tr>
+                    <td>@summary.CategoryName</td>
+                    <td>@summary.ProductCount.ToString("N0")</td>
+                    <td><strong>@summary.TotalQuantity.ToString("N0")</strong></td>
+                    @if (Model.CanViewFinancialMetrics)
+                    {
+                        <td>@summary.TotalStockValue.ToString("N0") ₫</td>
+                    }
                 </tr>
             }
             </tbody>
@@ -166,29 +238,46 @@
 
 @if (Model.SelectedMovementProductId.HasValue)
 {
-    <section class="card table-card" id="stock-movement-history">
+    <section class="card table-card" id="stock-movement-history" data-movement-product-id="@Model.SelectedMovementProductId">
         <div class="card-header">
-            <h3>Lịch sử biến động tồn</h3>
-            <p class="card-description">Thời gian hiển thị theo GMT+7; lịch sử là dữ liệu chỉ thêm, không chỉnh sửa hoặc xóa.</p>
+            <h3>
+                Lịch sử biến động tồn
+                @if (!string.IsNullOrWhiteSpace(Model.SelectedMovementProductLabel))
+                {
+                    <span>— @Model.SelectedMovementProductLabel</span>
+                }
+            </h3>
+            <p class="card-description">Thời gian hiển thị theo GMT+7; lịch sử là dữ liệu chỉ thêm (append-only), không chỉnh sửa hoặc xóa.</p>
         </div>
         <div class="table-responsive">
             <table class="data-table">
-                <thead><tr><th>THỜI ĐIỂM (GMT+7)</th><th>NGHIỆP VỤ</th><th>CHỨNG TỪ THAM CHIẾU</th><th>THAY ĐỔI</th><th>TỒN TRƯỚC</th><th>TỒN SAU</th></tr></thead>
+                <thead>
+                    <tr>
+                        <th>THỜI ĐIỂM (GMT+7)</th>
+                        <th>NGHIỆP VỤ</th>
+                        <th>CHỨNG TỪ THAM CHIẾU</th>
+                        <th>THAY ĐỔI</th>
+                        <th>TỒN TRƯỚC</th>
+                        <th>TỒN SAU</th>
+                        <th>NGƯỜI THỰC HIỆN</th>
+                    </tr>
+                </thead>
                 <tbody>
                 @if (Model.Movements.Count == 0)
                 {
-                    <tr><td colspan="6">Sản phẩm chưa có bản ghi biến động tồn.</td></tr>
+                    <tr><td colspan="7">Sản phẩm chưa có bản ghi biến động tồn.</td></tr>
                 }
                 @foreach (var movement in Model.Movements)
                 {
                     var changeClass = movement.Quantity >= 0 ? "text-success" : "text-danger";
                     <tr>
-                        <td>@movement.CreatedAt.ToString("dd/MM/yyyy HH:mm:ss")</td>
-                        <td>@movement.Type</td>
-                        <td>@movement.ReferenceType #@movement.ReferenceId</td>
+                        <td>@InventoryService.FormatGmt7Timestamp(movement.CreatedAt)</td>
+                        <td>@InventoryService.MovementTypeDisplayName(movement.Type) <span class="font-mono">(@movement.Type)</span></td>
+                        <td>@InventoryService.ReferenceTypeDisplayName(movement.ReferenceType) <span class="font-mono">(@movement.ReferenceType #@movement.ReferenceId)</span></td>
                         <td class="@changeClass">@(movement.Quantity >= 0 ? "+" : "")@movement.Quantity</td>
                         <td>@movement.QuantityBefore</td>
                         <td>@movement.QuantityAfter</td>
+                        <td>@(string.IsNullOrWhiteSpace(movement.CreatedByName) ? "—" : movement.CreatedByName)</td>
                     </tr>
                 }
                 </tbody>

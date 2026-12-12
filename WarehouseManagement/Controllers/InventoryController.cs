@@ -19,8 +19,15 @@ public class InventoryController(ExpiryAlertService alerts, InventoryService inv
         var expiryPage = await alerts.GetPageAsync(filter);
         var hasInvalidInventoryFilter = HasFilterBindingError(
             nameof(InventoryFilterRequest.ProductId),
-            nameof(InventoryFilterRequest.CategoryId));
-        var model = await inventory.BuildPageModelAsync(expiryPage, inventoryFilter, hasInvalidInventoryFilter);
+            nameof(InventoryFilterRequest.CategoryId),
+            $"inventoryFilter.{nameof(InventoryFilterRequest.ProductId)}",
+            $"inventoryFilter.{nameof(InventoryFilterRequest.CategoryId)}");
+        var canViewFinancialMetrics = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
+        var model = await inventory.BuildPageModelAsync(
+            expiryPage,
+            inventoryFilter,
+            hasInvalidInventoryFilter,
+            canViewFinancialMetrics);
         return View(model);
     }
 }

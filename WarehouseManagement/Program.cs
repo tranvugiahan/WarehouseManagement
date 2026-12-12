@@ -46,6 +46,7 @@ builder.Services.AddScoped<IStockTakeStore, StockTakeRepository>();
 builder.Services.AddScoped<StockTakeService>();
 builder.Services.AddScoped<IDashboardStore, DashboardRepository>();
 builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<IReportStore, ReportRepository>();
 builder.Services.AddScoped<ReportService>();
 
 var connectionString = builder.Configuration.GetConnectionString("WarehouseDb")

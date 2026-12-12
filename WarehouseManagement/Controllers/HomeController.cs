@@ -4,12 +4,17 @@ using WarehouseManagement.Services;
 
 namespace WarehouseManagement.Controllers;
 
-[Authorize(AuthenticationSchemes = "MvcCookie")]
-public class HomeController(ExpiryAlertService alerts) : Controller
+[Authorize(AuthenticationSchemes = "MvcCookie", Roles = "ADMIN,MANAGER,EMPLOYEE")]
+public class HomeController(DashboardService dashboard) : Controller
 {
+    [HttpGet]
     public async Task<IActionResult> Index()
     {
         Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
-        return View(await alerts.GetSummaryAsync());
+        var (result, model) = await dashboard.BuildDashboardAsync(User);
+        if (result == DashboardResult.Forbidden || model is null)
+            return Forbid();
+
+        return View(model);
     }
 }

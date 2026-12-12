@@ -8,20 +8,24 @@ function handleSessionResponse(status, expiredReason) {
     window.location.assign(loginUrl.href);
 }
 
-const originalFetch = window.fetch;
-window.fetch = async function (...args) {
-    const response = await originalFetch.apply(this, args);
-    handleSessionResponse(response.status, response.headers.get('X-Session-Expired'));
-    return response;
-};
+if (typeof window.fetch === 'function') {
+    const originalFetch = window.fetch;
+    window.fetch = async function (...args) {
+        const response = await originalFetch.apply(this, args);
+        handleSessionResponse(response.status, response.headers.get('X-Session-Expired'));
+        return response;
+    };
+}
 
-document.addEventListener('DOMContentLoaded', () => {
-    if (window.jQuery) {
-        window.jQuery(document).ajaxError((_, xhr) => {
-            handleSessionResponse(xhr.status, xhr.getResponseHeader('X-Session-Expired'));
-        });
-    }
-});
+if (typeof document.addEventListener === 'function') {
+    document.addEventListener('DOMContentLoaded', () => {
+        if (window.jQuery) {
+            window.jQuery(document).ajaxError((_, xhr) => {
+                handleSessionResponse(xhr.status, xhr.getResponseHeader('X-Session-Expired'));
+            });
+        }
+    });
+}
 
 document.querySelectorAll('.password-toggle').forEach(button => {
     button.addEventListener('click', () => {

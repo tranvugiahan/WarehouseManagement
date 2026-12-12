@@ -94,10 +94,8 @@ public class ExportOrderController(OrderService orders, ProductService products)
 
     private async Task<(bool IsDamaged, string? Code)> GetOrderScreenInfoAsync(int id)
     {
-        var damaged = (await orders.GetExportTotalsAsync(true)).FirstOrDefault(order => order.Id == id);
-        if (damaged is not null) return (true, damaged.Code);
-        var delivery = (await orders.GetExportTotalsAsync(false)).FirstOrDefault(order => order.Id == id);
-        return (false, delivery?.Code);
+        var header = await orders.GetOrderHeaderAsync(id, isImport: false);
+        return header is null ? (false, null) : (header.IsDamaged, header.Code);
     }
 
     private async Task<IActionResult> RedirectToOrderScreenAsync(int id)

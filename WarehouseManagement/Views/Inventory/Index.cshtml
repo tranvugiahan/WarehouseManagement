@@ -1,4 +1,5 @@
 @model WarehouseManagement.Models.InventoryPageViewModel
+@using WarehouseManagement.Models
 @using WarehouseManagement.Services
 @{
     ViewData["Title"] = "Quản lý Tồn kho & Biến động";
@@ -14,13 +15,121 @@
 <div class="page-header">
     <div>
         <h1 class="page-title">Tồn kho & Thẻ kho</h1>
-        <p class="page-subtitle">Theo dõi cảnh báo hạn sử dụng của sản phẩm còn tồn theo ngưỡng cấu hình (@Model.WarningThresholdDays ngày).</p>
+        <p class="page-subtitle">Theo dõi cảnh báo tồn kho thấp, cảnh báo hạn sử dụng của sản phẩm còn tồn theo ngưỡng cấu hình (@Model.WarningThresholdDays ngày).</p>
         <p class="page-subtitle">Dữ liệu tự làm mới khoảng 5 phút khi trang đang hiển thị.</p>
     </div>
     <div class="page-actions">
         <a href="/StockTake/Index" class="btn btn-primary"><i class="fa-solid fa-clipboard-check"></i> Kiểm kê kho</a>
     </div>
 </div>
+
+<section class="card table-card" id="low-stock-alerts" data-low-stock-count="@Model.LowStockAlertCount">
+    <div class="card-header">
+        <h3><i class="fa-solid fa-triangle-exclamation low-stock-header-icon" aria-hidden="true"></i> Cảnh báo tồn kho thấp</h3>
+        <div class="low-stock-summary-bar">
+            <span class="low-stock-summary-pill is-total" data-low-stock-total="@Model.LowStockAlertCount">
+                Tổng cảnh báo: <strong>@Model.LowStockAlertCount</strong> SP
+            </span>
+            <span class="low-stock-summary-pill is-out-of-stock" data-out-of-stock-count="@Model.OutOfStockAlertCount">
+                Hết hàng: <strong>@Model.OutOfStockAlertCount</strong> SP
+            </span>
+            <span class="low-stock-summary-pill is-below-minimum" data-below-minimum-count="@Model.BelowMinimumAlertCount">
+                Dưới ngưỡng: <strong>@Model.BelowMinimumAlertCount</strong> SP
+            </span>
+            <span class="low-stock-summary-pill is-at-minimum" data-at-minimum-count="@Model.AtMinimumAlertCount">
+                Bằng ngưỡng: <strong>@Model.AtMinimumAlertCount</strong> SP
+            </span>
+        </div>
+        <p class="card-description">Chỉ hiển thị sản phẩm đang kinh doanh (ACTIVE) có tồn hiện tại ≤ mức tồn tối thiểu (minimum_stock).</p>
+    </div>
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>MÃ SKU</th>
+                    <th>SẢN PHẨM</th>
+                    <th>NHÓM HÀNG</th>
+                    <th>TỒN HIỆN TẠI</th>
+                    <th>MỨC TỐI THIỂU</th>
+                    <th>MỨC CẢNH BÁO</th>
+                    <th>THAO TÁC</th>
+                </tr>
+            </thead>
+            <tbody>
+            @if (Model.LowStockAlerts.Count == 0)
+            {
+                <tr class="low-stock-empty-row" data-low-stock-empty="true">
+                    <td colspan="7">
+                        <div class="low-stock-empty-state">
+                            <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+                            <span>Không có mặt hàng nào ở mức tồn kho thấp. Tất cả sản phẩm đang kinh doanh đều vượt trên mức tồn tối thiểu.</span>
+                        </div>
+                    </td>
+                </tr>
+            }
+            @foreach (var alert in Model.LowStockAlerts)
+            {
+                var levelKey = InventoryService.LowStockLevelKey(alert.Level);
+                var levelLabel = InventoryService.LowStockLevelDisplayName(alert.Level);
+                var rowClass = alert.Level switch
+                {
+                    LowStockAlertLevel.OutOfStock => "low-stock-row-out",
+                    LowStockAlertLevel.BelowMinimum => "low-stock-row-below",
+                    _ => "low-stock-row-at"
+                };
+                var badgeClass = alert.Level switch
+                {
+                    LowStockAlertLevel.OutOfStock => "is-out-of-stock",
+                    LowStockAlertLevel.BelowMinimum => "is-below-minimum",
+                    _ => "is-at-minimum"
+                };
+                <tr class="@rowClass" data-low-stock-product-id="@alert.ProductId" data-low-stock-level="@levelKey">
+                    <td class="font-mono">@alert.Sku</td>
+                    <td class="font-medium">@alert.ProductName</td>
+                    <td>@alert.CategoryName</td>
+                    <td class="low-stock-qty">
+                        <strong>@alert.Quantity.ToString("N0")</strong>
+                        @if (!string.IsNullOrWhiteSpace(alert.UnitName))
+                        {
+                            <span class="low-stock-unit">@alert.UnitName</span>
+                        }
+                    </td>
+                    <td class="low-stock-min">
+                        @alert.MinimumStock.ToString("N0")
+                        @if (!string.IsNullOrWhiteSpace(alert.UnitName))
+                        {
+                            <span class="low-stock-unit">@alert.UnitName</span>
+                        }
+                    </td>
+                    <td>
+                        <div class="low-stock-level-cell">
+                            <span class="low-stock-level-badge @badgeClass">@levelLabel</span>
+                            @if (alert.ShortageQuantity > 0)
+                            {
+                                <span class="low-stock-shortage">Thiếu @alert.ShortageQuantity.ToString("N0")</span>
+                            }
+                            else if (alert.IsAtMinimum)
+                            {
+                                <span class="low-stock-shortage">Chạm định mức</span>
+                            }
+                        </div>
+                    </td>
+                    <td>
+                        <a class="btn btn-secondary"
+                           asp-controller="Inventory"
+                           asp-action="Index"
+                           asp-route-filter="@Model.Filter"
+                           asp-route-CategoryId="@Model.InventoryFilter.CategoryId"
+                           asp-route-Keyword="@Model.InventoryFilter.Keyword"
+                           asp-route-ProductId="@alert.ProductId"
+                           asp-fragment="stock-movement-history">Xem biến động</a>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</section>
 
 <section class="card table-card" id="expiry-alerts" data-warning-threshold-days="@Model.WarningThresholdDays">
     <div class="card-header">

@@ -3,6 +3,29 @@ using WarehouseManagement.Services;
 
 namespace WarehouseManagement.Models;
 
+public enum LowStockAlertLevel
+{
+    OutOfStock,
+    BelowMinimum,
+    AtMinimum
+}
+
+public sealed record LowStockAlertItem(
+    int ProductId,
+    string Sku,
+    string ProductName,
+    string CategoryName,
+    string UnitName,
+    int Quantity,
+    int MinimumStock,
+    LowStockAlertLevel Level)
+{
+    public bool IsOutOfStock => Level == LowStockAlertLevel.OutOfStock;
+    public bool IsBelowMinimum => Level == LowStockAlertLevel.BelowMinimum;
+    public bool IsAtMinimum => Level == LowStockAlertLevel.AtMinimum;
+    public int ShortageQuantity => Math.Max(0, MinimumStock - Quantity);
+}
+
 public sealed record CategoryInventorySummary(
     int CategoryId,
     string CategoryName,
@@ -23,6 +46,11 @@ public sealed class InventoryPageViewModel
     public IReadOnlyList<ExpiryAlertItem> ExpiredAlerts => Alerts.Where(item => item.IsExpired).ToList();
     public IReadOnlyList<ExpiryAlertItem> ExpiringSoonAlerts => Alerts.Where(item => !item.IsExpired).ToList();
     public bool HasSoonBucket => WarningThresholdDays > UrgentThresholdDays;
+    public IReadOnlyList<LowStockAlertItem> LowStockAlerts { get; init; } = [];
+    public int LowStockAlertCount => LowStockAlerts.Count;
+    public int OutOfStockAlertCount => LowStockAlerts.Count(item => item.IsOutOfStock);
+    public int BelowMinimumAlertCount => LowStockAlerts.Count(item => item.IsBelowMinimum);
+    public int AtMinimumAlertCount => LowStockAlerts.Count(item => item.IsAtMinimum);
     public InventoryFilterRequest InventoryFilter { get; init; } = new();
     public string? InventoryFilterError { get; set; }
     public IReadOnlyList<VInventoryStatus> Items { get; init; } = [];

@@ -30,7 +30,7 @@ builder.Services.AddScoped<IExpiryAlertStore, ExpiryAlertRepository>();
 builder.Services.AddScoped<ExpiryAlertService>();
 builder.Services.AddScoped<IInventoryStore, InventoryRepository>();
 builder.Services.AddScoped<InventoryService>();
-builder.Services.AddScoped<OrderRepository>();
+builder.Services.AddScoped<IOrderStore, OrderRepository>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<ISupplierStore, SupplierRepository>();
 builder.Services.AddScoped<SupplierService>();

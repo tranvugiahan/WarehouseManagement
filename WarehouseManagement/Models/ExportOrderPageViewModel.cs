@@ -2,9 +2,36 @@ using WarehouseManagement.Models.Requests;
 
 namespace WarehouseManagement.Models;
 
+public sealed class ExportOrderDraftDetailItem
+{
+    public int Id { get; set; }
+    public int ProductId { get; set; }
+    public string ProductSku { get; set; } = string.Empty;
+    public string ProductName { get; set; } = string.Empty;
+    public int Quantity { get; set; }
+    public decimal UnitPrice { get; set; }
+}
+
+public sealed class ExportOrderDraftInfo
+{
+    public int OrderId { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Type { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public DateOnly ExportDate { get; set; }
+    public string? Destination { get; set; }
+    public string? Reason { get; set; }
+    public string? RejectionReason { get; set; }
+    public bool CanEdit { get; set; }
+    public bool HasSubmissionHistory { get; set; }
+    public bool CanDelete { get; set; }
+    public List<ExportOrderDraftDetailItem> Details { get; set; } = [];
+}
+
 public sealed class ExportOrderPageViewModel
 {
     public List<VExportOrderTotal> Orders { get; set; } = [];
+    public Dictionary<int, ExportOrderDraftInfo> DraftOrders { get; set; } = [];
     public List<Product> ActiveProducts { get; set; } = [];
     public Dictionary<int, int> ProductStocks { get; set; } = [];
     public List<string> AvailableDestinations { get; set; } = [];
@@ -19,4 +46,10 @@ public sealed class ExportOrderPageViewModel
 
     public int? GetAvailableStock(Product product) =>
         ProductStocks.TryGetValue(product.Id, out var stock) ? stock : product.Inventory?.Quantity;
+
+    public ExportOrderDraftInfo? GetDraftInfo(int orderId) =>
+        DraftOrders.TryGetValue(orderId, out var info) ? info : null;
+
+    public bool CanDelete(int orderId) =>
+        DraftOrders.TryGetValue(orderId, out var info) && info.CanDelete;
 }

@@ -70,6 +70,9 @@
                 {
                     var status = order.Status.ToUpperInvariant();
                     var lineCount = order.LineCount ?? 0;
+                    var draftInfo = Model.GetDraftInfo(order.Id);
+                    var canDelete = draftInfo?.CanDelete ?? false;
+                    var hasSubmissionHistory = draftInfo?.HasSubmissionHistory ?? false;
                     var (statusClass, statusText) = status switch
                     {
                         "DRAFT" => ("status-draft", "Nháp"),
@@ -84,7 +87,12 @@
                         data-code="@order.Code"
                         data-status="@status.ToLowerInvariant()"
                         data-supplier="@order.SupplierName"
-                        data-line-count="@lineCount">
+                        data-supplier-id="@order.SupplierId"
+                        data-import-date="@order.ImportDate.ToString("yyyy-MM-dd")"
+                        data-line-count="@lineCount"
+                        data-can-delete="@(canDelete ? "true" : "false")"
+                        data-has-submission-history="@(hasSubmissionHistory ? "true" : "false")"
+                        data-rejection-reason="@(draftInfo?.RejectionReason ?? string.Empty)">
                         <td class="font-mono"><strong>@order.Code</strong></td>
                         <td class="font-medium">@order.SupplierName</td>
                         <td style="color:#64748b;">@order.ImportDate.ToString("dd/MM/yyyy")</td>
@@ -107,9 +115,12 @@
                                 <button type="button" class="btn-action edit" title="Sửa phiếu nháp" onclick="openEditImportDraftModal(this)">
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
-                                <button type="button" class="btn-action delete" title="Xóa phiếu nháp" onclick="openDeleteImportDraftModal(this)">
-                                    <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
-                                </button>
+                                @if (canDelete)
+                                {
+                                    <button type="button" class="btn-action delete" title="Xóa phiếu nháp" onclick="openDeleteImportDraftModal(this)">
+                                        <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
+                                    </button>
+                                }
                             }
                             <a asp-controller="ImportOrder" asp-action="StatusHistory" asp-route-id="@order.Id" class="btn-action" title="Xem lịch sử trạng thái" aria-label="Lịch sử trạng thái @order.Code">
                                 <i class="fa-solid fa-clock-rotate-left" style="color:#6366f1;"></i>
@@ -289,6 +300,8 @@
         </form>
     </div>
 </div>
+
+<script type="application/json" id="importDraftOrdersData">@Json.Serialize(Model.DraftOrders)</script>
 
 @section Scripts {
     <script src="~/js/draft-order-management.js" asp-append-version="true"></script>

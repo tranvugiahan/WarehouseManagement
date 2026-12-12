@@ -28,5 +28,23 @@ public partial class WarehouseDbContext
             if (entry.State == EntityState.Added && entry.Entity.CreatedAt == default)
                 entry.Entity.CreatedAt = AuditLogPolicy.NowGmt7();
         }
+
+        foreach (var entry in ChangeTracker.Entries<StatusHistory>())
+        {
+            if (entry.State is EntityState.Modified or EntityState.Deleted)
+                throw new InvalidOperationException("BR-17: Không được sửa hoặc xóa bản ghi StatusHistory.");
+
+            if (entry.State == EntityState.Added && entry.Entity.ChangedAt == default)
+                entry.Entity.ChangedAt = AuditLogPolicy.NowGmt7();
+        }
+
+        foreach (var entry in ChangeTracker.Entries<StockMovement>())
+        {
+            if (entry.State is EntityState.Modified or EntityState.Deleted)
+                throw new InvalidOperationException("BR-17: Không được sửa hoặc xóa bản ghi StockMovement.");
+
+            if (entry.State == EntityState.Added && entry.Entity.CreatedAt == default)
+                entry.Entity.CreatedAt = AuditLogPolicy.NowGmt7();
+        }
     }
 }

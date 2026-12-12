@@ -9,7 +9,23 @@ public enum CreateOrderResult { Created, Forbidden, Invalid, SupplierUnavailable
 public enum SubmitOrderResult { Submitted, Forbidden, NotFound, NotDraft, Empty, InsufficientStock }
 public enum CopyOrderResult { Created, Forbidden, NotFound, SupplierUnavailable, ProductUnavailable, PriceNotAllowed, InsufficientStock }
 public enum DeleteOrderResult { Deleted, Forbidden, NotFound, NotDeletable }
-public enum UpdateOrderResult { Updated, Forbidden, NotFound, NotDraft, Invalid, ProductUnavailable, InsufficientStock }
+public enum UpdateOrderResult
+{
+    Updated,
+    Forbidden,
+    NotFound,
+    NotDraft,
+    Invalid,
+    SupplierUnavailable,
+    InvalidQuantity,
+    InvalidUnitPrice,
+    ExpiryRequired,
+    InvalidExpiryRange,
+    DestinationRequired,
+    ReasonRequired,
+    ProductUnavailable,
+    InsufficientStock
+}
 public enum AddDetailsResult { Added, Forbidden, NotFound, NotDraft, Invalid, ProductUnavailable, InsufficientStock }
 public enum ApproveOrderResult { Approved, Forbidden, NotFound, InvalidType, NotPending, InsufficientStock, InventoryUnavailable }
 public enum ReopenOrderResult { Reopened, Forbidden, NotFound, NotRejected }
@@ -26,7 +42,36 @@ public sealed record OrderStatusHistoryDetails(
 public enum ProductImportHistoryResult { Found, Forbidden, NotFound }
 public enum ExportHistoryResult { Found, Forbidden, InvalidRange }
 
-public sealed class OrderService(OrderRepository orders)
+public interface IOrderStore
+{
+    Task<OrderHistoryHeader?> GetOrderHistoryHeaderAsync(int id, bool isImport);
+    Task<List<StatusHistory>> GetStatusHistoryAsync(int id, bool isImport);
+    Task<List<VImportOrderTotal>> GetImportTotalsAsync(ImportOrderFilterRequest? filter = null);
+    Task<Dictionary<int, ImportOrderDraftInfo>> GetImportDraftInfosAsync(IReadOnlyCollection<int> orderIds);
+    Task<bool> ProductExistsAsync(int productId);
+    Task<List<ProductImportHistoryItem>> GetProductImportHistoryAsync(int productId, string? status = null);
+    Task<List<VExportOrderTotal>> GetExportTotalsAsync(bool damaged, ExportOrderFilterRequest? filter = null);
+    Task<List<VExportOrderTotal>> GetExportTotalsAsync(ExportOrderFilterScope scope, ExportOrderFilterRequest? filter = null);
+    Task<Dictionary<int, ExportOrderDraftInfo>> GetExportDraftInfosAsync(IReadOnlyCollection<int> orderIds);
+    Task<List<string>> GetDeliveryDestinationsAsync();
+    Task<bool> SupplierIsActiveAsync(int id);
+    Task<string?> CreateEntryAsync(OrderEntryRequest request, int userId, bool isImport);
+    Task<bool> CreateImportAsync(ImportOrder order);
+    Task<bool> CreateExportAsync(ExportOrder order);
+    Task<CopyOrderResult> CopyAsync(int id, int userId, bool isImport, bool canManage);
+    Task<AddDetailsResult> AddImportDetailsAsync(int id, List<AddImportDetailRequest> lines);
+    Task<AddDetailsResult> AddExportDetailsAsync(int id, List<AddExportDetailRequest> lines, bool canManage);
+    Task<UpdateOrderResult> UpdateImportAsync(int id, UpdateImportOrderRequest request, int? userId = null);
+    Task<UpdateOrderResult> UpdateExportAsync(int id, UpdateExportOrderRequest request, bool canManage, int? userId = null);
+    Task<DeleteOrderResult> DeleteDraftAsync(int id, bool isImport, bool canManage, int? userId = null);
+    Task<SubmitOrderResult> SubmitAsync(int id, int userId, bool isImport);
+    Task<RejectOrderResult> RejectAsync(int id, int userId, bool isImport, string reason);
+    Task<ReopenOrderResult> ReopenAsync(int id, int userId, bool isImport, bool canManage);
+    Task<CancelOrderResult> CancelAsync(int id, int userId, bool isImport, string reason);
+    Task<ApproveOrderResult> ApproveAsync(int id, int userId, bool isImport);
+}
+
+public sealed class OrderService(IOrderStore orders)
 {
     public async Task<string?> CreateEntryAsync(OrderEntryRequest request, ClaimsPrincipal user, bool isImport)
     {
@@ -62,7 +107,20 @@ public sealed class OrderService(OrderRepository orders)
             header.OrderId, header.Code, header.Status, header.IsDamaged, documentType, items));
     }
 
+    public Task<OrderHistoryHeader?> GetOrderHistoryHeaderAsync(int id, bool isImport) =>
+        id <= 0 ? Task.FromResult<OrderHistoryHeader?>(null) : orders.GetOrderHistoryHeaderAsync(id, isImport);
+
     public Task<List<VImportOrderTotal>> GetImportTotalsAsync() => orders.GetImportTotalsAsync();
+
+    public Task<Dictionary<int, ImportOrderDraftInfo>> GetImportDraftInfosAsync(IReadOnlyCollection<int> orderIds) =>
+        orderIds.Count == 0
+            ? Task.FromResult(new Dictionary<int, ImportOrderDraftInfo>())
+            : orders.GetImportDraftInfosAsync(orderIds);
+
+    public Task<Dictionary<int, ExportOrderDraftInfo>> GetExportDraftInfosAsync(IReadOnlyCollection<int> orderIds) =>
+        orderIds.Count == 0
+            ? Task.FromResult(new Dictionary<int, ExportOrderDraftInfo>())
+            : orders.GetExportDraftInfosAsync(orderIds);
 
     public async Task<(List<VImportOrderTotal> Orders, ImportOrderFilterRequest Filter, string? Error)>
         FilterImportOrdersAsync(ImportOrderFilterRequest? filter)
@@ -224,26 +282,36 @@ public sealed class OrderService(OrderRepository orders)
         return orders.DeleteDraftAsync(id, isImport, user.IsInRole("ADMIN") || user.IsInRole("MANAGER"), userId);
     }
 
-    public Task<UpdateOrderResult> UpdateImportAsync(int id, UpdateImportOrderRequest request, ClaimsPrincipal user)
+    public Task<UpdateOrderResult> UpdateImportAsync(int id, UpdateImportOrderRequest? request, ClaimsPrincipal user)
     {
         if (!TryGetUser(user, out var userId)) return Task.FromResult(UpdateOrderResult.Forbidden);
         if (id <= 0) return Task.FromResult(UpdateOrderResult.NotFound);
-        if (request.ImportDate is null || request.SupplierId <= 0 || request.Details is null ||
-            request.Details.Any(d => d.Id <= 0 || d.Quantity <= 0 || d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m ||
-                (d.ExpiryDate.HasValue && d.ManufacturingDate.HasValue && d.ExpiryDate <= d.ManufacturingDate)) ||
+        if (request is null || request.ImportDate is null || request.SupplierId <= 0 || request.Details is null ||
+            request.Details.Any(d => d is null || d.Id <= 0) ||
             request.Details.Select(d => d.Id).Distinct().Count() != request.Details.Count)
             return Task.FromResult(UpdateOrderResult.Invalid);
+        if (request.Details.Any(d => d.Quantity <= 0))
+            return Task.FromResult(UpdateOrderResult.InvalidQuantity);
+        if (request.Details.Any(d => d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m))
+            return Task.FromResult(UpdateOrderResult.InvalidUnitPrice);
+        if (request.Details.Any(d => d.ExpiryDate.HasValue && d.ManufacturingDate.HasValue && d.ExpiryDate <= d.ManufacturingDate))
+            return Task.FromResult(UpdateOrderResult.InvalidExpiryRange);
         return orders.UpdateImportAsync(id, request, userId);
     }
 
-    public Task<UpdateOrderResult> UpdateExportAsync(int id, UpdateExportOrderRequest request, ClaimsPrincipal user)
+    public Task<UpdateOrderResult> UpdateExportAsync(int id, UpdateExportOrderRequest? request, ClaimsPrincipal user)
     {
         if (!TryGetUser(user, out var userId)) return Task.FromResult(UpdateOrderResult.Forbidden);
         if (id <= 0) return Task.FromResult(UpdateOrderResult.NotFound);
-        if (request.ExportDate is null || request.Details is null || request.Destination?.Length > 255 || request.Reason?.Length > 500 ||
-            request.Details.Any(d => d.Id <= 0 || d.Quantity <= 0 || d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m) ||
+        if (request is null || request.ExportDate is null || request.Details is null ||
+            request.Destination?.Trim().Length > 255 || request.Reason?.Trim().Length > 500 ||
+            request.Details.Any(d => d is null || d.Id <= 0) ||
             request.Details.Select(d => d.Id).Distinct().Count() != request.Details.Count)
             return Task.FromResult(UpdateOrderResult.Invalid);
+        if (request.Details.Any(d => d.Quantity <= 0))
+            return Task.FromResult(UpdateOrderResult.InvalidQuantity);
+        if (request.Details.Any(d => d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m))
+            return Task.FromResult(UpdateOrderResult.InvalidUnitPrice);
         return orders.UpdateExportAsync(id, request, user.IsInRole("ADMIN") || user.IsInRole("MANAGER"), userId);
     }
 

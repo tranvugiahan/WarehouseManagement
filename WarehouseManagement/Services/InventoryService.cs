@@ -114,9 +114,13 @@ public sealed class InventoryService(IInventoryStore store)
         {
             "IMPORT" => "Nhập kho",
             "EXPORT" => "Xuất kho",
+            "EXPORT_DELIVERY" => "Xuất giao hàng",
+            "EXPORT_DAMAGE" => "Xuất hàng hỏng",
+            "EXPORT_EXPIRED" => "Xuất hàng hết hạn",
+            "REVERSAL" => "Hoàn tác nhập/xuất kho",
             "ADJUST_IN" => "Điều chỉnh tăng",
             "ADJUST_OUT" => "Điều chỉnh giảm",
-            "STOCKTAKE" or "ADJUST" => "Điều chỉnh kiểm kê",
+            "STOCKTAKE" or "STOCKTAKE_ADJUST" or "ADJUST" or "ADJUSTMENT" => "Điều chỉnh kiểm kê",
             _ => string.IsNullOrWhiteSpace(type) ? "—" : type.Trim()
         };
 

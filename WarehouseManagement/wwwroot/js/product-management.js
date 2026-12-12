@@ -36,8 +36,9 @@ function renderProductTable() {
     const rows = Array.from(document.querySelectorAll('#productTableBody tr.product-row'));
 
     const matchedRows = rows.filter(row => {
-        const text = [row.dataset.sku, row.dataset.name, row.dataset.barcode || ''].join(' ').toLowerCase();
-        return (!keyword || text.includes(keyword))
+        const matchesKeyword = !keyword || [row.dataset.name, row.dataset.sku, row.dataset.barcode]
+            .some(value => (value || '').toLowerCase().includes(keyword));
+        return matchesKeyword
             && (!category || row.dataset.category === category)
             && (!status || row.dataset.status === status);
     });

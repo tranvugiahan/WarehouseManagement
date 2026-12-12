@@ -1,0 +1,364 @@
+.st-alert {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    margin-bottom: 16px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.st-alert-success {
+    background-color: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #15803d;
+}
+
+.st-alert-error {
+    background-color: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+}
+
+.st-alert-info {
+    background-color: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+}
+
+.st-alert-warning {
+    background-color: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+}
+
+.st-card-section {
+    margin-bottom: 20px;
+}
+
+.st-create-form {
+    display: flex;
+    gap: 12px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+}
+
+.st-filter-bar {
+    padding: 16px 20px;
+    border-bottom: 1px solid #f1f5f9;
+    background-color: #f8fafc;
+}
+
+.st-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+    gap: 12px;
+    align-items: end;
+}
+
+.st-filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.st-filter-field .form-input,
+.st-filter-field .form-select {
+    width: 100%;
+    min-width: 0;
+}
+
+.st-filter-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.st-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    padding: 16px 20px;
+    border-bottom: 1px solid #f1f5f9;
+    background-color: #f8fafc;
+}
+
+.st-meta-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.st-meta-label {
+    font-size: 12px;
+    color: #64748b;
+    font-weight: 500;
+}
+
+.st-meta-value {
+    font-size: 14px;
+    color: #0f172a;
+    font-weight: 600;
+}
+
+.st-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    padding: 16px 20px;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.st-kpi-box {
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background-color: #ffffff;
+}
+
+.st-kpi-label {
+    font-size: 12px;
+    color: #64748b;
+    margin-bottom: 4px;
+}
+
+.st-kpi-value {
+    font-size: 20px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.st-kpi-sub {
+    font-size: 12px;
+    color: #64748b;
+    margin-top: 2px;
+}
+
+.st-approval-panel {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 16px 20px;
+    background-color: #fffbeb;
+    border-bottom: 1px solid #fde68a;
+}
+
+.st-approval-copy h4 {
+    font-size: 15px;
+    font-weight: 700;
+    color: #92400e;
+    margin-bottom: 4px;
+}
+
+.st-approval-copy p {
+    font-size: 13px;
+    color: #78350f;
+    margin: 0;
+}
+
+.st-approval-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.btn-success {
+    background-color: #15803d;
+    color: #ffffff;
+}
+
+.btn-success:hover {
+    background-color: #166534;
+    box-shadow: 0 4px 12px rgba(21, 128, 61, 0.2);
+}
+
+.btn-danger-outline {
+    background-color: #ffffff;
+    color: #b91c1c;
+    border: 1px solid #fca5a5;
+}
+
+.btn-danger-outline:hover {
+    background-color: #fef2f2;
+    color: #991b1b;
+}
+
+.btn-danger {
+    background-color: #dc2626;
+    color: #ffffff;
+}
+
+.btn-danger:hover {
+    background-color: #b91c1c;
+}
+
+.st-diff-pos {
+    color: #15803d;
+    font-weight: 700;
+}
+
+.st-diff-neg {
+    color: #dc2626;
+    font-weight: 700;
+}
+
+.st-diff-zero {
+    color: #475569;
+    font-weight: 600;
+}
+
+.st-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.st-pill-warn {
+    background-color: #fffbeb;
+    color: #b45309;
+    border: 1px solid #fde68a;
+}
+
+.st-pill-ok {
+    background-color: #f0fdf4;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+}
+
+.st-pill-muted {
+    background-color: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+}
+
+.st-footer-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 16px 20px;
+    border-top: 1px solid #f1f5f9;
+    background-color: #f8fafc;
+}
+
+.st-footer-hint {
+    font-size: 13px;
+    color: #64748b;
+}
+
+.st-footer-buttons {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.st-row-selected {
+    background-color: #f8fafc;
+}
+
+.st-row-discrepancy {
+    background-color: #fffbeb;
+}
+
+.st-sub-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 20px;
+    margin-top: 20px;
+}
+
+.st-modal-summary-list {
+    max-height: 280px;
+    overflow-y: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    margin-top: 12px;
+}
+
+.st-reason-box {
+    margin: 16px 20px 0;
+    padding: 12px 16px;
+    border-radius: 8px;
+    background-color: #fff1f2;
+    border: 1px solid #fecdd3;
+    color: #9f1239;
+    font-size: 13.5px;
+}
+
+.status-badge.status-draft {
+    background-color: #e2e8f0;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+}
+
+.status-badge.status-pending {
+    background-color: #fffbeb;
+    color: #d97706;
+    border: 1px solid #fde68a;
+}
+
+.status-badge.status-approved {
+    background-color: #f0fdf4;
+    color: #16a34a;
+    border: 1px solid #bbf7d0;
+}
+
+.status-badge.status-rejected {
+    background-color: #fff1f2;
+    color: #be123c;
+    border: 1px solid #fecdd3;
+}
+
+.status-badge.status-cancelled {
+    background-color: #f8fafc;
+    color: #64748b;
+    border: 1px solid #cbd5e1;
+}
+
+.status-transition {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.status-transition-arrow {
+    color: #94a3b8;
+    font-size: 11px;
+}
+
+.status-origin-label {
+    font-size: 12px;
+    color: #64748b;
+    font-style: italic;
+}
+
+@media (max-width: 1024px) {
+    .st-filter-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .st-meta-grid,
+    .st-kpi-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .st-filter-grid,
+    .st-meta-grid,
+    .st-kpi-strip {
+        grid-template-columns: 1fr;
+    }
+}

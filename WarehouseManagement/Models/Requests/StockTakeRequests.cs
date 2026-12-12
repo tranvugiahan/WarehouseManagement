@@ -11,3 +11,14 @@ public sealed class UpdateStockTakeRequest
 
     public Dictionary<int, int?>? ActualQuantities { get; set; } = [];
 }
+
+public sealed class StockTakeFilterRequest
+{
+    public string? Status { get; set; }
+
+    public DateOnly? FromDate { get; set; }
+
+    public DateOnly? ToDate { get; set; }
+
+    public string? Keyword { get; set; }
+}

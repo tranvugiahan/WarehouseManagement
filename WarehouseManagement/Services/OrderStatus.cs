@@ -28,4 +28,11 @@ public static class OrderStatus
         (Approved, Cancelled) => true,
         _ => false
     };
+
+    public static bool IsSubmissionHistoryEntry(string? oldStatus, string? newStatus) =>
+        !string.Equals(newStatus, Draft, StringComparison.OrdinalIgnoreCase) ||
+        (oldStatus is not null && !string.Equals(oldStatus, Draft, StringComparison.OrdinalIgnoreCase));
+
+    public static bool CanDeleteDraft(string? status, bool hasSubmissionHistory) =>
+        string.Equals(status, Draft, StringComparison.OrdinalIgnoreCase) && !hasSubmissionHistory;
 }

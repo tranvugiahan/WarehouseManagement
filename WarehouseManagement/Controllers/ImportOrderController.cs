@@ -40,9 +40,11 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
         }
 
         var (filteredOrders, appliedFilter, filterError) = await orders.FilterImportOrdersAsync(filter);
+        var draftOrders = await orders.GetImportDraftInfosAsync(filteredOrders.Select(o => o.Id).ToList());
         return new ImportOrderPageViewModel
         {
             Orders = filteredOrders,
+            DraftOrders = draftOrders,
             ActiveSuppliers = allSuppliers.Where(s => s.Status == "ACTIVE").ToList(),
             FilterSuppliers = allSuppliers,
             ActiveProducts = activeProducts,
@@ -308,7 +310,23 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
         var result = await orders.UpdateImportAsync(id, request, User);
         if (result == UpdateOrderResult.Forbidden) return Forbid();
         if (result == UpdateOrderResult.NotFound) return NotFound();
-        if (result == UpdateOrderResult.Invalid) return BadRequest("Thông tin phiếu hoặc chi tiết không hợp lệ.");
+        if (result is UpdateOrderResult.Invalid
+            or UpdateOrderResult.SupplierUnavailable
+            or UpdateOrderResult.InvalidQuantity
+            or UpdateOrderResult.InvalidUnitPrice
+            or UpdateOrderResult.ExpiryRequired
+            or UpdateOrderResult.InvalidExpiryRange)
+        {
+            return BadRequest(result switch
+            {
+                UpdateOrderResult.SupplierUnavailable => "Nhà cung cấp không tồn tại hoặc đã ngừng sử dụng.",
+                UpdateOrderResult.InvalidQuantity => "Số lượng nhập phải lớn hơn 0.",
+                UpdateOrderResult.InvalidUnitPrice => "Đơn giá nhập không được âm.",
+                UpdateOrderResult.ExpiryRequired => "Sản phẩm quản lý hạn sử dụng bắt buộc nhập hạn sử dụng (HSD).",
+                UpdateOrderResult.InvalidExpiryRange => "Hạn sử dụng (HSD) phải lớn hơn ngày sản xuất (NSX).",
+                _ => "Thông tin phiếu nhập hoặc chi tiết không hợp lệ."
+            });
+        }
         TempData[result == UpdateOrderResult.Updated ? "SuccessMessage" : "ErrorMessage"] =
             result == UpdateOrderResult.Updated ? "Đã cập nhật phiếu nhập Nháp." : "Chỉ được sửa phiếu Nháp.";
         return RedirectToAction(nameof(Index));

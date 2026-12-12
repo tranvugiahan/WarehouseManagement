@@ -102,6 +102,9 @@ public class ExportOrderController(OrderService orders, ProductService products)
             .OrderBy(p => p.Status != "ACTIVE")
             .ThenBy(p => p.Name)
             .ToList();
+        var productStocks = activeProducts
+            .Where(p => p.Inventory is not null)
+            .ToDictionary(p => p.Id, p => p.Inventory!.Quantity);
         var availableDestinations = isDamaged ? [] : await orders.GetDeliveryDestinationsAsync();
 
         if (hasInvalidFilterInput)
@@ -112,6 +115,7 @@ public class ExportOrderController(OrderService orders, ProductService products)
             {
                 Orders = [],
                 ActiveProducts = activeProducts,
+                ProductStocks = productStocks,
                 AvailableDestinations = availableDestinations,
                 Filter = normalized,
                 FilterError = "Điều kiện lọc không hợp lệ. Vui lòng kiểm tra lại định dạng ngày.",
@@ -120,10 +124,13 @@ public class ExportOrderController(OrderService orders, ProductService products)
         }
 
         var (filteredOrders, appliedFilter, filterError) = await orders.FilterExportOrdersAsync(isDamaged, filter);
+        var draftOrders = await orders.GetExportDraftInfosAsync(filteredOrders.Select(o => o.Id).ToList());
         return new ExportOrderPageViewModel
         {
             Orders = filteredOrders,
+            DraftOrders = draftOrders,
             ActiveProducts = activeProducts,
+            ProductStocks = productStocks,
             AvailableDestinations = availableDestinations,
             Filter = appliedFilter,
             FilterError = filterError,
@@ -133,10 +140,8 @@ public class ExportOrderController(OrderService orders, ProductService products)
 
     private async Task<(bool IsDamaged, string? Code)> GetOrderScreenInfoAsync(int id)
     {
-        var damaged = (await orders.GetExportTotalsAsync(true)).FirstOrDefault(order => order.Id == id);
-        if (damaged is not null) return (true, damaged.Code);
-        var delivery = (await orders.GetExportTotalsAsync(false)).FirstOrDefault(order => order.Id == id);
-        return (false, delivery?.Code);
+        var header = await orders.GetOrderHistoryHeaderAsync(id, false);
+        return header is null ? (false, null) : (header.IsDamaged, header.Code);
     }
 
     private async Task<IActionResult> RedirectToOrderScreenAsync(int id)
@@ -262,9 +267,25 @@ public class ExportOrderController(OrderService orders, ProductService products)
         var result = await orders.UpdateExportAsync(id, request, User);
         if (result == UpdateOrderResult.Forbidden) return Forbid();
         if (result == UpdateOrderResult.NotFound) return NotFound();
-        if (result == UpdateOrderResult.Invalid) return BadRequest("Thông tin phiếu hoặc chi tiết không hợp lệ.");
-        if (result == UpdateOrderResult.ProductUnavailable) return BadRequest("Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.");
-        if (result == UpdateOrderResult.InsufficientStock) return BadRequest("Số lượng xuất vượt quá tồn kho khả dụng.");
+        if (result is UpdateOrderResult.Invalid
+            or UpdateOrderResult.InvalidQuantity
+            or UpdateOrderResult.InvalidUnitPrice
+            or UpdateOrderResult.DestinationRequired
+            or UpdateOrderResult.ReasonRequired
+            or UpdateOrderResult.ProductUnavailable
+            or UpdateOrderResult.InsufficientStock)
+        {
+            return BadRequest(result switch
+            {
+                UpdateOrderResult.InvalidQuantity => "Số lượng xuất phải lớn hơn 0.",
+                UpdateOrderResult.InvalidUnitPrice => "Đơn giá xuất không được âm.",
+                UpdateOrderResult.DestinationRequired => "Nơi nhận hàng là bắt buộc đối với phiếu xuất giao hàng.",
+                UpdateOrderResult.ReasonRequired => "Lý do xuất hủy/hết hạn là bắt buộc.",
+                UpdateOrderResult.ProductUnavailable => "Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.",
+                UpdateOrderResult.InsufficientStock => "Số lượng xuất vượt quá tồn kho khả dụng.",
+                _ => "Thông tin phiếu xuất hoặc chi tiết không hợp lệ."
+            });
+        }
         TempData[result == UpdateOrderResult.Updated ? "SuccessMessage" : "ErrorMessage"] =
             result == UpdateOrderResult.Updated ? "Đã cập nhật phiếu xuất Nháp." : "Chỉ được sửa phiếu Nháp.";
         return await RedirectToOrderScreenAsync(id);

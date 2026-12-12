@@ -18,6 +18,15 @@ public sealed class InventoryRepository(WarehouseDbContext context) : IInventory
         context.VInventoryStatuses.AsNoTracking()
             .SingleOrDefaultAsync(item => item.ProductId == productId);
 
+    public Task<List<VLowStockAlert>> GetLowStockAlertsAsync() =>
+        context.VLowStockAlerts.AsNoTracking()
+            .OrderBy(item => item.Quantity <= 0 ? 0 : item.Quantity < item.MinimumStock ? 1 : 2)
+            .ThenBy(item => item.Quantity - item.MinimumStock)
+            .ThenBy(item => item.Quantity)
+            .ThenBy(item => item.ProductName)
+            .ThenBy(item => item.ProductId)
+            .ToListAsync();
+
     public Task<List<VStockMovementHistory>> GetStockMovementsAsync(int productId) =>
         context.VStockMovementHistories.AsNoTracking()
             .Where(item => item.ProductId == productId)

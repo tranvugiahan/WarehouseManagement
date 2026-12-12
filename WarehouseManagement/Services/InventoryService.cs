@@ -12,6 +12,7 @@ public interface IInventoryStore
 {
     Task<List<VInventoryStatus>> GetCurrentInventoryAsync(InventoryFilterRequest? filter = null);
     Task<VInventoryStatus?> GetProductInventoryAsync(int productId);
+    Task<List<VLowStockAlert>> GetLowStockAlertsAsync();
     Task<List<VStockMovementHistory>> GetStockMovementsAsync(int productId);
     Task<List<Category>> GetFilterCategoriesAsync();
     Task<List<Product>> GetFilterProductsAsync();
@@ -129,6 +130,62 @@ public sealed class InventoryService(IInventoryStore store)
             _ => string.IsNullOrWhiteSpace(referenceType) ? "Chứng từ" : referenceType.Trim()
         };
 
+    public static bool IsLowStockAlert(int quantity, int minimumStock, string? productStatus = "ACTIVE") =>
+        string.Equals(productStatus?.Trim(), "ACTIVE", StringComparison.OrdinalIgnoreCase) &&
+        quantity <= minimumStock;
+
+    public static LowStockAlertLevel ClassifyLowStockLevel(int quantity, int minimumStock)
+    {
+        if (quantity <= 0)
+            return LowStockAlertLevel.OutOfStock;
+
+        if (quantity < minimumStock)
+            return LowStockAlertLevel.BelowMinimum;
+
+        return LowStockAlertLevel.AtMinimum;
+    }
+
+    public static string LowStockLevelDisplayName(LowStockAlertLevel level) =>
+        level switch
+        {
+            LowStockAlertLevel.OutOfStock => "Hết hàng",
+            LowStockAlertLevel.BelowMinimum => "Dưới ngưỡng",
+            _ => "Bằng ngưỡng"
+        };
+
+    public static string LowStockLevelKey(LowStockAlertLevel level) =>
+        level switch
+        {
+            LowStockAlertLevel.OutOfStock => "out-of-stock",
+            LowStockAlertLevel.BelowMinimum => "below-minimum",
+            _ => "at-minimum"
+        };
+
+    public static List<LowStockAlertItem> BuildLowStockAlerts(IEnumerable<VLowStockAlert> rows) =>
+        rows
+            .Where(item => IsLowStockAlert(item.Quantity, item.MinimumStock, item.ProductStatus))
+            .OrderBy(item => item.Quantity <= 0 ? 0 : item.Quantity < item.MinimumStock ? 1 : 2)
+            .ThenBy(item => item.Quantity - item.MinimumStock)
+            .ThenBy(item => item.Quantity)
+            .ThenBy(item => item.ProductName, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(item => item.ProductId)
+            .Select(item => new LowStockAlertItem(
+                item.ProductId,
+                item.Sku,
+                item.ProductName,
+                item.CategoryName,
+                item.UnitName,
+                item.Quantity,
+                item.MinimumStock,
+                ClassifyLowStockLevel(item.Quantity, item.MinimumStock)))
+            .ToList();
+
+    public async Task<List<LowStockAlertItem>> GetLowStockAlertsAsync()
+    {
+        var rows = await store.GetLowStockAlertsAsync();
+        return BuildLowStockAlerts(rows);
+    }
+
     public async Task<List<CategoryInventorySummary>> GetCategorySummariesAsync(int? categoryId = null)
     {
         var normalized = NormalizeFilter(new InventoryFilterRequest { CategoryId = categoryId });
@@ -144,6 +201,7 @@ public sealed class InventoryService(IInventoryStore store)
     {
         var categories = await store.GetFilterCategoriesAsync();
         var products = await store.GetFilterProductsAsync();
+        var lowStockAlerts = await GetLowStockAlertsAsync();
         var normalized = NormalizeFilter(filter);
 
         if (hasInvalidFilterInput)
@@ -158,6 +216,7 @@ public sealed class InventoryService(IInventoryStore store)
                 ExpiredAlertCount = expiryPage.ExpiredAlertCount,
                 ExpiringAlertCount = expiryPage.ExpiringAlertCount,
                 Alerts = expiryPage.Alerts,
+                LowStockAlerts = lowStockAlerts,
                 InventoryFilter = normalized,
                 InventoryFilterError = InvalidFilterMessage,
                 Items = [],
@@ -198,6 +257,7 @@ public sealed class InventoryService(IInventoryStore store)
             ExpiredAlertCount = expiryPage.ExpiredAlertCount,
             ExpiringAlertCount = expiryPage.ExpiringAlertCount,
             Alerts = expiryPage.Alerts,
+            LowStockAlerts = lowStockAlerts,
             InventoryFilter = snapshot.Filter,
             InventoryFilterError = null,
             Items = snapshot.Items,

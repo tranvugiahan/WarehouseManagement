@@ -806,6 +806,52 @@ body {
 .expiry-level-badge.is-expiring { background-color: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
 .data-table tbody tr.expiry-row-expired { background-color: #fff5f5; }
 .data-table tbody tr.expiry-row-expired:hover { background-color: #fee2e2; }
+.app-content > .table-card + .table-card { margin-top: 20px; }
+.low-stock-header-icon { color: #d97706; margin-right: 6px; }
+.low-stock-summary-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.low-stock-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  border: 1px solid transparent;
+}
+.low-stock-summary-pill.is-total { background-color: #f1f5f9; color: #334155; border-color: #cbd5e1; }
+.low-stock-summary-pill.is-out-of-stock { background-color: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.low-stock-summary-pill.is-below-minimum { background-color: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+.low-stock-summary-pill.is-at-minimum { background-color: #fefce8; color: #a16207; border-color: #fef08a; }
+.low-stock-level-cell { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.low-stock-level-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.low-stock-level-badge.is-out-of-stock { background-color: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+.low-stock-level-badge.is-below-minimum { background-color: #ffedd5; color: #9a3412; border: 1px solid #fed7aa; }
+.low-stock-level-badge.is-at-minimum { background-color: #fef9c3; color: #854d0e; border: 1px solid #fde047; }
+.low-stock-shortage { font-size: 12px; color: #64748b; font-weight: 500; }
+.low-stock-qty, .low-stock-min { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.low-stock-unit { font-size: 12px; color: #64748b; margin-left: 3px; }
+.data-table tbody tr.low-stock-row-out { background-color: #fff5f5; }
+.data-table tbody tr.low-stock-row-out:hover { background-color: #fee2e2; }
+.data-table tbody tr.low-stock-row-below { background-color: #fffaf0; }
+.data-table tbody tr.low-stock-row-below:hover { background-color: #ffedd5; }
+.data-table tbody tr.low-stock-row-at { background-color: #fefce8; }
+.data-table tbody tr.low-stock-row-at:hover { background-color: #fef9c3; }
+.low-stock-empty-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #15803d;
+  font-weight: 500;
+}
 .expiry-reference-notice {
   background-color: #f8fafc;
   border-left: 3px solid #94a3b8;

@@ -4,19 +4,21 @@ function openModal(id) { document.getElementById(id).classList.add('show'); }
 function closeModal(id) { document.getElementById(id).classList.remove('show'); }
 
 function switchTab(tab) {
-    const btns = document.querySelectorAll('.tab-btn');
-    btns.forEach(b => b.classList.remove('active'));
+    const panelId = tab === 'categories' ? 'tabCategories' : 'tabUnits';
+    document.querySelectorAll('.tab-container button[aria-controls]').forEach(button => {
+        const active = button.getAttribute('aria-controls') === panelId;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+    });
 
     document.getElementById('tabCategories').classList.remove('active');
     document.getElementById('tabUnits').classList.remove('active');
 
     if (tab === 'categories') {
-        btns[0].classList.add('active');
         document.getElementById('tabCategories').classList.add('active');
         document.getElementById('btnAddCategory').style.display = 'inline-flex';
         document.getElementById('btnAddUnit').style.display = 'none';
     } else {
-        btns[1].classList.add('active');
         document.getElementById('tabUnits').classList.add('active');
         document.getElementById('btnAddCategory').style.display = 'none';
         document.getElementById('btnAddUnit').style.display = 'inline-flex';

@@ -1,0 +1,59 @@
+@model WarehouseManagement.Models.StockTakePageViewModel
+@using WarehouseManagement.Services
+@{
+    var detail = Model.SelectedDetail;
+    var selected = detail?.StockTake;
+    var initialCode = selected?.Code ?? string.Empty;
+    var initialStatus = selected?.Status ?? string.Empty;
+    var initialStatusLabel = selected is not null ? OrderStatus.DisplayName(selected.Status) : string.Empty;
+    var initialStatusClass = (initialStatus ?? string.Empty).Trim().ToUpperInvariant() switch
+    {
+        OrderStatus.Pending => "status-pending",
+        OrderStatus.Approved => "status-approved",
+        OrderStatus.Rejected => "status-rejected",
+        OrderStatus.Cancelled => "status-cancelled",
+        _ => "status-draft"
+    };
+}
+
+<div id="stockTakeDetailModal"
+     class="modal-overlay"
+     data-detail-url="@Url.Action("Detail", "StockTake")"
+     data-index-url="@Url.Action("Index", "StockTake")"
+     data-auto-open-id="@(selected?.Id.ToString() ?? string.Empty)">
+    <div class="modal-container st-detail-modal">
+        <div class="modal-header st-detail-header">
+            <div class="st-detail-heading">
+                <h3 id="stockTakeDetailModal-title">
+                    Phiếu kiểm kê
+                    <span id="stockTakeDetailCode" class="font-mono st-code-pill" @(string.IsNullOrEmpty(initialCode) ? "hidden" : null)>@initialCode</span>
+                </h3>
+                <span id="stockTakeDetailStatusBadge"
+                      class="status-badge @initialStatusClass"
+                      @(string.IsNullOrEmpty(initialStatusLabel) ? "hidden" : null)>@initialStatusLabel</span>
+            </div>
+            <button type="button" class="modal-close" id="stockTakeDetailCloseTop" aria-label="Đóng">&times;</button>
+        </div>
+
+        <div id="stockTakeDetailLoading" class="st-detail-state" role="status" hidden>
+            <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+            <span>Đang tải chi tiết phiếu kiểm kê...</span>
+        </div>
+
+        <div id="stockTakeDetailError" class="st-detail-state is-error" role="alert" hidden>
+            <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+            <span id="stockTakeDetailErrorText">Không thể tải chi tiết phiếu kiểm kê.</span>
+            <div class="st-detail-state-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="stockTakeDetailRetryBtn">Thử lại</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-close-detail-modal="true">Đóng</button>
+            </div>
+        </div>
+
+        <div id="stockTakeDetailContentHost" class="st-detail-host" @(detail is null ? "hidden" : null)>
+            @if (detail is not null)
+            {
+                @await Html.PartialAsync("~/Views/StockTake/Partials/_StockTakeDetailContent.cshtml", detail)
+            }
+        </div>
+    </div>
+</div>

@@ -18,7 +18,7 @@ internal static class InventoryChecks
         Console.WriteLine("PASS: Current inventory and category summary checks (BL32-02)");
     }
 
-    private static List<VInventoryStatus> SampleRows() =>
+    internal static List<VInventoryStatus> SampleRows() =>
     [
         new()
         {
@@ -288,6 +288,26 @@ internal static class InventoryChecks
             invalidModel.FilterCategories.Count == 2 &&
             invalidModel.Alerts.Count == 1,
             "InventoryController.Index did not handle invalid filter binding cleanly.");
+
+        // Movements JSON endpoint: returns product & movements, validates invalid/missing productId
+        controller.ModelState.Clear();
+        inventoryStore.Movements =
+        [
+            new VStockMovementHistory
+            {
+                Id = 10, ProductId = 1, Type = "IMPORT", ReferenceType = "IMPORT_ORDER", ReferenceId = 5,
+                Quantity = 25, QuantityBefore = 0, QuantityAfter = 25, CreatedAt = new DateTime(2026, 6, 1, 8, 0, 0, DateTimeKind.Utc),
+                CreatedByName = "Admin"
+            }
+        ];
+        var badMovementResult = await controller.Movements(0);
+        Require(badMovementResult is BadRequestObjectResult, "InventoryController.Movements should return 400 for non-positive productId.");
+
+        var missingMovementResult = await controller.Movements(999);
+        Require(missingMovementResult is NotFoundObjectResult, "InventoryController.Movements should return 404 for unknown product.");
+
+        var okMovementResult = await controller.Movements(1) as JsonResult;
+        Require(okMovementResult?.Value is not null, "InventoryController.Movements did not return JSON for a valid product.");
     }
 
     private static void Require(bool condition, string message)

@@ -23,7 +23,6 @@
 <div class="page-header">
     <div>
         <h1 class="page-title">Phiếu Xuất Giao Hàng</h1>
-        <p class="page-subtitle">Quản lý lập phiếu xuất nháp, nhập chi tiết, gửi duyệt và sao chép phiếu xuất</p>
     </div>
     <div class="page-actions">
         @if (canApproveExport)
@@ -125,7 +124,7 @@
 
 <div class="card table-card">
     <div class="table-responsive">
-        <table class="data-table">
+        <table class="data-table is-compact">
             <thead>
                 <tr>
                     <th>MÃ PHIẾU</th>
@@ -135,7 +134,7 @@
                     <th>TỔNG SỐ LƯỢNG</th>
                     <th>TỔNG GIÁ TRỊ</th>
                     <th>TRẠNG THÁI</th>
-                    <th class="text-right">THAO TÁC</th>
+                    <th class="col-actions">THAO TÁC</th>
                 </tr>
             </thead>
             <tbody id="exportTableBody">
@@ -165,7 +164,19 @@
                         data-can-delete="@(canDelete ? "true" : "false")"
                         data-has-submission-history="@(hasSubmissionHistory ? "true" : "false")"
                         data-rejection-reason="@(draftInfo?.RejectionReason ?? string.Empty)">
-                        <td class="font-mono"><strong>@order.Code</strong></td>
+                        <td class="font-mono">
+                            <button type="button"
+                                    class="order-code-btn"
+                                    data-order-detail-open="true"
+                                    data-order-id="@order.Id"
+                                    data-order-code="@order.Code"
+                                    data-order-status="@status"
+                                    data-order-status-label="@statusText"
+                                    data-order-kind="export"
+                                    title="Xem chi tiết phiếu @order.Code">
+                                <strong>@order.Code</strong>
+                            </button>
+                        </td>
                         <td class="font-medium">@(string.IsNullOrWhiteSpace(order.Destination) ? "—" : order.Destination)</td>
                         <td style="color:#64748b;">@order.ExportDate.ToString("dd/MM/yyyy")</td>
                         <td>@lineCount dòng</td>
@@ -174,64 +185,143 @@
                         <td>
                             <span class="status-badge @statusClass" title="@(status == "REJECTED" && !string.IsNullOrWhiteSpace(draftInfo?.RejectionReason) ? $"Lý do từ chối: {draftInfo.RejectionReason}" : null)">@statusText</span>
                         </td>
-                        <td class="text-right">
-                            @if (status == "DRAFT")
-                            {
-                                <button type="button" class="btn-action" title="Thêm chi tiết phiếu" aria-label="Thêm chi tiết @order.Code" onclick="openAddDetailsModal(this, 'addExportDetailsModal', false)">
-                                    <i class="fa-solid fa-list-check" style="color:#2563eb;"></i>
-                                </button>
-                                <form asp-controller="ExportOrder" asp-action="Submit" asp-route-id="@order.Id" method="post" class="inline-action-form" onsubmit="return confirmSubmitOrder('@order.Code', @lineCount)">
-                                    @Html.AntiForgeryToken()
-                                    <button type="submit" class="btn-action" title="Gửi duyệt" aria-label="Gửi duyệt @order.Code">
-                                        <i class="fa-solid fa-paper-plane" style="color:#16a34a;"></i>
-                                    </button>
-                                </form>
-                                <button type="button" class="btn-action edit" title="Sửa phiếu nháp" onclick="openEditExportDraftModal(this)">
-                                    <i class="fa-solid fa-pen-to-square"></i>
-                                </button>
-                                @if (canDelete)
+                        <td class="col-actions">
+                            <div class="row-actions">
+                                @if (status == "DRAFT")
                                 {
-                                    <button type="button" class="btn-action delete" title="Xóa phiếu nháp" onclick="openDeleteExportDraftModal(this)">
-                                        <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
-                                    </button>
+                                    @if (lineCount == 0)
+                                    {
+                                        <button type="button" class="btn-row-action is-primary" title="Thêm chi tiết phiếu" aria-label="Thêm chi tiết @order.Code" onclick="openAddDetailsModal(this, 'addExportDetailsModal', false)">Chi tiết</button>
+                                    }
+                                    else
+                                    {
+                                        <form asp-controller="ExportOrder" asp-action="Submit" asp-route-id="@order.Id" method="post" class="inline-action-form" onsubmit="return confirmSubmitOrder('@order.Code', @lineCount)">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn-row-action is-success" title="Gửi duyệt" aria-label="Gửi duyệt @order.Code">Gửi duyệt</button>
+                                        </form>
+                                    }
                                 }
-                            }
-                            @if (status == "PENDING" && canApproveExport)
-                            {
-                                <form asp-controller="ExportOrder" asp-action="Approve" asp-route-id="@order.Id" method="post" class="inline-action-form" data-code="@order.Code" onsubmit="return confirmApproveOrder(this.dataset.code, false)">
-                                    @Html.AntiForgeryToken()
-                                    <button type="submit" class="btn-action approve" title="Duyệt phiếu xuất" aria-label="Duyệt phiếu @order.Code">
-                                        <i class="fa-solid fa-circle-check" style="color:#16a34a;"></i>
+                                else if (status == "PENDING" && canApproveExport)
+                                {
+                                    <form asp-controller="ExportOrder" asp-action="Approve" asp-route-id="@order.Id" method="post" class="inline-action-form" data-code="@order.Code" onsubmit="return confirmApproveOrder(this.dataset.code, false)">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn-row-action is-success approve" title="Duyệt phiếu xuất" aria-label="Duyệt phiếu @order.Code">Duyệt</button>
+                                    </form>
+                                }
+                                else if (status == "REJECTED" && canReopenExport)
+                                {
+                                    <form asp-controller="ExportOrder" asp-action="Reopen" asp-route-id="@order.Id" method="post" class="inline-action-form" data-code="@order.Code" onsubmit="return confirmReopenOrder(this.dataset.code)">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn-row-action is-primary reopen" title="Trả về Nháp" aria-label="Trả về Nháp @order.Code">Mở lại</button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <button type="button"
+                                            class="btn-row-action is-neutral"
+                                            data-order-detail-open="true"
+                                            data-order-id="@order.Id"
+                                            data-order-code="@order.Code"
+                                            data-order-status="@status"
+                                            data-order-status-label="@statusText"
+                                            data-order-kind="export"
+                                            title="Xem chi tiết phiếu @order.Code"
+                                            aria-label="Xem chi tiết @order.Code">Chi tiết</button>
+                                }
+
+                                <div class="row-action-dropdown" data-row-action-dropdown>
+                                    <button type="button" class="row-action-more" aria-haspopup="menu" aria-expanded="false" aria-label="Thao tác khác cho @order.Code" title="Thao tác khác">
+                                        <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
                                     </button>
-                                </form>
-                                <button type="button" class="btn-action reject" title="Từ chối phiếu" aria-label="Từ chối phiếu @order.Code" onclick="openRejectOrderModal(this)">
-                                    <i class="fa-solid fa-circle-xmark" style="color:#dc2626;"></i>
-                                </button>
-                            }
-                            @if (status == "REJECTED" && canReopenExport)
-                            {
-                                <form asp-controller="ExportOrder" asp-action="Reopen" asp-route-id="@order.Id" method="post" class="inline-action-form" data-code="@order.Code" onsubmit="return confirmReopenOrder(this.dataset.code)">
-                                    @Html.AntiForgeryToken()
-                                    <button type="submit" class="btn-action reopen" title="Trả về Nháp" aria-label="Trả về Nháp @order.Code">
-                                        <i class="fa-solid fa-rotate-left" style="color:#2563eb;"></i>
-                                    </button>
-                                </form>
-                            }
-                            @if (status == "APPROVED" && canApproveExport)
-                            {
-                                <button type="button" class="btn-action cancel" title="Hủy phiếu" aria-label="Hủy phiếu @order.Code" onclick="openCancelOrderModal(this)">
-                                    <i class="fa-solid fa-ban" style="color:#dc2626;"></i>
-                                </button>
-                            }
-                            <a asp-controller="ExportOrder" asp-action="StatusHistory" asp-route-id="@order.Id" class="btn-action" title="Xem lịch sử trạng thái" aria-label="Lịch sử trạng thái @order.Code">
-                                <i class="fa-solid fa-clock-rotate-left" style="color:#6366f1;"></i>
-                            </a>
-                            <form asp-controller="ExportOrder" asp-action="Copy" asp-route-id="@order.Id" method="post" class="inline-action-form" onsubmit="return confirm('Sao chép phiếu @order.Code thành phiếu Nháp mới?')">
-                                @Html.AntiForgeryToken()
-                                <button type="submit" class="btn-action" title="Sao chép thành phiếu Nháp" aria-label="Sao chép @order.Code">
-                                    <i class="fa-regular fa-copy" style="color:#475569;"></i>
-                                </button>
-                            </form>
+                                    <div class="row-action-menu" role="menu" hidden>
+                                        @if (status == "DRAFT" || (status == "PENDING" && canApproveExport) || (status == "REJECTED" && canReopenExport))
+                                        {
+                                            <button type="button"
+                                                    role="menuitem"
+                                                    class="row-action-item"
+                                                    data-order-detail-open="true"
+                                                    data-order-id="@order.Id"
+                                                    data-order-code="@order.Code"
+                                                    data-order-status="@status"
+                                                    data-order-status-label="@statusText"
+                                                    data-order-kind="export"
+                                                    aria-label="Xem chi tiết phiếu @order.Code">
+                                                <i class="fa-regular fa-eye" aria-hidden="true"></i> Xem chi tiết phiếu
+                                            </button>
+                                            <div class="row-action-divider" role="separator"></div>
+                                        }
+                                        @if (status == "DRAFT")
+                                        {
+                                            @if (lineCount == 0)
+                                            {
+                                                <form asp-controller="ExportOrder" asp-action="Submit" asp-route-id="@order.Id" method="post" class="row-action-form" onsubmit="return confirmSubmitOrder('@order.Code', @lineCount)">
+                                                    @Html.AntiForgeryToken()
+                                                    <button type="submit" role="menuitem" class="row-action-item is-success" aria-label="Gửi duyệt @order.Code">
+                                                        <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Gửi duyệt
+                                                    </button>
+                                                </form>
+                                            }
+                                            else
+                                            {
+                                                <button type="button" role="menuitem" class="row-action-item is-primary" aria-label="Thêm chi tiết @order.Code" onclick="openAddDetailsModal(this, 'addExportDetailsModal', false)">
+                                                    <i class="fa-solid fa-list-check" aria-hidden="true"></i> Thêm / sửa chi tiết
+                                                </button>
+                                            }
+                                            <button type="button" role="menuitem" class="row-action-item edit" onclick="openEditExportDraftModal(this)">
+                                                <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Sửa phiếu nháp
+                                            </button>
+                                            @if (canDelete)
+                                            {
+                                                <button type="button" role="menuitem" class="row-action-item is-danger delete" onclick="openDeleteExportDraftModal(this)">
+                                                    <i class="fa-solid fa-trash-can" aria-hidden="true"></i> Xóa phiếu nháp
+                                                </button>
+                                            }
+                                            <div class="row-action-divider" role="separator"></div>
+                                            <a asp-controller="ExportOrder" asp-action="StatusHistory" asp-route-id="@order.Id" role="menuitem" class="row-action-item" aria-label="Lịch sử trạng thái @order.Code">
+                                                <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Lịch sử trạng thái
+                                            </a>
+                                        }
+                                        else if (status == "PENDING" && canApproveExport)
+                                        {
+                                            <button type="button" role="menuitem" class="row-action-item is-danger reject" aria-label="Từ chối phiếu @order.Code" onclick="openRejectOrderModal(this)">
+                                                <i class="fa-solid fa-circle-xmark" aria-hidden="true"></i> Từ chối phiếu
+                                            </button>
+                                            <div class="row-action-divider" role="separator"></div>
+                                            <a asp-controller="ExportOrder" asp-action="StatusHistory" asp-route-id="@order.Id" role="menuitem" class="row-action-item" aria-label="Lịch sử trạng thái @order.Code">
+                                                <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Lịch sử trạng thái
+                                            </a>
+                                        }
+                                        else if (status == "REJECTED" && canReopenExport)
+                                        {
+                                            <a asp-controller="ExportOrder" asp-action="StatusHistory" asp-route-id="@order.Id" role="menuitem" class="row-action-item" aria-label="Lịch sử trạng thái @order.Code">
+                                                <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Lịch sử trạng thái
+                                            </a>
+                                        }
+                                        else if (status == "APPROVED" && canApproveExport)
+                                        {
+                                            <button type="button" role="menuitem" class="row-action-item is-danger cancel" aria-label="Hủy phiếu @order.Code" onclick="openCancelOrderModal(this)">
+                                                <i class="fa-solid fa-ban" aria-hidden="true"></i> Hủy phiếu
+                                            </button>
+                                            <div class="row-action-divider" role="separator"></div>
+                                            <a asp-controller="ExportOrder" asp-action="StatusHistory" asp-route-id="@order.Id" role="menuitem" class="row-action-item" aria-label="Lịch sử trạng thái @order.Code">
+                                                <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Lịch sử trạng thái
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <a asp-controller="ExportOrder" asp-action="StatusHistory" asp-route-id="@order.Id" role="menuitem" class="row-action-item" aria-label="Lịch sử trạng thái @order.Code">
+                                                <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Lịch sử trạng thái
+                                            </a>
+                                        }
+                                        <form asp-controller="ExportOrder" asp-action="Copy" asp-route-id="@order.Id" method="post" class="row-action-form" onsubmit="return confirm('Sao chép phiếu @order.Code thành phiếu Nháp mới?')">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" role="menuitem" class="row-action-item" aria-label="Sao chép @order.Code">
+                                                <i class="fa-regular fa-copy" aria-hidden="true"></i> Sao chép thành Nháp
+                                            </button>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
                         </td>
                     </tr>
                 }
@@ -249,51 +339,121 @@
     </div>
 </div>
 
-<!-- MODAL TẠO PHIẾU XUẤT NHÁP (UI-08) -->
+@if (Model.FailedCreateOrder is not null && !Model.IsDamaged)
+{
+    <script type="application/json" id="restoreCreateExport">@Json.Serialize(new { error = Model.CreateOrderError, order = Model.FailedCreateOrder })</script>
+}
+
+<!-- MODAL TẠO PHIẾU XUẤT GIAO HÀNG 1 BƯỚC -->
 <div id="createExportModal" class="modal-overlay">
-    <div class="modal-container" style="max-width: 560px;">
+    <div class="modal-container od-create-modal">
         <div class="modal-header">
-            <h3>Lập phiếu xuất giao hàng nháp</h3>
-            <button type="button" class="modal-close" onclick="closeDraftModal('createExportModal')">&times;</button>
+            <h3>Tạo phiếu xuất giao hàng</h3>
+            <button type="button" class="modal-close" aria-label="Đóng" onclick="closeDraftModal('createExportModal')">&times;</button>
         </div>
-        <form id="createExportForm" asp-controller="ExportOrder" asp-action="Create" method="post" novalidate onsubmit="return validateCreateExportForm()">
+        <form id="createExportForm" asp-controller="ExportOrder" asp-action="Create" method="post" data-can-edit-price="@(canApproveExport ? "true" : "false")" novalidate onsubmit="return validateCreateExportForm()">
             @Html.AntiForgeryToken()
             <input type="hidden" name="Type" value="DELIVERY" />
+            <input type="hidden" name="AutoGenerateCode" value="true" />
+            <input type="hidden" id="createExportSubmitAfter" name="SubmitAfterCreate" value="false" />
             <div class="modal-body">
-                <div class="form-group">
-                    <label class="form-label" for="createExportCode">Mã phiếu xuất <span class="required">*</span></label>
-                    <input type="text" id="createExportCode" name="Code" class="form-input" maxlength="30" required placeholder="Nhập mã phiếu xuất..." oninput="validateCreateExportField('createExportCode')" />
-                    <span class="validation-error" id="err-createExportCode"></span>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="createExportDestination">Nơi nhận / Điểm giao hàng <span class="required">*</span></label>
-                    <input type="text" id="createExportDestination" name="Destination" class="form-input" maxlength="255" placeholder="Tên chi nhánh, đại lý, địa chỉ nhận..." oninput="validateCreateExportField('createExportDestination')" />
-                    <span class="validation-error" id="err-createExportDestination"></span>
-                </div>
-                <div class="form-row">
-                    <div class="form-group flex-1">
-                        <label class="form-label" for="createExportDate">Ngày xuất kho <span class="required">*</span></label>
-                        <input type="date" id="createExportDate" name="ExportDate" class="form-input" onchange="validateCreateExportField('createExportDate')" />
-                        <span class="validation-error" id="err-createExportDate"></span>
+                <div id="createExportServerError" class="order-server-error text-danger" role="alert"></div>
+                <div id="createExportStockWarning" class="order-stock-warning" role="status" aria-live="polite"></div>
+                <div class="od-create-section">
+                    <div class="od-create-section-title">Thông tin chung</div>
+                    <div class="form-row">
+                        <div class="form-group flex-1">
+                            <label class="form-label" for="createExportCode">Mã phiếu xuất</label>
+                            <input type="text" id="createExportCode" name="Code" class="form-input" maxlength="30" placeholder="Để trống để tự sinh mã PX-..." oninput="validateCreateExportField('createExportCode')" />
+                            <span class="validation-error" id="err-createExportCode"></span>
+                        </div>
+                        <div class="form-group flex-2">
+                            <label class="form-label" for="createExportDestination">Nơi nhận / Điểm giao hàng <span class="required">*</span></label>
+                            <input type="text" id="createExportDestination" name="Destination" class="form-input" maxlength="255" placeholder="Tên chi nhánh, đại lý, địa chỉ nhận..." oninput="validateCreateExportField('createExportDestination')" />
+                            <span class="validation-error" id="err-createExportDestination"></span>
+                        </div>
                     </div>
-                    <div class="form-group flex-1">
-                        <label class="form-label" for="createExportCreator">Người tạo</label>
-                        <input type="text" id="createExportCreator" class="form-input readonly-input" value="@User.Identity?.Name" readonly />
+                    <div class="form-row">
+                        <div class="form-group flex-1">
+                            <label class="form-label" for="createExportDate">Ngày xuất kho <span class="required">*</span></label>
+                            <input type="date" id="createExportDate" name="ExportDate" class="form-input" onchange="validateCreateExportField('createExportDate')" />
+                            <span class="validation-error" id="err-createExportDate"></span>
+                        </div>
+                        <div class="form-group flex-1">
+                            <label class="form-label" for="createExportCreator">Người tạo</label>
+                            <input type="text" id="createExportCreator" class="form-input readonly-input" value="@User.Identity?.Name" readonly />
+                        </div>
                     </div>
                 </div>
-                <p style="font-size: 13px; color: #64748b;">
-                    <i class="fa-solid fa-circle-info"></i> Sau khi tạo phiếu ở trạng thái <strong>Nháp</strong>, bấm biểu tượng <i class="fa-solid fa-list-check" style="color:#2563eb;"></i> trên dòng phiếu để thêm nhiều dòng sản phẩm và tính tổng.
-                </p>
+
+                <div class="od-create-section">
+                    <div class="order-details-toolbar">
+                        <div>
+                            <div class="od-create-section-title" style="margin-bottom: 2px;">Chi tiết sản phẩm xuất</div>
+                            <span style="font-size: 12.5px; color: #64748b;">
+                                @if (canApproveExport)
+                                {
+                                    <text>Chọn sản phẩm để xem tồn khả dụng và tự điền giá xuất mặc định.</text>
+                                }
+                                else
+                                {
+                                    <text>Chọn sản phẩm để xem tồn khả dụng. Đơn giá tự động lấy theo giá xuất mặc định.</text>
+                                }
+                            </span>
+                        </div>
+                        <button type="button" class="btn btn-secondary" onclick="addOrderDetailRow('createExportDetailsBody', false)">
+                            <i class="fa-solid fa-plus" aria-hidden="true"></i> Thêm sản phẩm
+                        </button>
+                    </div>
+
+                    <div class="order-details-table-wrap">
+                        <table class="order-details-table">
+                            <thead>
+                                <tr>
+                                    <th style="min-width: 240px;">SẢN PHẨM <span class="required">*</span></th>
+                                    <th style="width: 145px;">TỒN KHẢ DỤNG</th>
+                                    <th style="width: 120px;">SỐ LƯỢNG <span class="required">*</span></th>
+                                    <th style="width: 140px;">ĐƠN GIÁ <span class="required">*</span></th>
+                                    <th style="width: 125px;">THÀNH TIỀN</th>
+                                    <th style="width: 44px;"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="createExportDetailsBody"></tbody>
+                        </table>
+                    </div>
+                    <span class="validation-error" id="err-createExportDetailsRows" style="margin-bottom: 10px;"></span>
+
+                    <div class="order-summary-box">
+                        <div class="order-summary-item">
+                            <span class="order-summary-label">Tổng số dòng</span>
+                            <span class="order-summary-value" id="createExportTotalLines">0</span>
+                        </div>
+                        <div class="order-summary-item">
+                            <span class="order-summary-label">Tổng số lượng</span>
+                            <span class="order-summary-value" id="createExportTotalQty">0</span>
+                        </div>
+                        <div class="order-summary-item">
+                            <span class="order-summary-label">Tổng giá trị</span>
+                            <span class="order-summary-value" id="createExportTotalAmount">0 ₫</span>
+                        </div>
+                    </div>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" onclick="closeDraftModal('createExportModal')">Hủy</button>
-                <button type="submit" class="btn btn-primary">Lưu phiếu Nháp</button>
+                <button type="submit" class="btn btn-primary" id="saveCreateExportDraftBtn" onclick="setCreateOrderSubmitMode('createExportSubmitAfter', false)">
+                    <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Lưu Nháp
+                </button>
+                <button type="submit" class="btn btn-success" id="submitCreateExportBtn" onclick="setCreateOrderSubmitMode('createExportSubmitAfter', true)">
+                    <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Tạo &amp; Gửi duyệt
+                </button>
             </div>
         </form>
     </div>
 </div>
 
 @await Html.PartialAsync("~/Views/ExportOrder/Partials/_AddExportDetailsModal.cshtml")
+@await Html.PartialAsync("~/Views/Shared/_OrderDetailModal.cshtml", Url.Action("Detail", "ExportOrder") ?? "/ExportOrder/Detail")
 @await Html.PartialAsync("~/Views/Shared/_OrderStatusHistoryModal.cshtml", Model.StatusHistory)
 @if (canApproveExport)
 {
@@ -301,7 +461,7 @@
     {
         ControllerName = "ExportOrder",
         OrderTypeLabel = "phiếu xuất",
-        CancelWarning = "Hủy phiếu xuất sẽ chuyển trạng thái sang Đã hủy và hoàn tác tăng tồn kho tương ứng."
+        CancelWarning = "Số lượng trên phiếu xuất sẽ được cộng lại vào tồn kho."
     })
 }
 

@@ -7,7 +7,11 @@ const modalFocusables = modal => Array.from(modal.querySelectorAll(focusableSele
     .filter(element => element.getClientRects().length > 0);
 
 document.addEventListener('click', event => {
-    if (!activeModal && event.target.closest('button, a')) modalOpener = event.target.closest('button, a');
+    if (!activeModal && event.target.closest('button, a')) {
+        const clicked = event.target.closest('button, a');
+        const dropdownTrigger = clicked.closest('[data-row-action-dropdown]')?.querySelector('.row-action-more');
+        modalOpener = clicked.closest('.row-action-menu') && dropdownTrigger ? dropdownTrigger : clicked;
+    }
 }, true);
 
 function syncModal(modal) {

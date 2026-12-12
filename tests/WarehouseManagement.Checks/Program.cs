@@ -59,12 +59,14 @@ if (Environment.GetEnvironmentVariable("WAREHOUSE_EXPIRY_READONLY_CHECK") == "1"
 }
 
 await NotificationChecks.RunAsync();
+await DatabaseBackupChecks.RunAsync();
 await ExpiryChecks.RunAsync();
 await OrderFilterChecks.RunAsync();
 await InventoryChecks.RunAsync();
 await StatusHistoryChecks.RunAsync();
 await ExportChecks.RunAsync();
 await OrderActionChecks.RunAsync();
+await StockTakeChecks.RunAsync();
 
 if (Environment.GetEnvironmentVariable("WAREHOUSE_INVENTORY_READONLY_CHECK") == "1")
 {
@@ -289,6 +291,56 @@ if (Environment.GetEnvironmentVariable("WAREHOUSE_STATUS_HISTORY_READONLY_CHECK"
     return;
 }
 
+if (Environment.GetEnvironmentVariable("WAREHOUSE_STOCKTAKE_DELETE_SQL_CHECK") == "1")
+{
+    var configuration = new ConfigurationBuilder().SetBasePath(Path.GetFullPath("WarehouseManagement"))
+        .AddJsonFile("appsettings.json", optional: true).AddJsonFile("appsettings.Development.json", optional: true)
+        .AddUserSecrets<AuthController>(optional: true).AddEnvironmentVariables().Build();
+    var connection = configuration.GetConnectionString("WarehouseDb") ?? throw new InvalidOperationException("Missing database connection.");
+    var parsed = new SqlConnectionStringBuilder(connection);
+    parsed.InitialCatalog = "warehouse_db";
+    parsed.TrustServerCertificate = true;
+    await using var sql = new SqlConnection(parsed.ConnectionString);
+    await sql.OpenAsync();
+    await using (var identity = new SqlCommand("SELECT DB_NAME()", sql))
+    {
+        var databaseName = (string?)await identity.ExecuteScalarAsync();
+        if (!string.Equals(databaseName, "warehouse_db", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Refusing stock-take delete check outside warehouse_db (actual={databaseName}).");
+    }
+
+    var options = new DbContextOptionsBuilder<WarehouseDbContext>().UseSqlServer(sql).Options;
+    await using var db = new WarehouseDbContext(options);
+    await using var rollback = await db.Database.BeginTransactionAsync();
+    var actor = await db.Users.AsNoTracking().Where(u => u.Status == "ACTIVE" && u.Role == "ADMIN")
+        .Select(u => u.Id).FirstOrDefaultAsync();
+    var product = await db.Products.AsNoTracking().Where(p => p.Status == "ACTIVE").Select(p => p.Id).FirstOrDefaultAsync();
+    if (actor <= 0 || product <= 0)
+        throw new InvalidOperationException("SQL stock-take delete check requires an active ADMIN and product.");
+
+    var code = $"ST-CHECK-{Guid.NewGuid():N}"[..30];
+    var take = new StockTake { Code = code, CreatedBy = actor, Status = OrderStatus.Draft, CreatedAt = AuditLogPolicy.NowGmt7() };
+    take.StockTakeDetails.Add(new StockTakeDetail { ProductId = product, SystemQuantity = 0 });
+    db.StockTakes.Add(take);
+    await db.SaveChangesAsync();
+    db.StatusHistories.Add(new StatusHistory
+    {
+        DocumentType = "STOCK_TAKE", DocumentId = take.Id, OldStatus = null, NewStatus = OrderStatus.Draft,
+        ChangedBy = actor, ChangedAt = AuditLogPolicy.NowGmt7()
+    });
+    await db.SaveChangesAsync();
+
+    var result = await new StockTakeRepository(db).DeleteDraftAsync(take.Id, actor, manageTransaction: false);
+    if (result != DeleteStockTakeResult.Deleted || await db.StockTakes.AnyAsync(x => x.Id == take.Id) ||
+        await db.StockTakeDetails.AnyAsync(x => x.StockTakeId == take.Id) ||
+        !await db.StatusHistories.AnyAsync(x => x.DocumentType == "STOCK_TAKE" && x.DocumentId == take.Id))
+        throw new InvalidOperationException("StockTake draft deletion did not preserve status_history while removing the draft and details.");
+
+    await rollback.RollbackAsync();
+    Console.WriteLine("PASS: SQL StockTake draft deletion preserved append-only status_history and removed details/parent; transaction rolled back.");
+    return;
+}
+
 if (Environment.GetEnvironmentVariable("WAREHOUSE_SQL_READONLY_CHECK") == "1")
 {
     var configuration = new ConfigurationBuilder()
@@ -359,6 +411,9 @@ builder.Services.AddSingleton<CheckExpiryStore>();
 builder.Services.AddSingleton<IExpiryAlertStore>(services => services.GetRequiredService<CheckExpiryStore>());
 builder.Services.AddSingleton<CheckInventoryStore>();
 builder.Services.AddSingleton<IInventoryStore>(services => services.GetRequiredService<CheckInventoryStore>());
+builder.Services.AddSingleton<CheckStockTakeStore>(_ => StockTakeChecks.CreateSampleStore());
+builder.Services.AddSingleton<IStockTakeStore>(services => services.GetRequiredService<CheckStockTakeStore>());
+builder.Services.AddScoped<StockTakeService>();
 builder.Services.AddSingleton<CheckReportStore>(_ => ExportChecks.CreateSampleReportStore());
 builder.Services.AddSingleton<IReportStore>(services => services.GetRequiredService<CheckReportStore>());
 builder.Services.AddSingleton<CheckAuditLogStore>(_ => ExportChecks.CreateSampleAuditStore());
@@ -732,7 +787,12 @@ try
         {
             var html = WebUtility.HtmlDecode(await admin.GetStringAsync($"/Inventory/Index?filter={filter}"));
             Assert(html.Contains(included) && !html.Contains(excluded) && !html.Contains("Expiry item 5"), $"Invalid {filter} filter results.");
-            Assert(html.Contains("expiry-refresh.js") && html.Contains("tổng tồn của sản phẩm") && html.Contains("không tự suy ra số lượng xuất hủy (EXPIRED)"), "Missing refresh or BR-18 stock caveat.");
+            Assert(html.Contains("expiry-refresh.js") &&
+                   html.Contains("Tổng tồn của sản phẩm gộp tất cả các lô") &&
+                   html.Contains("Cảnh báo HSD chỉ để tham khảo") &&
+                   html.Contains("kiểm tra từng lô tại kho trước khi xác định số lượng xuất hủy") &&
+                   html.Contains("aria-describedby=\"expiry-stock-notice\""),
+                "Inventory must explain aggregate stock, reference-only expiry alerts, and physical lot verification.");
         }
 
         // Verify two-level badges and product stock on all filter
@@ -805,6 +865,19 @@ try
             "Admin could not query /Inventory/Index with inventory filters.");
         Assert((await admin.GetAsync("/Inventory/Index?productId=not-a-number")).StatusCode == HttpStatusCode.OK,
             "Invalid inventory query parameter caused server error.");
+
+        // Default tab is current inventory; alert filter queries open expiry tab; explicit tab query activates requested tab
+        var defaultInvHtml = await admin.GetStringAsync("/Inventory/Index");
+        Assert(defaultInvHtml.Contains("id=\"tab-inventory\"") &&
+               defaultInvHtml.Contains("aria-selected=\"true\"\r\n            aria-controls=\"inventory\"") ||
+               Regex.IsMatch(defaultInvHtml, "id=\"tab-inventory\"[^>]*aria-selected=\"true\""),
+            "Default /Inventory/Index did not activate Tồn hiện tại tab.");
+        var expiredInvHtml = await admin.GetStringAsync("/Inventory/Index?filter=expired");
+        Assert(Regex.IsMatch(expiredInvHtml, "id=\"expiry-alerts-heading\"[^>]*aria-selected=\"true\""),
+            "/Inventory/Index?filter=expired did not activate Hạn sử dụng tab.");
+        var lowTabHtml = await admin.GetStringAsync("/Inventory/Index?tab=low-stock-alerts");
+        Assert(Regex.IsMatch(lowTabHtml, "id=\"tab-low-stock-alerts\"[^>]*aria-selected=\"true\""),
+            "/Inventory/Index?tab=low-stock-alerts did not activate Tồn thấp tab.");
     });
     await Check("User page renders database data and MVC forms with no API URLs", async () =>
     {
@@ -1380,6 +1453,65 @@ try
             "Invalid audit log export format did not return 400 with clear error message.");
 
         state.Users.Remove(97);
+    });
+    await Check("StockTake page uses modal create/detail flows, status tabs, compact actions, and enforces RBAC", async () =>
+    {
+        var stStore = app.Services.GetRequiredService<CheckStockTakeStore>();
+        var initialCreates = stStore.CreateCallCount;
+
+        var adminPage = WebUtility.HtmlDecode(await admin.GetStringAsync("/StockTake/Index"));
+        Assert(stStore.CreateCallCount == initialCreates, "Loading /StockTake/Index created a stock take.");
+        Assert(!adminPage.Contains("Lập phiếu kiểm kê mới"), "Old inline create card is still rendered on /StockTake/Index.");
+        Assert(adminPage.Contains("id=\"openCreateStockTakeBtn\"") && adminPage.Contains("data-open-create-stocktake=\"true\""),
+            "Header '+ Tạo phiếu kiểm kê' modal trigger button is missing.");
+        Assert(adminPage.Contains("id=\"createStockTakeModal\"") && adminPage.Contains("id=\"stockTakeDetailModal\""),
+            "Create or Detail modal shell is missing.");
+        Assert(adminPage.Contains("data-status-tab=\"PENDING\"") && adminPage.Contains("Chờ duyệt"),
+            "Status quick-filter tabs are missing.");
+        Assert(adminPage.Contains("data-table is-compact") && adminPage.Contains("Xem & Duyệt") &&
+               adminPage.Contains("data-stocktake-intent=\"approve\"") && adminPage.Contains("data-stocktake-intent=\"reject\""),
+            "Admin compact row actions for PENDING approval are missing.");
+        Assert(!adminPage.Contains("id=\"stockTakeDetailSection\""),
+            "Detail section should not render when no stock take ID is requested.");
+
+        // Read-only preview endpoint returns JSON without creating any draft
+        var previewRes = await admin.GetAsync("/StockTake/PreviewProducts?categoryId=1");
+        Assert(previewRes.StatusCode == HttpStatusCode.OK && stStore.CreateCallCount == initialCreates,
+            "PreviewProducts failed or unexpectedly wrote to store.");
+        var previewBody = await previewRes.Content.ReadAsStringAsync();
+        Assert(previewBody.Contains("DRK-001"), "PreviewProducts did not return expected active product.");
+
+        // Async Detail partial endpoint: Admin sees Approve/Reject controls; Employee does not
+        var adminDetailRes = await admin.GetAsync("/StockTake/Detail/10");
+        var adminDetailHtml = WebUtility.HtmlDecode(await adminDetailRes.Content.ReadAsStringAsync());
+        Assert(adminDetailRes.StatusCode == HttpStatusCode.OK &&
+               adminDetailHtml.Contains("id=\"openApproveStockTakeBtn\"") &&
+               adminDetailHtml.Contains("id=\"openRejectStockTakeBtn\"") &&
+               adminDetailHtml.Contains("id=\"approveStockTakeDrawer\"") &&
+               adminDetailHtml.Contains("id=\"rejectStockTakeDrawer\""),
+            "Admin Detail partial is missing Approve/Reject controls.");
+
+        var empPage = WebUtility.HtmlDecode(await employee.GetStringAsync("/StockTake/Index"));
+        Assert(!empPage.Contains("Xem & Duyệt") && !empPage.Contains("data-stocktake-intent=\"approve\""),
+            "Employee StockTake list exposed Manager/Admin approval actions.");
+
+        var empDetailRes = await employee.GetAsync("/StockTake/Detail/10");
+        var empDetailHtml = WebUtility.HtmlDecode(await empDetailRes.Content.ReadAsStringAsync());
+        Assert(empDetailRes.StatusCode == HttpStatusCode.OK &&
+               !empDetailHtml.Contains("openApproveStockTakeBtn") &&
+               !empDetailHtml.Contains("openRejectStockTakeBtn") &&
+               empDetailHtml.Contains("stockTakeEmployeePendingNotice"),
+            "Employee Detail partial exposed approval controls or missed pending notice.");
+
+        Assert((await Post(employee, "/StockTake/Approve/10", new())).StatusCode == HttpStatusCode.Forbidden,
+            "Employee was not blocked from POST /StockTake/Approve.");
+        Assert((await Post(employee, "/StockTake/Reject/10", new() { ["reason"] = "test" })).StatusCode == HttpStatusCode.Forbidden,
+            "Employee was not blocked from POST /StockTake/Reject.");
+
+        // Direct URL /StockTake/Index/{id} pre-renders inside modal and sets data-auto-open-id
+        var directDetailPage = WebUtility.HtmlDecode(await admin.GetStringAsync("/StockTake/Index/10"));
+        Assert(directDetailPage.Contains("data-auto-open-id=\"10\"") && directDetailPage.Contains("ST-20261212080001"),
+            "Direct /StockTake/Index/10 did not arm detail modal auto-open.");
     });
     await Check("Logout requires antiforgery, revokes session and redirects to Login", async () =>
     {

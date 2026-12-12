@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using WarehouseManagement.AppData.Repositories;
 using WarehouseManagement.Models;
 using WarehouseManagement.Services;
@@ -11,6 +12,13 @@ builder.Services.AddOptions<SessionTimeoutOptions>()
     .Bind(builder.Configuration.GetSection(SessionTimeoutOptions.SectionName))
     .Validate(options => options.IdleMinutes > 0, "SessionTimeout:IdleMinutes must be positive.")
     .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<DatabaseBackupOptions>, DatabaseBackupOptionsValidator>();
+builder.Services.AddOptions<DatabaseBackupOptions>()
+    .Bind(builder.Configuration.GetSection(DatabaseBackupOptions.SectionName))
+    .ValidateOnStart();
+builder.Services.AddSingleton<IDatabaseBackupExecutor, SqlDatabaseBackupExecutor>();
+builder.Services.AddSingleton<DatabaseBackupService>();
+builder.Services.AddHostedService<DatabaseBackupHostedService>();
 builder.Services.AddAuthentication("MvcCookie")
     .AddCookie("MvcCookie", options =>
     {

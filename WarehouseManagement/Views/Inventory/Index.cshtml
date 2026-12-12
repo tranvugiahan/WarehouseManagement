@@ -10,59 +10,267 @@
         ? "Hết hạn hôm nay"
         : $"Hết hạn hôm nay – {Model.UrgentThresholdDays} ngày";
     var canExportReport = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
+    var expiryTotalProducts = Model.ExpiredProductCount + Model.ExpiringProductCount;
+
+    var requestedTab = Context.Request.Query["tab"].ToString().Trim().ToLowerInvariant();
+    var activeTab = requestedTab is "inventory" or "low-stock-alerts" or "expiry-alerts" or "category-inventory-summary"
+        ? requestedTab
+        : !string.Equals(Model.Filter, "all", StringComparison.OrdinalIgnoreCase)
+            ? "expiry-alerts"
+            : "inventory";
 }
 
 <div class="page-header">
     <div>
-        <h1 class="page-title">Tồn kho & Thẻ kho</h1>
-        <p class="page-subtitle">Theo dõi cảnh báo tồn kho thấp, cảnh báo hạn sử dụng của sản phẩm còn tồn theo ngưỡng cấu hình (@Model.WarningThresholdDays ngày).</p>
-        <p class="page-subtitle">Dữ liệu tự làm mới khoảng 5 phút khi trang đang hiển thị.</p>
+        <h1 class="page-title">Tồn kho</h1>
     </div>
     <div class="page-actions">
-        <a href="/StockTake/Index" class="btn btn-primary"><i class="fa-solid fa-clipboard-check"></i> Kiểm kê kho</a>
+        <a href="/StockTake/Index" class="btn btn-primary"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i> Kiểm kê kho</a>
     </div>
 </div>
 
-<section class="card table-card" id="low-stock-alerts" data-low-stock-count="@Model.LowStockAlertCount">
+<div class="inventory-tabs" role="tablist" aria-label="Phân mục tồn kho" data-inventory-tabs>
+    <button type="button"
+            role="tab"
+            id="tab-inventory"
+            class="inventory-tab-btn @(activeTab == "inventory" ? "active" : "")"
+            aria-selected="@(activeTab == "inventory" ? "true" : "false")"
+            aria-controls="inventory"
+            data-inventory-tab="inventory">
+        Tồn hiện tại
+        <span class="inventory-tab-count">@Model.TotalProductCount</span>
+    </button>
+    <button type="button"
+            role="tab"
+            id="tab-low-stock-alerts"
+            class="inventory-tab-btn @(activeTab == "low-stock-alerts" ? "active" : "")"
+            aria-selected="@(activeTab == "low-stock-alerts" ? "true" : "false")"
+            aria-controls="low-stock-alerts"
+            data-inventory-tab="low-stock-alerts">
+        Tồn thấp
+        <span class="inventory-tab-count @(Model.OutOfStockAlertCount > 0 ? "is-danger" : Model.LowStockAlertCount > 0 ? "is-warn" : "")">@Model.LowStockAlertCount</span>
+    </button>
+    <button type="button"
+            role="tab"
+            id="expiry-alerts-heading"
+            class="inventory-tab-btn @(activeTab == "expiry-alerts" ? "active" : "")"
+            aria-selected="@(activeTab == "expiry-alerts" ? "true" : "false")"
+            aria-controls="expiry-alerts"
+            data-inventory-tab="expiry-alerts">
+        Hạn sử dụng
+        <span class="inventory-tab-count @(Model.ExpiredProductCount > 0 ? "is-danger" : Model.ExpiringProductCount > 0 ? "is-warn" : "")">@expiryTotalProducts</span>
+    </button>
+    <button type="button"
+            role="tab"
+            id="tab-category-inventory-summary"
+            class="inventory-tab-btn @(activeTab == "category-inventory-summary" ? "active" : "")"
+            aria-selected="@(activeTab == "category-inventory-summary" ? "true" : "false")"
+            aria-controls="category-inventory-summary"
+            data-inventory-tab="category-inventory-summary">
+        Theo nhóm hàng
+        <span class="inventory-tab-count">@Model.CategorySummaries.Count</span>
+    </button>
+</div>
+
+<!-- TAB 1: TỒN HIỆN TẠI (MẶC ĐỊNH) -->
+<section class="card table-card tab-pane @(activeTab == "inventory" ? "active" : "")"
+         id="inventory"
+         role="tabpanel"
+         aria-labelledby="tab-inventory"
+         data-inventory-panel="inventory">
     <div class="card-header">
-        <h3><i class="fa-solid fa-triangle-exclamation low-stock-header-icon" aria-hidden="true"></i> Cảnh báo tồn kho thấp</h3>
-        <div class="low-stock-summary-bar">
-            <span class="low-stock-summary-pill is-total" data-low-stock-total="@Model.LowStockAlertCount">
-                Tổng cảnh báo: <strong>@Model.LowStockAlertCount</strong> SP
-            </span>
-            <span class="low-stock-summary-pill is-out-of-stock" data-out-of-stock-count="@Model.OutOfStockAlertCount">
-                Hết hàng: <strong>@Model.OutOfStockAlertCount</strong> SP
-            </span>
-            <span class="low-stock-summary-pill is-below-minimum" data-below-minimum-count="@Model.BelowMinimumAlertCount">
-                Dưới ngưỡng: <strong>@Model.BelowMinimumAlertCount</strong> SP
-            </span>
-            <span class="low-stock-summary-pill is-at-minimum" data-at-minimum-count="@Model.AtMinimumAlertCount">
-                Bằng ngưỡng: <strong>@Model.AtMinimumAlertCount</strong> SP
-            </span>
-        </div>
-        <p class="card-description">Chỉ hiển thị sản phẩm đang kinh doanh (ACTIVE) có tồn hiện tại ≤ mức tồn tối thiểu (minimum_stock).</p>
+        <form class="inventory-toolbar" asp-controller="Inventory" asp-action="Index" method="get">
+            <input type="hidden" name="filter" value="@Model.Filter" />
+            <input type="hidden" name="tab" value="inventory" />
+            <input id="inventoryKeyword"
+                   name="Keyword"
+                   type="text"
+                   class="form-input"
+                   aria-label="Tìm theo SKU, mã vạch hoặc tên sản phẩm"
+                   value="@Model.InventoryFilter.Keyword"
+                   placeholder="Tìm SKU, mã vạch, tên sản phẩm..." />
+            <select id="inventoryCategory" name="CategoryId" class="form-select" aria-label="Lọc theo nhóm hàng">
+                <option value="">Tất cả nhóm hàng</option>
+                @foreach (var category in Model.FilterCategories)
+                {
+                    <option value="@category.Id" selected="@(Model.InventoryFilter.CategoryId == category.Id)">@category.Name</option>
+                }
+            </select>
+            <select id="inventoryProduct" name="ProductId" class="form-select" aria-label="Lọc theo sản phẩm">
+                <option value="">Tất cả sản phẩm</option>
+                @foreach (var product in Model.FilterProducts)
+                {
+                    <option value="@product.Id" selected="@(Model.InventoryFilter.ProductId == product.Id)">@product.Sku - @product.Name</option>
+                }
+            </select>
+            <div class="inventory-toolbar-actions">
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Lọc
+                </button>
+                @if (Model.InventoryFilter.HasActiveFilters)
+                {
+                    <a class="btn btn-secondary btn-sm"
+                       asp-controller="Inventory"
+                       asp-action="Index"
+                       asp-route-filter="@Model.Filter"
+                       asp-route-tab="inventory">Xóa lọc</a>
+                }
+                @if (canExportReport)
+                {
+                    <div class="export-actions" data-inventory-export-actions="true">
+                        <button type="submit"
+                                formaction="@Url.Action("Export", "Inventory")"
+                                name="format"
+                                value="xlsx"
+                                class="btn btn-export-excel btn-sm"
+                                data-export-format="xlsx">
+                            <i class="fa-solid fa-file-excel" aria-hidden="true"></i> Excel
+                        </button>
+                        <button type="submit"
+                                formaction="@Url.Action("Export", "Inventory")"
+                                name="format"
+                                value="pdf"
+                                class="btn btn-export-pdf btn-sm"
+                                data-export-format="pdf">
+                            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> PDF
+                        </button>
+                    </div>
+                }
+            </div>
+        </form>
+        @if (!string.IsNullOrWhiteSpace(Model.InventoryFilterError))
+        {
+            <p class="form-error" role="alert">@Model.InventoryFilterError</p>
+        }
     </div>
     <div class="table-responsive">
-        <table class="data-table">
+        <table class="data-table is-compact">
             <thead>
                 <tr>
-                    <th>MÃ SKU</th>
                     <th>SẢN PHẨM</th>
-                    <th>NHÓM HÀNG</th>
-                    <th>TỒN HIỆN TẠI</th>
-                    <th>MỨC TỐI THIỂU</th>
-                    <th>MỨC CẢNH BÁO</th>
-                    <th>THAO TÁC</th>
+                    <th>NHÓM</th>
+                    <th class="col-num">TỒN / TỐI THIỂU</th>
+                    <th>TRẠNG THÁI</th>
+                    <th class="col-actions">THAO TÁC</th>
+                </tr>
+            </thead>
+            <tbody>
+            @if (Model.Items.Count == 0)
+            {
+                <tr><td colspan="5" class="inventory-empty-cell">Không có sản phẩm tồn kho phù hợp.</td></tr>
+            }
+            @foreach (var item in Model.Items)
+            {
+                var isActive = string.Equals(item.ProductStatus?.Trim(), "ACTIVE", StringComparison.OrdinalIgnoreCase);
+                var isLowStock = InventoryService.IsLowStockAlert(item.Quantity, item.MinimumStock, item.ProductStatus);
+                string statusKey;
+                string statusLabel;
+                if (!isActive)
+                {
+                    statusKey = "inactive";
+                    statusLabel = "Ngừng bán";
+                }
+                else if (isLowStock)
+                {
+                    var lvl = InventoryService.ClassifyLowStockLevel(item.Quantity, item.MinimumStock);
+                    statusKey = InventoryService.LowStockLevelKey(lvl);
+                    statusLabel = InventoryService.LowStockLevelDisplayName(lvl);
+                }
+                else
+                {
+                    statusKey = "ok";
+                    statusLabel = "Đủ tồn";
+                }
+                <tr>
+                    <td>
+                        <div class="inventory-product-cell">
+                            <span class="font-medium">@item.ProductName</span>
+                            <span class="inventory-muted-code">@item.Sku</span>
+                        </div>
+                    </td>
+                    <td>@item.CategoryName</td>
+                    <td class="col-num inventory-stock-ratio">
+                        <strong>@item.Quantity.ToString("N0")</strong>
+                        <span class="inventory-stock-sep">/</span>
+                        <span class="inventory-min-muted">@item.MinimumStock.ToString("N0")</span>
+                        @if (!string.IsNullOrWhiteSpace(item.UnitName))
+                        {
+                            <span class="low-stock-unit">@item.UnitName</span>
+                        }
+                    </td>
+                    <td>
+                        <span class="low-stock-level-badge is-@statusKey">@statusLabel</span>
+                    </td>
+                    <td class="col-actions">
+                        <a class="btn-row-action is-neutral inventory-movement-btn"
+                           asp-controller="Inventory"
+                           asp-action="Index"
+                           asp-route-filter="@Model.Filter"
+                           asp-route-CategoryId="@Model.InventoryFilter.CategoryId"
+                           asp-route-Keyword="@Model.InventoryFilter.Keyword"
+                           asp-route-ProductId="@item.ProductId"
+                           asp-fragment="stock-movement-history"
+                           aria-label="Xem biến động @item.ProductName"
+                           data-movement-trigger="true"
+                           data-product-id="@item.ProductId"
+                           data-product-sku="@item.Sku"
+                           data-product-name="@item.ProductName"
+                           data-product-qty="@item.Quantity"
+                           data-product-min="@item.MinimumStock"
+                           data-product-unit="@item.UnitName"
+                           data-product-status-key="@statusKey"
+                           data-product-status-label="@statusLabel">
+                            <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Biến động
+                        </a>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- TAB 2: CẢNH BÁO TỒN KHO THẤP -->
+<section class="card table-card tab-pane @(activeTab == "low-stock-alerts" ? "active" : "")"
+         id="low-stock-alerts"
+         role="tabpanel"
+         aria-labelledby="tab-low-stock-alerts"
+         data-inventory-panel="low-stock-alerts"
+         data-low-stock-count="@Model.LowStockAlertCount">
+    <div class="card-header">
+        <div class="low-stock-summary-bar" style="margin-top: 0;">
+            <span class="low-stock-summary-pill is-total" data-low-stock-total="@Model.LowStockAlertCount">
+                Tổng: <strong>@Model.LowStockAlertCount</strong>
+            </span>
+            <span class="low-stock-summary-pill is-out-of-stock" data-out-of-stock-count="@Model.OutOfStockAlertCount">
+                Hết hàng: <strong>@Model.OutOfStockAlertCount</strong>
+            </span>
+            <span class="low-stock-summary-pill is-below-minimum" data-below-minimum-count="@Model.BelowMinimumAlertCount">
+                Dưới ngưỡng: <strong>@Model.BelowMinimumAlertCount</strong>
+            </span>
+            <span class="low-stock-summary-pill is-at-minimum" data-at-minimum-count="@Model.AtMinimumAlertCount">
+                Bằng ngưỡng: <strong>@Model.AtMinimumAlertCount</strong>
+            </span>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="data-table is-compact">
+            <thead>
+                <tr>
+                    <th>SẢN PHẨM</th>
+                    <th class="col-num">TỒN / TỐI THIỂU</th>
+                    <th>CẢNH BÁO</th>
+                    <th class="col-actions">THAO TÁC</th>
                 </tr>
             </thead>
             <tbody>
             @if (Model.LowStockAlerts.Count == 0)
             {
                 <tr class="low-stock-empty-row" data-low-stock-empty="true">
-                    <td colspan="7">
+                    <td colspan="4">
                         <div class="low-stock-empty-state">
                             <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
-                            <span>Không có mặt hàng nào ở mức tồn kho thấp. Tất cả sản phẩm đang kinh doanh đều vượt trên mức tồn tối thiểu.</span>
+                            <span>Không có sản phẩm tồn kho thấp.</span>
                         </div>
                     </td>
                 </tr>
@@ -77,25 +285,23 @@
                     LowStockAlertLevel.BelowMinimum => "low-stock-row-below",
                     _ => "low-stock-row-at"
                 };
-                var badgeClass = alert.Level switch
-                {
-                    LowStockAlertLevel.OutOfStock => "is-out-of-stock",
-                    LowStockAlertLevel.BelowMinimum => "is-below-minimum",
-                    _ => "is-at-minimum"
-                };
                 <tr class="@rowClass" data-low-stock-product-id="@alert.ProductId" data-low-stock-level="@levelKey">
-                    <td class="font-mono">@alert.Sku</td>
-                    <td class="font-medium">@alert.ProductName</td>
-                    <td>@alert.CategoryName</td>
-                    <td class="low-stock-qty">
-                        <strong>@alert.Quantity.ToString("N0")</strong>
-                        @if (!string.IsNullOrWhiteSpace(alert.UnitName))
-                        {
-                            <span class="low-stock-unit">@alert.UnitName</span>
-                        }
+                    <td>
+                        <div class="inventory-product-cell">
+                            <span class="font-medium">@alert.ProductName</span>
+                            <span class="inventory-product-meta">
+                                <span class="inventory-muted-code">@alert.Sku</span>
+                                @if (!string.IsNullOrWhiteSpace(alert.CategoryName))
+                                {
+                                    <span>· @alert.CategoryName</span>
+                                }
+                            </span>
+                        </div>
                     </td>
-                    <td class="low-stock-min">
-                        @alert.MinimumStock.ToString("N0")
+                    <td class="col-num inventory-stock-ratio">
+                        <strong>@alert.Quantity.ToString("N0")</strong>
+                        <span class="inventory-stock-sep">/</span>
+                        <span class="inventory-min-muted">@alert.MinimumStock.ToString("N0")</span>
                         @if (!string.IsNullOrWhiteSpace(alert.UnitName))
                         {
                             <span class="low-stock-unit">@alert.UnitName</span>
@@ -103,26 +309,34 @@
                     </td>
                     <td>
                         <div class="low-stock-level-cell">
-                            <span class="low-stock-level-badge @badgeClass">@levelLabel</span>
+                            <span class="low-stock-level-badge is-@levelKey">@levelLabel</span>
                             @if (alert.ShortageQuantity > 0)
                             {
                                 <span class="low-stock-shortage">Thiếu @alert.ShortageQuantity.ToString("N0")</span>
                             }
-                            else if (alert.IsAtMinimum)
-                            {
-                                <span class="low-stock-shortage">Chạm định mức</span>
-                            }
                         </div>
                     </td>
-                    <td>
-                        <a class="btn btn-secondary"
+                    <td class="col-actions">
+                        <a class="btn-row-action is-neutral inventory-movement-btn"
                            asp-controller="Inventory"
                            asp-action="Index"
                            asp-route-filter="@Model.Filter"
                            asp-route-CategoryId="@Model.InventoryFilter.CategoryId"
                            asp-route-Keyword="@Model.InventoryFilter.Keyword"
                            asp-route-ProductId="@alert.ProductId"
-                           asp-fragment="stock-movement-history">Xem biến động</a>
+                           asp-fragment="stock-movement-history"
+                           aria-label="Xem biến động @alert.ProductName"
+                           data-movement-trigger="true"
+                           data-product-id="@alert.ProductId"
+                           data-product-sku="@alert.Sku"
+                           data-product-name="@alert.ProductName"
+                           data-product-qty="@alert.Quantity"
+                           data-product-min="@alert.MinimumStock"
+                           data-product-unit="@alert.UnitName"
+                           data-product-status-key="@levelKey"
+                           data-product-status-label="@levelLabel">
+                            <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Biến động
+                        </a>
                     </td>
                 </tr>
             }
@@ -131,71 +345,80 @@
     </div>
 </section>
 
-<section class="card table-card" id="expiry-alerts" data-warning-threshold-days="@Model.WarningThresholdDays">
+<!-- TAB 3: CẢNH BÁO HẠN SỬ DỤNG -->
+<section class="card table-card tab-pane @(activeTab == "expiry-alerts" ? "active" : "")"
+         id="expiry-alerts"
+         role="tabpanel"
+         aria-labelledby="expiry-alerts-heading"
+         data-inventory-panel="expiry-alerts"
+         data-warning-threshold-days="@Model.WarningThresholdDays">
     <div class="card-header">
-        <h3>Cảnh báo hạn sử dụng</h3>
-        <div class="expiry-summary-bar">
-            <span class="expiry-summary-pill is-threshold">
-                <i class="fa-solid fa-sliders" aria-hidden="true"></i>
-                Ngưỡng cấu hình: ≤ @Model.WarningThresholdDays ngày
-            </span>
-            <a class="expiry-summary-pill is-expired @(Model.Filter == "expired" ? "is-active" : "")"
-               asp-controller="Inventory" asp-action="Index" asp-route-filter="expired" asp-fragment="expiry-alerts"
-               data-expired-count="@Model.ExpiredProductCount">
-                Đã quá HSD: <strong>@Model.ExpiredProductCount</strong> SP (@Model.ExpiredAlertCount dòng)
-            </a>
-            <a class="expiry-summary-pill is-expiring @(Model.Filter == "expiring" ? "is-active" : "")"
-               asp-controller="Inventory" asp-action="Index" asp-route-filter="expiring" asp-fragment="expiry-alerts"
-               data-expiring-count="@Model.ExpiringProductCount">
-                Sắp hết hạn (@expiringWindowLabel): <strong>@Model.ExpiringProductCount</strong> SP (@Model.ExpiringAlertCount dòng)
-            </a>
-        </div>
-        <p class="card-description">Chỉ hiển thị các dòng nhập đã duyệt của sản phẩm có quản lý HSD và còn tồn (&gt; 0), có hạn trong @Model.WarningThresholdDays ngày hoặc đã quá HSD.</p>
-        <p class="card-description expiry-reference-notice">Tồn hiển thị là tổng tồn của sản phẩm, không phải tồn theo từng dòng nhập. Cảnh báo chỉ mang tính tham khảo vì hệ thống chưa theo dõi tồn riêng từng lô và không tự suy ra số lượng xuất hủy (EXPIRED) từ từng dòng NSX/HSD.</p>
-        <form class="expiry-filter" asp-controller="Inventory" asp-action="Index" method="get">
-            @if (Model.InventoryFilter.CategoryId.HasValue)
-            {
-                <input type="hidden" name="CategoryId" value="@Model.InventoryFilter.CategoryId" />
-            }
-            @if (Model.InventoryFilter.ProductId.HasValue)
-            {
-                <input type="hidden" name="ProductId" value="@Model.InventoryFilter.ProductId" />
-            }
-            @if (!string.IsNullOrEmpty(Model.InventoryFilter.Keyword))
-            {
-                <input type="hidden" name="Keyword" value="@Model.InventoryFilter.Keyword" />
-            }
-            <label for="expiryFilter">Lọc hạn sử dụng</label>
-            <select id="expiryFilter" name="filter" class="form-select">
-                <option value="all" selected="@(Model.Filter == "all")">Tất cả cảnh báo</option>
-                <option value="expired" selected="@(Model.Filter == "expired")">Đã quá HSD</option>
-                <option value="expiring" selected="@(Model.Filter == "expiring")">Sắp hết hạn (@expiringWindowLabel)</option>
-                <option value="urgent" selected="@(Model.Filter == "urgent")">@urgentWindowLabel</option>
-                @if (Model.HasSoonBucket)
+        <div class="card-header-actions">
+            <div class="expiry-summary-bar">
+                <span class="expiry-summary-pill is-threshold">
+                    <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+                    Ngưỡng: @Model.WarningThresholdDays ngày
+                </span>
+                <a class="expiry-summary-pill is-expired @(Model.Filter == "expired" ? "is-active" : "")"
+                   asp-controller="Inventory" asp-action="Index" asp-route-filter="expired" asp-route-tab="expiry-alerts" asp-fragment="expiry-alerts"
+                   aria-current="@(Model.Filter == "expired" ? "true" : null)"
+                   data-expired-count="@Model.ExpiredProductCount">
+                    Đã quá HSD: <strong>@Model.ExpiredProductCount</strong> SP (@Model.ExpiredAlertCount lô)
+                </a>
+                <a class="expiry-summary-pill is-expiring @(Model.Filter == "expiring" ? "is-active" : "")"
+                   asp-controller="Inventory" asp-action="Index" asp-route-filter="expiring" asp-route-tab="expiry-alerts" asp-fragment="expiry-alerts"
+                   aria-current="@(Model.Filter == "expiring" ? "true" : null)"
+                   data-expiring-count="@Model.ExpiringProductCount">
+                    Sắp hết hạn (@expiringWindowLabel): <strong>@Model.ExpiringProductCount</strong> SP (@Model.ExpiringAlertCount lô)
+                </a>
+            </div>
+            <form class="expiry-filter" style="margin-top: 0;" asp-controller="Inventory" asp-action="Index" method="get">
+                <input type="hidden" name="tab" value="expiry-alerts" />
+                @if (Model.InventoryFilter.CategoryId.HasValue)
                 {
-                    <option value="soon" selected="@(Model.Filter == "soon")">@(Model.UrgentThresholdDays + 1)–@Model.WarningThresholdDays ngày</option>
+                    <input type="hidden" name="CategoryId" value="@Model.InventoryFilter.CategoryId" />
                 }
-            </select>
-            <button type="submit" class="btn btn-secondary">Lọc</button>
-        </form>
+                @if (Model.InventoryFilter.ProductId.HasValue)
+                {
+                    <input type="hidden" name="ProductId" value="@Model.InventoryFilter.ProductId" />
+                }
+                @if (!string.IsNullOrEmpty(Model.InventoryFilter.Keyword))
+                {
+                    <input type="hidden" name="Keyword" value="@Model.InventoryFilter.Keyword" />
+                }
+                <select id="expiryFilter" name="filter" class="form-select" aria-label="Lọc hạn sử dụng">
+                    <option value="all" selected="@(Model.Filter == "all")">Tất cả cảnh báo</option>
+                    <option value="expired" selected="@(Model.Filter == "expired")">Đã quá HSD</option>
+                    <option value="expiring" selected="@(Model.Filter == "expiring")">Sắp hết hạn (@expiringWindowLabel)</option>
+                    <option value="urgent" selected="@(Model.Filter == "urgent")">@urgentWindowLabel</option>
+                    @if (Model.HasSoonBucket)
+                    {
+                        <option value="soon" selected="@(Model.Filter == "soon")">@(Model.UrgentThresholdDays + 1)–@Model.WarningThresholdDays ngày</option>
+                    }
+                </select>
+                <button type="submit" class="btn btn-secondary btn-sm">Lọc</button>
+            </form>
+        </div>
+        <p id="expiry-stock-notice" class="inventory-reference-note" style="margin-top: 12px;">
+            <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+            Tổng tồn của sản phẩm gộp tất cả các lô. Cảnh báo HSD chỉ để tham khảo. Hãy kiểm tra từng lô tại kho trước khi xác định số lượng xuất hủy.
+        </p>
     </div>
-    <div class="table-responsive">
-        <table class="data-table">
+    <div class="table-responsive" role="region" aria-labelledby="expiry-alerts-heading" tabindex="0">
+        <table class="data-table is-compact" aria-describedby="expiry-stock-notice">
             <thead>
                 <tr>
-                    <th>MÃ SKU</th>
                     <th>SẢN PHẨM</th>
                     <th>PHIẾU NHẬP</th>
                     <th>HẠN SỬ DỤNG</th>
-                    <th>MỨC CẢNH BÁO</th>
-                    <th>THỜI GIAN CÒN LẠI</th>
-                    <th>TỔNG TỒN SẢN PHẨM</th>
+                    <th>CẢNH BÁO HSD</th>
+                    <th class="col-num">TỔNG TỒN</th>
                 </tr>
             </thead>
             <tbody>
             @if (Model.Alerts.Count == 0)
             {
-                <tr><td colspan="7">Không có cảnh báo phù hợp.</td></tr>
+                <tr><td colspan="5" class="inventory-empty-cell">Không có cảnh báo phù hợp.</td></tr>
             }
             @foreach (var alert in Model.Alerts)
             {
@@ -210,22 +433,28 @@
                     ? "is-expired"
                     : alert.Status == ExpiryAlertStatus.Soon ? "is-soon" : "is-urgent";
                 <tr class="@(alert.IsExpired ? "expiry-row-expired" : "expiry-row-expiring")" data-expiry-level="@(alert.IsExpired ? "expired" : "expiring")">
-                    <td class="font-mono">@item.Sku</td>
-                    <td>@item.ProductName</td>
-                    <td>@item.ImportCode <span>(dòng #@item.ImportDetailId)</span></td>
-                    <td>@item.ExpiryDate?.ToString("dd/MM/yyyy")</td>
                     <td>
-                        @if (alert.IsExpired)
-                        {
-                            <span class="expiry-level-badge is-expired">Đã quá HSD</span>
-                        }
-                        else
-                        {
-                            <span class="expiry-level-badge is-expiring">Sắp hết hạn</span>
-                        }
+                        <div class="inventory-product-cell">
+                            <span class="font-medium">@item.ProductName</span>
+                            <span class="inventory-muted-code">@item.Sku</span>
+                        </div>
                     </td>
-                    <td><span class="expiry-countdown @countdownClass" data-expiry-date="@item.ExpiryDate?.ToString("yyyy-MM-dd")">@label</span></td>
-                    <td><strong>@item.CurrentStock</strong></td>
+                    <td class="col-nowrap">@item.ImportCode <span class="inventory-muted-code">#@item.ImportDetailId</span></td>
+                    <td class="font-mono col-nowrap">@item.ExpiryDate?.ToString("dd/MM/yyyy")</td>
+                    <td>
+                        <div class="expiry-status-cell">
+                            @if (alert.IsExpired)
+                            {
+                                <span class="expiry-level-badge is-expired">Đã quá HSD</span>
+                            }
+                            else
+                            {
+                                <span class="expiry-level-badge is-expiring">Sắp hết hạn</span>
+                                <span class="expiry-countdown @countdownClass" data-expiry-date="@item.ExpiryDate?.ToString("yyyy-MM-dd")">@label</span>
+                            }
+                        </div>
+                    </td>
+                    <td class="col-num"><strong>@item.CurrentStock</strong></td>
                 </tr>
             }
             </tbody>
@@ -233,132 +462,39 @@
     </div>
 </section>
 
-<section class="card table-card" id="inventory">
-    <div class="card-header">
-        <h3>Tồn hiện tại</h3>
-        <p class="card-description">Tra cứu tồn kho theo nhóm hàng, sản phẩm hoặc từ khóa; chọn sản phẩm để xem toàn bộ lịch sử biến động tồn kho.</p>
-        <form class="expiry-filter" asp-controller="Inventory" asp-action="Index" method="get">
-            <input type="hidden" name="filter" value="@Model.Filter" />
-            <label for="inventoryCategory">Nhóm hàng</label>
-            <select id="inventoryCategory" name="CategoryId" class="form-select">
-                <option value="">Tất cả nhóm hàng</option>
-                @foreach (var category in Model.FilterCategories)
-                {
-                    <option value="@category.Id" selected="@(Model.InventoryFilter.CategoryId == category.Id)">@category.Name</option>
-                }
-            </select>
-            <label for="inventoryProduct">Sản phẩm</label>
-            <select id="inventoryProduct" name="ProductId" class="form-select">
-                <option value="">Tất cả sản phẩm</option>
-                @foreach (var product in Model.FilterProducts)
-                {
-                    <option value="@product.Id" selected="@(Model.InventoryFilter.ProductId == product.Id)">@product.Sku - @product.Name</option>
-                }
-            </select>
-            <label for="inventoryKeyword">Từ khóa</label>
-            <input id="inventoryKeyword" name="Keyword" type="text" class="form-control" value="@Model.InventoryFilter.Keyword" placeholder="SKU, barcode, tên SP..." />
-            <button type="submit" class="btn btn-secondary">Tra cứu</button>
-            @if (canExportReport)
-            {
-                <div class="export-actions" data-inventory-export-actions="true">
-                    <button type="submit"
-                            formaction="@Url.Action("Export", "Inventory")"
-                            name="format"
-                            value="xlsx"
-                            class="btn btn-export-excel"
-                            data-export-format="xlsx">
-                        <i class="fa-solid fa-file-excel" aria-hidden="true"></i> Xuất Excel
-                    </button>
-                    <button type="submit"
-                            formaction="@Url.Action("Export", "Inventory")"
-                            name="format"
-                            value="pdf"
-                            class="btn btn-export-pdf"
-                            data-export-format="pdf">
-                        <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Xuất PDF
-                    </button>
-                </div>
-            }
-        </form>
-        @if (!string.IsNullOrWhiteSpace(Model.InventoryFilterError))
-        {
-            <p class="form-error" role="alert">@Model.InventoryFilterError</p>
-        }
-    </div>
+<!-- TAB 4: TỔNG HỢP THEO NHÓM HÀNG -->
+<section class="card table-card tab-pane @(activeTab == "category-inventory-summary" ? "active" : "")"
+         id="category-inventory-summary"
+         role="tabpanel"
+         aria-labelledby="tab-category-inventory-summary"
+         data-inventory-panel="category-inventory-summary">
     <div class="table-responsive">
-        <table class="data-table">
-            <thead>
-                <tr>
-                    <th>MÃ SKU</th>
-                    <th>SẢN PHẨM</th>
-                    <th>NHÓM HÀNG</th>
-                    <th>TỒN</th>
-                    <th>ĐỊNH MỨC</th>
-                    <th>THAO TÁC</th>
-                </tr>
-            </thead>
-            <tbody>
-            @if (Model.Items.Count == 0)
-            {
-                <tr><td colspan="6">Không có sản phẩm tồn kho phù hợp.</td></tr>
-            }
-            @foreach (var item in Model.Items)
-            {
-                <tr>
-                    <td class="font-mono">@item.Sku</td>
-                    <td>@item.ProductName</td>
-                    <td>@item.CategoryName</td>
-                    <td><strong>@item.Quantity.ToString("N0")</strong></td>
-                    <td>@item.MinimumStock.ToString("N0")</td>
-                    <td>
-                        <a class="btn btn-secondary"
-                           asp-controller="Inventory"
-                           asp-action="Index"
-                           asp-route-filter="@Model.Filter"
-                           asp-route-CategoryId="@Model.InventoryFilter.CategoryId"
-                           asp-route-Keyword="@Model.InventoryFilter.Keyword"
-                           asp-route-ProductId="@item.ProductId"
-                           asp-fragment="stock-movement-history">Xem biến động</a>
-                    </td>
-                </tr>
-            }
-            </tbody>
-        </table>
-    </div>
-</section>
-
-<section class="card table-card" id="category-inventory-summary">
-    <div class="card-header">
-        <h3>Tổng hợp tồn theo nhóm hàng</h3>
-        <p class="card-description">Tổng số sản phẩm và tổng số lượng tồn kho theo nhóm hàng tương ứng với bộ lọc hiện tại.</p>
-    </div>
-    <div class="table-responsive">
-        <table class="data-table">
+        <table class="data-table is-compact">
             <thead>
                 <tr>
                     <th>NHÓM HÀNG</th>
-                    <th>SỐ SẢN PHẨM</th>
-                    <th>TỔNG SỐ LƯỢNG TỒN</th>
+                    <th class="col-num">SỐ SP</th>
+                    <th class="col-num">TỔNG TỒN</th>
                     @if (Model.CanViewFinancialMetrics)
                     {
-                        <th>TỔNG GIÁ TRỊ TỒN</th>
+                        <th class="col-num">GIÁ TRỊ TỒN</th>
                     }
                 </tr>
             </thead>
             <tbody>
             @if (Model.CategorySummaries.Count == 0)
             {
-                <tr><td colspan="@(Model.CanViewFinancialMetrics ? 4 : 3)">Không có dữ liệu tổng hợp theo nhóm hàng.</td></tr>
+                <tr><td colspan="@(Model.CanViewFinancialMetrics ? 4 : 3)" class="inventory-empty-cell">Không có dữ liệu tổng hợp theo nhóm hàng.</td></tr>
             }
             @foreach (var summary in Model.CategorySummaries)
             {
                 <tr>
-                    <td>@summary.CategoryName</td>
-                    <td>@summary.ProductCount.ToString("N0")</td>
-                    <td><strong>@summary.TotalQuantity.ToString("N0")</strong></td>
+                    <td class="font-medium">@summary.CategoryName</td>
+                    <td class="col-num">@summary.ProductCount.ToString("N0")</td>
+                    <td class="col-num"><strong>@summary.TotalQuantity.ToString("N0")</strong></td>
                     @if (Model.CanViewFinancialMetrics)
                     {
-                        <td>@summary.TotalStockValue.ToString("N0") ₫</td>
+                        <td class="col-num">@summary.TotalStockValue.ToString("N0") ₫</td>
                     }
                 </tr>
             }
@@ -367,82 +503,10 @@
     </div>
 </section>
 
-@if (Model.SelectedMovementProductId.HasValue)
-{
-    <section class="card table-card" id="stock-movement-history" data-movement-product-id="@Model.SelectedMovementProductId">
-        <div class="card-header">
-            <div class="card-header-actions">
-                <div>
-                    <h3>
-                        Lịch sử biến động tồn
-                        @if (!string.IsNullOrWhiteSpace(Model.SelectedMovementProductLabel))
-                        {
-                            <span>— @Model.SelectedMovementProductLabel</span>
-                        }
-                    </h3>
-                    <p class="card-description">Thời gian hiển thị theo GMT+7; lịch sử là dữ liệu chỉ thêm (append-only), không chỉnh sửa hoặc xóa.</p>
-                </div>
-                @if (canExportReport)
-                {
-                    <div class="export-actions" data-movement-export-actions="true">
-                        <a class="btn btn-export-excel"
-                           asp-controller="Inventory"
-                           asp-action="ExportMovements"
-                           asp-route-format="xlsx"
-                           asp-route-productId="@Model.SelectedMovementProductId"
-                           asp-route-filter="@Model.Filter">
-                            <i class="fa-solid fa-file-excel" aria-hidden="true"></i> Xuất Excel
-                        </a>
-                        <a class="btn btn-export-pdf"
-                           asp-controller="Inventory"
-                           asp-action="ExportMovements"
-                           asp-route-format="pdf"
-                           asp-route-productId="@Model.SelectedMovementProductId"
-                           asp-route-filter="@Model.Filter">
-                            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Xuất PDF
-                        </a>
-                    </div>
-                }
-            </div>
-        </div>
-        <div class="table-responsive">
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>THỜI ĐIỂM (GMT+7)</th>
-                        <th>NGHIỆP VỤ</th>
-                        <th>CHỨNG TỪ THAM CHIẾU</th>
-                        <th>THAY ĐỔI</th>
-                        <th>TỒN TRƯỚC</th>
-                        <th>TỒN SAU</th>
-                        <th>NGƯỜI THỰC HIỆN</th>
-                    </tr>
-                </thead>
-                <tbody>
-                @if (Model.Movements.Count == 0)
-                {
-                    <tr><td colspan="7">Sản phẩm chưa có bản ghi biến động tồn.</td></tr>
-                }
-                @foreach (var movement in Model.Movements)
-                {
-                    var changeClass = movement.Quantity >= 0 ? "text-success" : "text-danger";
-                    <tr>
-                        <td>@InventoryService.FormatGmt7Timestamp(movement.CreatedAt)</td>
-                        <td>@InventoryService.MovementTypeDisplayName(movement.Type) <span class="font-mono">(@movement.Type)</span></td>
-                        <td>@InventoryService.ReferenceTypeDisplayName(movement.ReferenceType) <span class="font-mono">(@movement.ReferenceType #@movement.ReferenceId)</span></td>
-                        <td class="@changeClass">@(movement.Quantity >= 0 ? "+" : "")@movement.Quantity</td>
-                        <td>@movement.QuantityBefore</td>
-                        <td>@movement.QuantityAfter</td>
-                        <td>@(string.IsNullOrWhiteSpace(movement.CreatedByName) ? "—" : movement.CreatedByName)</td>
-                    </tr>
-                }
-                </tbody>
-            </table>
-        </div>
-    </section>
-}
+@await Html.PartialAsync("~/Views/Inventory/Partials/_StockMovementModal.cshtml", Model)
 
 @section Scripts {
     <script src="~/js/expiry-refresh.js" asp-append-version="true" defer></script>
     <script src="~/js/expiry-countdown.js" asp-append-version="true" defer></script>
+    <script src="~/js/inventory-movements.js" asp-append-version="true" defer></script>
 }

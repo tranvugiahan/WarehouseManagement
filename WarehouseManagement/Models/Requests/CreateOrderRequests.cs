@@ -12,6 +12,10 @@ public sealed class CreateImportOrderRequest
 
     [Required]
     public DateOnly? ImportDate { get; set; }
+
+    public List<AddImportDetailRequest>? Details { get; set; }
+
+    public bool SubmitAfterCreate { get; set; }
 }
 
 public sealed class CreateExportOrderRequest
@@ -30,4 +34,10 @@ public sealed class CreateExportOrderRequest
 
     [Required]
     public DateOnly? ExportDate { get; set; }
+
+    public List<AddExportDetailRequest>? Details { get; set; }
+
+    public bool SubmitAfterCreate { get; set; }
+
+    public bool AutoGenerateCode { get; set; }
 }

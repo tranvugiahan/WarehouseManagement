@@ -51,11 +51,11 @@ function normalizeMenuPath(path) {
 
 const currentPath = normalizeMenuPath(window.location.pathname);
 document.querySelectorAll('.sidebar-menu a').forEach(link => {
-    link.classList.remove('active');
     const href = normalizeMenuPath(new URL(link.href, window.location.origin).pathname);
-    if (href === currentPath) {
-        link.classList.add('active');
-    }
+    const active = href === currentPath;
+    link.classList.toggle('active', active);
+    if (active) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
 });
 
 // Đóng/mở menu tài khoản ở Header

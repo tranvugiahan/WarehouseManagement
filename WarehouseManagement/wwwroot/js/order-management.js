@@ -28,14 +28,96 @@ function formatCurrencyVnd(value) {
     return Math.round(value).toLocaleString('vi-VN') + ' ₫';
 }
 
+const DETAIL_TABLE_CONFIGS = {
+    importDetailsBody: {
+        isImport: true,
+        formId: 'addImportDetailsForm',
+        totalLinesId: null,
+        totalQtyId: 'importDetailsTotalQty',
+        totalAmountId: 'importDetailsTotalAmount',
+        rowsErrorId: 'err-importDetailsRows',
+        stockWarningId: null
+    },
+    exportDetailsBody: {
+        isImport: false,
+        formId: 'addExportDetailsForm',
+        totalLinesId: null,
+        totalQtyId: 'exportDetailsTotalQty',
+        totalAmountId: 'exportDetailsTotalAmount',
+        rowsErrorId: 'err-exportDetailsRows',
+        stockWarningId: 'exportDetailsStockWarning'
+    },
+    createImportDetailsBody: {
+        isImport: true,
+        formId: 'createImportForm',
+        totalLinesId: 'createImportTotalLines',
+        totalQtyId: 'createImportTotalQty',
+        totalAmountId: 'createImportTotalAmount',
+        rowsErrorId: 'err-createImportDetailsRows',
+        stockWarningId: null
+    },
+    createExportDetailsBody: {
+        isImport: false,
+        formId: 'createExportForm',
+        totalLinesId: 'createExportTotalLines',
+        totalQtyId: 'createExportTotalQty',
+        totalAmountId: 'createExportTotalAmount',
+        rowsErrorId: 'err-createExportDetailsRows',
+        stockWarningId: 'createExportStockWarning'
+    },
+    createDamagedDetailsBody: {
+        isImport: false,
+        formId: 'createDamagedForm',
+        totalLinesId: 'createDamagedTotalLines',
+        totalQtyId: 'createDamagedTotalQty',
+        totalAmountId: 'createDamagedTotalAmount',
+        rowsErrorId: 'err-createDamagedDetailsRows',
+        stockWarningId: 'createDamagedStockWarning'
+    }
+};
+
+function getDetailTableConfig(tbodyId, isImportFallback) {
+    return DETAIL_TABLE_CONFIGS[tbodyId] || {
+        isImport: Boolean(isImportFallback),
+        formId: isImportFallback ? 'addImportDetailsForm' : 'addExportDetailsForm',
+        totalLinesId: null,
+        totalQtyId: isImportFallback ? 'importDetailsTotalQty' : 'exportDetailsTotalQty',
+        totalAmountId: isImportFallback ? 'importDetailsTotalAmount' : 'exportDetailsTotalAmount',
+        rowsErrorId: isImportFallback ? 'err-importDetailsRows' : 'err-exportDetailsRows',
+        stockWarningId: isImportFallback ? null : 'exportDetailsStockWarning'
+    };
+}
+
+function setCreateOrderSubmitMode(hiddenId, submitAfter) {
+    const input = document.getElementById(hiddenId);
+    if (input) input.value = submitAfter ? 'true' : 'false';
+}
+
+function resetCreateOrderDetailsSection(tbodyId, isImport, serverErrorId) {
+    const serverError = serverErrorId ? document.getElementById(serverErrorId) : null;
+    if (serverError) {
+        serverError.textContent = '';
+        serverError.classList.remove('show');
+    }
+    const tbody = document.getElementById(tbodyId);
+    if (tbody) {
+        tbody.replaceChildren();
+        addOrderDetailRow(tbodyId, isImport);
+    }
+    recalculateOrderTotals(tbodyId);
+    if (!isImport) updateExportStockWarnings(tbodyId);
+}
+
 function openCreateImportModal() {
     const form = document.getElementById('createImportForm');
     if (form) {
         form.reset();
         clearOrderFormErrors(form);
     }
+    setCreateOrderSubmitMode('createImportSubmitAfter', false);
     const dateInput = document.getElementById('createImportDate');
     if (dateInput && !dateInput.value) dateInput.value = getTodayDateString();
+    resetCreateOrderDetailsSection('createImportDetailsBody', true, 'createImportServerError');
     openDraftModal('createImportModal');
 }
 
@@ -45,8 +127,10 @@ function openCreateExportModal() {
         form.reset();
         clearOrderFormErrors(form);
     }
+    setCreateOrderSubmitMode('createExportSubmitAfter', false);
     const dateInput = document.getElementById('createExportDate');
     if (dateInput && !dateInput.value) dateInput.value = getTodayDateString();
+    resetCreateOrderDetailsSection('createExportDetailsBody', false, 'createExportServerError');
     openDraftModal('createExportModal');
 }
 
@@ -56,9 +140,86 @@ function openCreateDamagedModal() {
         form.reset();
         clearOrderFormErrors(form);
     }
+    setCreateOrderSubmitMode('createDamagedSubmitAfter', false);
     const dateInput = document.getElementById('createDamagedDate');
     if (dateInput && !dateInput.value) dateInput.value = getTodayDateString();
+    resetCreateOrderDetailsSection('createDamagedDetailsBody', false, 'createDamagedServerError');
     openDraftModal('createDamagedModal');
+}
+
+function isBlankDefaultDetailRow(row, isImport) {
+    const productSelect = row.querySelector('.detail-product');
+    if (productSelect && productSelect.value) return false;
+    const qtyVal = (row.querySelector('.detail-qty')?.value ?? '').trim();
+    const priceVal = (row.querySelector('.detail-price')?.value ?? '').trim();
+    const qtyDefault = qtyVal === '' || qtyVal === '1';
+    const priceDefault = priceVal === '' || priceVal === '0';
+    if (!qtyDefault || !priceDefault) return false;
+    if (isImport) {
+        const mfgVal = (row.querySelector('.detail-mfg')?.value ?? '').trim();
+        const expVal = (row.querySelector('.detail-exp')?.value ?? '').trim();
+        if (mfgVal || expVal) return false;
+    }
+    return true;
+}
+
+function clearDetailRowInputNames(row) {
+    row.querySelector('.detail-product')?.removeAttribute('name');
+    row.querySelector('.detail-qty')?.removeAttribute('name');
+    row.querySelector('.detail-price')?.removeAttribute('name');
+    row.querySelector('.detail-mfg')?.removeAttribute('name');
+    row.querySelector('.detail-exp')?.removeAttribute('name');
+}
+
+function validateCreateOrderDetailRows(formId, tbodyId, isImport, submitAfterCreate) {
+    const cfg = getDetailTableConfig(tbodyId, isImport);
+    const tbody = document.getElementById(tbodyId);
+    const emptyErr = cfg.rowsErrorId ? document.getElementById(cfg.rowsErrorId) : null;
+    const form = document.getElementById(formId);
+    const rows = tbody ? Array.from(tbody.querySelectorAll('tr.order-detail-row')) : [];
+
+    const activeRows = [];
+    rows.forEach(row => {
+        if (isBlankDefaultDetailRow(row, isImport)) {
+            clearDetailRowInputNames(row);
+            clearOrderFormErrors(row);
+        } else {
+            activeRows.push(row);
+        }
+    });
+
+    if (submitAfterCreate && activeRows.length === 0) {
+        if (emptyErr) {
+            emptyErr.textContent = 'Vui lòng thêm ít nhất 1 dòng sản phẩm hợp lệ để tạo và gửi duyệt.';
+            emptyErr.classList.add('show');
+        }
+        return false;
+    }
+
+    if (emptyErr) {
+        emptyErr.textContent = '';
+        emptyErr.classList.remove('show');
+    }
+
+    const canEditExportPrice = isImport || form?.dataset?.canEditPrice !== 'false';
+    let allValid = true;
+    activeRows.forEach((row, index) => {
+        if (!validateDetailRow(row, isImport)) allValid = false;
+        row.querySelector('.detail-product').name = 'Details[' + index + '].ProductId';
+        row.querySelector('.detail-qty').name = 'Details[' + index + '].Quantity';
+        const priceEl = row.querySelector('.detail-price');
+        if (canEditExportPrice) {
+            priceEl.name = 'Details[' + index + '].UnitPrice';
+        } else {
+            priceEl.removeAttribute('name');
+        }
+        if (isImport) {
+            row.querySelector('.detail-mfg').name = 'Details[' + index + '].ManufacturingDate';
+            row.querySelector('.detail-exp').name = 'Details[' + index + '].ExpiryDate';
+        }
+    });
+
+    return allValid;
 }
 
 function validateCreateImportField(id) {
@@ -84,7 +245,9 @@ function validateCreateImportForm() {
     const validCode = validateCreateImportField('createImportCode');
     const validSupplier = validateCreateImportField('createImportSupplierId');
     const validDate = validateCreateImportField('createImportDate');
-    return validCode && validSupplier && validDate;
+    const submitAfter = document.getElementById('createImportSubmitAfter')?.value === 'true';
+    const validRows = validateCreateOrderDetailRows('createImportForm', 'createImportDetailsBody', true, submitAfter);
+    return validCode && validSupplier && validDate && validRows;
 }
 
 function validateCreateExportField(id) {
@@ -94,8 +257,7 @@ function validateCreateExportField(id) {
     const value = input.value.trim();
     let message = '';
     if (id === 'createExportCode') {
-        if (!value) message = 'Vui lòng nhập mã phiếu xuất.';
-        else if (value.length > 30) message = 'Mã phiếu xuất tối đa 30 ký tự.';
+        if (value.length > 30) message = 'Mã phiếu xuất tối đa 30 ký tự.';
     } else if (id === 'createExportDestination') {
         if (!value) message = 'Vui lòng nhập nơi nhận hàng.';
         else if (value.length > 255) message = 'Nơi nhận tối đa 255 ký tự.';
@@ -107,10 +269,14 @@ function validateCreateExportField(id) {
 }
 
 function validateCreateExportForm() {
+    const codeInput = document.getElementById('createExportCode');
+    if (codeInput) codeInput.value = codeInput.value.trim();
     const validCode = validateCreateExportField('createExportCode');
     const validDestination = validateCreateExportField('createExportDestination');
     const validDate = validateCreateExportField('createExportDate');
-    return validCode && validDestination && validDate;
+    const submitAfter = document.getElementById('createExportSubmitAfter')?.value === 'true';
+    const validRows = validateCreateOrderDetailRows('createExportForm', 'createExportDetailsBody', false, submitAfter);
+    return validCode && validDestination && validDate && validRows;
 }
 
 function validateCreateDamagedField(id) {
@@ -119,7 +285,9 @@ function validateCreateDamagedField(id) {
     if (!input) return true;
     const value = input.value.trim();
     let message = '';
-    if (id === 'createDamagedType' && value !== 'DAMAGE' && value !== 'EXPIRED') {
+    if (id === 'createDamagedCode' && value.length > 30) {
+        message = 'Mã phiếu xuất hủy tối đa 30 ký tự.';
+    } else if (id === 'createDamagedType' && value !== 'DAMAGE' && value !== 'EXPIRED') {
         message = 'Vui lòng chọn loại phiếu xuất hủy/hết hạn.';
     } else if (id === 'createDamagedDate' && !value) {
         message = 'Vui lòng chọn ngày lập phiếu.';
@@ -132,10 +300,15 @@ function validateCreateDamagedField(id) {
 }
 
 function validateCreateDamagedForm() {
+    const codeInput = document.getElementById('createDamagedCode');
+    if (codeInput) codeInput.value = codeInput.value.trim();
+    const validCode = validateCreateDamagedField('createDamagedCode');
     const validType = validateCreateDamagedField('createDamagedType');
     const validDate = validateCreateDamagedField('createDamagedDate');
     const validReason = validateCreateDamagedField('createDamagedReason');
-    return validType && validDate && validReason;
+    const submitAfter = document.getElementById('createDamagedSubmitAfter')?.value === 'true';
+    const validRows = validateCreateOrderDetailRows('createDamagedForm', 'createDamagedDetailsBody', false, submitAfter);
+    return validCode && validType && validDate && validReason && validRows;
 }
 
 function getExportOptionStockInfo(option) {
@@ -162,7 +335,7 @@ function updateExportExistingLinesNote(orderRow) {
     if (!noteEl) return;
     const lineCount = Number(orderRow?.dataset.lineCount || 0);
     if (Number.isFinite(lineCount) && lineCount > 0) {
-        noteEl.textContent = 'Phiếu nháp này đã có ' + lineCount + ' dòng chi tiết đã lưu. Hệ thống sẽ cộng dồn tổng số lượng cùng sản phẩm (gồm các dòng đã lưu) để kiểm tra tồn kho khi lưu và khi gửi duyệt.';
+        noteEl.textContent = 'Đã lưu ' + lineCount + ' dòng. Kiểm tra tồn khả dụng tính cả số lượng đã lưu và số lượng thêm cho mỗi sản phẩm.';
         noteEl.classList.add('show');
     } else {
         noteEl.textContent = '';
@@ -171,7 +344,8 @@ function updateExportExistingLinesNote(orderRow) {
 }
 
 function updateExportStockWarnings(tbodyId) {
-    if (tbodyId !== 'exportDetailsBody') return;
+    const cfg = getDetailTableConfig(tbodyId, false);
+    if (cfg.isImport) return;
     const tbody = document.getElementById(tbodyId);
     if (!tbody) return;
 
@@ -255,7 +429,7 @@ function updateExportStockWarnings(tbodyId) {
         }
     });
 
-    const banner = document.getElementById('exportDetailsStockWarning');
+    const banner = cfg.stockWarningId ? document.getElementById(cfg.stockWarningId) : null;
     if (!banner) return;
     banner.replaceChildren();
     if (exceededEntries.length === 0) {
@@ -281,26 +455,23 @@ function updateExportStockWarnings(tbodyId) {
     banner.classList.add('show');
 }
 
-function openAddDetailsModal(button, modalId, isImport) {
-    const row = button.closest('tr');
-    const orderId = row.dataset.id;
-    const orderCode = row.dataset.code;
-
+function openAddDetailsModalById(orderId, orderCode, isImport, matchingRow) {
+    const modalId = isImport ? 'addImportDetailsModal' : 'addExportDetailsModal';
     const idField = document.getElementById(isImport ? 'addImportDetailsOrderId' : 'addExportDetailsOrderId');
     const codeLabel = document.getElementById(isImport ? 'addImportDetailsCodeLabel' : 'addExportDetailsCodeLabel');
     const tbodyId = isImport ? 'importDetailsBody' : 'exportDetailsBody';
     const form = document.getElementById(isImport ? 'addImportDetailsForm' : 'addExportDetailsForm');
     const serverError = document.getElementById(isImport ? 'importDetailsServerError' : 'exportDetailsServerError');
 
-    if (idField) idField.value = orderId;
-    if (codeLabel) codeLabel.textContent = orderCode;
+    if (idField) idField.value = orderId ?? '';
+    if (codeLabel) codeLabel.textContent = orderCode || ('#' + orderId);
     if (form) clearOrderFormErrors(form);
     if (serverError) {
         serverError.textContent = '';
         serverError.classList.remove('show');
     }
     if (!isImport) {
-        updateExportExistingLinesNote(row);
+        updateExportExistingLinesNote(matchingRow || null);
     }
 
     const tbody = document.getElementById(tbodyId);
@@ -310,6 +481,11 @@ function openAddDetailsModal(button, modalId, isImport) {
         updateExportStockWarnings(tbodyId);
     }
     openDraftModal(modalId);
+}
+
+function openAddDetailsModal(button, modalId, isImport) {
+    const row = button.closest('tr');
+    openAddDetailsModalById(row.dataset.id, row.dataset.code, isImport, row);
 }
 
 function addOrderDetailRow(tbodyId, isImport) {
@@ -339,6 +515,10 @@ function addOrderDetailRow(tbodyId, isImport) {
     qtyInput.min = '1';
     qtyInput.step = '1';
     qtyInput.value = '1';
+    qtyInput.setAttribute('aria-label', isImport ? 'Số lượng nhập' : 'Số lượng xuất');
+    if (!isImport && document.getElementById('exportExpiryQuantityHint')) {
+        qtyInput.setAttribute('aria-describedby', 'exportExpiryQuantityHint');
+    }
     qtyInput.oninput = () => {
         recalculateOrderTotals(tbodyId);
         validateDetailRow(tr, isImport);
@@ -353,8 +533,9 @@ function addOrderDetailRow(tbodyId, isImport) {
         qtyTd.appendChild(stockWarn);
     }
 
+    const cfg = getDetailTableConfig(tbodyId, isImport);
     const canEditExportPrice = isImport
-        || document.getElementById('addExportDetailsForm')?.dataset.canEditPrice !== 'false';
+        || document.getElementById(cfg.formId)?.dataset?.canEditPrice !== 'false';
 
     const priceTd = document.createElement('td');
     const priceInput = document.createElement('input');
@@ -437,7 +618,7 @@ function addOrderDetailRow(tbodyId, isImport) {
         syncImportExpiryInputs(tr);
     }
 
-    const emptyErr = document.getElementById(isImport ? 'err-importDetailsRows' : 'err-exportDetailsRows');
+    const emptyErr = cfg.rowsErrorId ? document.getElementById(cfg.rowsErrorId) : null;
     if (emptyErr) {
         emptyErr.textContent = '';
         emptyErr.classList.remove('show');
@@ -451,7 +632,8 @@ function removeOrderDetailRow(button, tbodyId) {
     if (!tbody) return;
     button.closest('tr').remove();
     recalculateOrderTotals(tbodyId);
-    if (tbodyId === 'exportDetailsBody') updateExportStockWarnings(tbodyId);
+    const cfg = getDetailTableConfig(tbodyId, false);
+    if (!cfg.isImport) updateExportStockWarnings(tbodyId);
 }
 
 function syncImportExpiryInputs(row) {
@@ -502,30 +684,41 @@ function onDetailProductChange(select, isImport) {
 }
 
 function recalculateOrderTotals(tbodyId) {
-    const isImport = tbodyId === 'importDetailsBody';
+    const cfg = getDetailTableConfig(tbodyId, tbodyId === 'importDetailsBody');
     const tbody = document.getElementById(tbodyId);
     if (!tbody) return;
 
+    let totalLines = 0;
     let totalQty = 0;
     let totalAmount = 0;
 
     tbody.querySelectorAll('tr.order-detail-row').forEach(row => {
+        const productSelect = row.querySelector('.detail-product');
         const qtyRaw = row.querySelector('.detail-qty').value;
         const priceRaw = row.querySelector('.detail-price').value;
         const qty = Number(qtyRaw);
         const price = Number(priceRaw);
 
+        const hasProduct = Boolean(productSelect && productSelect.value);
         const validQty = Number.isFinite(qty) && qty > 0 ? qty : 0;
         const validPrice = Number.isFinite(price) && price >= 0 ? price : 0;
         const subtotal = validQty * validPrice;
 
         row.querySelector('.order-line-subtotal').textContent = formatCurrencyVnd(subtotal);
-        totalQty += validQty;
-        totalAmount += subtotal;
+        if (hasProduct) {
+            totalLines += 1;
+            totalQty += validQty;
+            totalAmount += subtotal;
+        } else if (!cfg.totalLinesId) {
+            totalQty += validQty;
+            totalAmount += subtotal;
+        }
     });
 
-    const totalQtyEl = document.getElementById(isImport ? 'importDetailsTotalQty' : 'exportDetailsTotalQty');
-    const totalAmountEl = document.getElementById(isImport ? 'importDetailsTotalAmount' : 'exportDetailsTotalAmount');
+    const totalLinesEl = cfg.totalLinesId ? document.getElementById(cfg.totalLinesId) : null;
+    const totalQtyEl = cfg.totalQtyId ? document.getElementById(cfg.totalQtyId) : null;
+    const totalAmountEl = cfg.totalAmountId ? document.getElementById(cfg.totalAmountId) : null;
+    if (totalLinesEl) totalLinesEl.textContent = totalLines.toLocaleString('vi-VN');
     if (totalQtyEl) totalQtyEl.textContent = totalQty.toLocaleString('vi-VN');
     if (totalAmountEl) totalAmountEl.textContent = formatCurrencyVnd(totalAmount);
 }
@@ -600,8 +793,9 @@ function validateAddDetailsForm(formId, tbodyId, isImport) {
         emptyErr.classList.remove('show');
     }
 
+    const cfg = getDetailTableConfig(tbodyId, isImport);
     const canEditExportPrice = isImport
-        || document.getElementById('addExportDetailsForm')?.dataset.canEditPrice !== 'false';
+        || document.getElementById(cfg.formId)?.dataset?.canEditPrice !== 'false';
 
     let allValid = true;
     rows.forEach((row, index) => {
@@ -1062,4 +1256,366 @@ document.addEventListener('DOMContentLoaded', () => {
             // Ignore malformed restoration payload
         }
     }
+
+    restoreFailedCreateOrderModal('restoreCreateImport', {
+        modalId: 'createImportModal',
+        formId: 'createImportForm',
+        tbodyId: 'createImportDetailsBody',
+        isImport: true,
+        serverErrorId: 'createImportServerError',
+        submitAfterId: 'createImportSubmitAfter',
+        applyHeader: order => {
+            const codeEl = document.getElementById('createImportCode');
+            const supEl = document.getElementById('createImportSupplierId');
+            const dateEl = document.getElementById('createImportDate');
+            if (codeEl) codeEl.value = order?.code ?? '';
+            if (supEl) supEl.value = order?.supplierId ? String(order.supplierId) : '';
+            if (dateEl) dateEl.value = order?.importDate || getTodayDateString();
+        }
+    });
+
+    restoreFailedCreateOrderModal('restoreCreateExport', {
+        modalId: 'createExportModal',
+        formId: 'createExportForm',
+        tbodyId: 'createExportDetailsBody',
+        isImport: false,
+        serverErrorId: 'createExportServerError',
+        submitAfterId: 'createExportSubmitAfter',
+        applyHeader: order => {
+            const codeEl = document.getElementById('createExportCode');
+            const destEl = document.getElementById('createExportDestination');
+            const dateEl = document.getElementById('createExportDate');
+            if (codeEl) codeEl.value = order?.code ?? '';
+            if (destEl) destEl.value = order?.destination ?? '';
+            if (dateEl) dateEl.value = order?.exportDate || getTodayDateString();
+        }
+    });
+
+    restoreFailedCreateOrderModal('restoreCreateDamaged', {
+        modalId: 'createDamagedModal',
+        formId: 'createDamagedForm',
+        tbodyId: 'createDamagedDetailsBody',
+        isImport: false,
+        serverErrorId: 'createDamagedServerError',
+        submitAfterId: 'createDamagedSubmitAfter',
+        applyHeader: order => {
+            const codeEl = document.getElementById('createDamagedCode');
+            const typeEl = document.getElementById('createDamagedType');
+            const dateEl = document.getElementById('createDamagedDate');
+            const reasonEl = document.getElementById('createDamagedReason');
+            if (codeEl) codeEl.value = order?.code ?? '';
+            if (typeEl) typeEl.value = order?.type ?? '';
+            if (dateEl) dateEl.value = order?.exportDate || getTodayDateString();
+            if (reasonEl) reasonEl.value = order?.reason ?? '';
+        }
+    });
+
+    initOrderDetailModal();
 });
+
+function populateOrderDetailRows(tbodyId, isImport, items) {
+    const body = document.getElementById(tbodyId);
+    if (!body) return;
+    body.replaceChildren();
+    const rowsToRender = Array.isArray(items) && items.length > 0 ? items : [null];
+    for (const item of rowsToRender) {
+        addOrderDetailRow(tbodyId, isImport);
+        if (!item) continue;
+        const row = body.lastElementChild;
+        if (!row) continue;
+        const productSelect = row.querySelector('.detail-product');
+        const qtyInput = row.querySelector('.detail-qty');
+        const priceInput = row.querySelector('.detail-price');
+        if (productSelect) productSelect.value = item.productId ? String(item.productId) : '';
+        if (qtyInput) qtyInput.value = item.quantity ?? '';
+        if (priceInput) {
+            if (item.unitPrice !== null && item.unitPrice !== undefined && item.unitPrice !== '') {
+                priceInput.value = item.unitPrice;
+            } else if (!isImport && productSelect && productSelect.selectedIndex >= 0) {
+                const defaultPrice = productSelect.options[productSelect.selectedIndex]?.dataset.export;
+                if (defaultPrice !== undefined && defaultPrice !== '') {
+                    priceInput.value = defaultPrice;
+                }
+            }
+        }
+        if (isImport) {
+            syncImportExpiryInputs(row);
+            const mfgEl = row.querySelector('.detail-mfg');
+            const expEl = row.querySelector('.detail-exp');
+            if (mfgEl && !mfgEl.disabled) mfgEl.value = item.manufacturingDate ?? '';
+            if (expEl && !expEl.disabled) expEl.value = item.expiryDate ?? '';
+        }
+    }
+    recalculateOrderTotals(tbodyId);
+    if (!isImport) updateExportStockWarnings(tbodyId);
+}
+
+function restoreFailedCreateOrderModal(scriptId, config) {
+    const dataEl = document.getElementById(scriptId);
+    if (!dataEl) return;
+    let payload = null;
+    try {
+        payload = JSON.parse(dataEl.textContent);
+    } catch {
+        return;
+    }
+    const form = document.getElementById(config.formId);
+    if (form) clearOrderFormErrors(form);
+    const serverError = document.getElementById(config.serverErrorId);
+    if (serverError) {
+        serverError.textContent = payload?.error || '';
+        serverError.classList.toggle('show', Boolean(payload?.error));
+    }
+    setCreateOrderSubmitMode(config.submitAfterId, Boolean(payload?.order?.submitAfterCreate));
+    config.applyHeader(payload?.order || {});
+    populateOrderDetailRows(config.tbodyId, config.isImport, payload?.order?.details || []);
+    openDraftModal(config.modalId);
+}
+
+function orderStatusBadgeClass(status) {
+    switch ((status || '').trim().toUpperCase()) {
+        case 'PENDING': return 'status-pending';
+        case 'APPROVED': return 'status-approved';
+        case 'REJECTED': return 'status-rejected';
+        case 'CANCELLED': return 'status-cancelled';
+        default: return 'status-draft';
+    }
+}
+
+let orderDetailAbortController = null;
+let lastOrderDetailRequest = null;
+
+function setOrderDetailVisibility(state) {
+    const loadingEl = document.getElementById('orderDetailLoading');
+    const errorEl = document.getElementById('orderDetailError');
+    const hostEl = document.getElementById('orderDetailContentHost');
+    if (loadingEl) loadingEl.hidden = state !== 'loading';
+    if (errorEl) errorEl.hidden = state !== 'error';
+    if (hostEl) hostEl.hidden = state !== 'content';
+}
+
+function updateOrderDetailHeader(info) {
+    const codeEl = document.getElementById('orderDetailCode');
+    const typeEl = document.getElementById('orderDetailTypeBadge');
+    const statusEl = document.getElementById('orderDetailStatusBadge');
+    if (codeEl) {
+        const code = (info.code || '').trim();
+        codeEl.textContent = code;
+        codeEl.hidden = !code;
+    }
+    if (typeEl) {
+        const typeLabel = (info.typeLabel || '').trim();
+        typeEl.textContent = typeLabel;
+        typeEl.hidden = !typeLabel;
+    }
+    if (statusEl) {
+        const label = (info.statusLabel || '').trim();
+        const cls = (info.statusClass || orderStatusBadgeClass(info.status)).trim();
+        statusEl.textContent = label;
+        statusEl.className = label ? ('status-badge ' + cls) : 'status-badge';
+        statusEl.hidden = !label;
+    }
+}
+
+function closeOrderDetailModal() {
+    if (orderDetailAbortController) {
+        orderDetailAbortController.abort();
+        orderDetailAbortController = null;
+    }
+    closeDraftModal('orderDetailModal');
+}
+
+function bindOrderDetailContent(host) {
+    if (!host || typeof host.querySelector !== 'function') return;
+
+    const section = host.querySelector('#orderDetailSection');
+    if (section && section.dataset) {
+        updateOrderDetailHeader({
+            code: section.dataset.orderCode || '',
+            typeLabel: section.dataset.orderTypeLabel || '',
+            status: section.dataset.orderStatus || '',
+            statusLabel: section.dataset.orderStatusLabel || '',
+            statusClass: section.dataset.orderStatusClass || ''
+        });
+    }
+
+    const tabButtons = typeof host.querySelectorAll === 'function'
+        ? Array.from(host.querySelectorAll('[data-order-detail-tab]'))
+        : [];
+    const tabPanels = typeof host.querySelectorAll === 'function'
+        ? Array.from(host.querySelectorAll('[data-order-detail-panel]'))
+        : [];
+
+    function activateTab(tabName) {
+        tabButtons.forEach(btn => {
+            const active = btn.dataset?.orderDetailTab === tabName;
+            btn.classList?.toggle?.('active', active);
+            btn.setAttribute?.('aria-selected', active ? 'true' : 'false');
+        });
+        tabPanels.forEach(panel => {
+            panel.hidden = panel.dataset?.orderDetailPanel !== tabName;
+        });
+    }
+
+    tabButtons.forEach(btn => {
+        btn.addEventListener('click', () => activateTab(btn.dataset?.orderDetailTab));
+    });
+
+    if (typeof host.querySelectorAll === 'function') {
+        host.querySelectorAll('[data-close-order-detail="true"]').forEach(btn => {
+            btn.addEventListener('click', closeOrderDetailModal);
+        });
+
+        host.querySelectorAll('[data-detail-action]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const action = btn.dataset?.detailAction;
+                const orderId = btn.dataset?.orderId || '';
+                const orderCode = btn.dataset?.orderCode || '';
+                const orderKind = btn.dataset?.orderKind || '';
+                const isImport = btn.dataset?.isImport === 'true';
+                const matchingRow = document.querySelector('tr.order-row[data-id="' + String(orderId) + '"]');
+
+                closeOrderDetailModal();
+
+                if (action === 'add-details') {
+                    openAddDetailsModalById(orderId, orderCode, isImport, matchingRow);
+                } else if (action === 'edit-draft') {
+                    if (!matchingRow) return;
+                    const fakeBtn = { closest: () => matchingRow };
+                    if (orderKind === 'import' && typeof openEditImportDraftModal === 'function') {
+                        openEditImportDraftModal(fakeBtn);
+                    } else if (orderKind === 'damaged' && typeof openEditDamagedDraftModal === 'function') {
+                        openEditDamagedDraftModal(fakeBtn);
+                    } else if (typeof openEditExportDraftModal === 'function') {
+                        openEditExportDraftModal(fakeBtn);
+                    }
+                } else if (action === 'delete-draft') {
+                    const idInputId = orderKind === 'import' ? 'deleteImportId' : (orderKind === 'damaged' ? 'deleteDamagedId' : 'deleteExportId');
+                    const codeLabelId = orderKind === 'import' ? 'deleteImportCodeLabel' : (orderKind === 'damaged' ? 'deleteDamagedCodeLabel' : 'deleteExportCodeLabel');
+                    const modalId = orderKind === 'import' ? 'deleteImportDraftModal' : (orderKind === 'damaged' ? 'deleteDamagedDraftModal' : 'deleteExportDraftModal');
+                    const idEl = document.getElementById(idInputId);
+                    const codeEl = document.getElementById(codeLabelId);
+                    if (idEl) idEl.value = orderId;
+                    if (codeEl) codeEl.textContent = orderCode;
+                    openDraftModal(modalId);
+                } else if (action === 'reject') {
+                    openOrderReasonModal('reject', orderId, orderCode, '', '');
+                } else if (action === 'cancel') {
+                    openOrderReasonModal('cancel', orderId, orderCode, '', '');
+                }
+            });
+        });
+    }
+}
+
+async function openOrderDetailModal(requestInfo) {
+    const modal = document.getElementById('orderDetailModal');
+    const hostEl = document.getElementById('orderDetailContentHost');
+    const errorTextEl = document.getElementById('orderDetailErrorText');
+    if (!modal) return;
+
+    const orderId = Number(requestInfo?.id);
+    if (!Number.isInteger(orderId) || orderId <= 0) return;
+
+    lastOrderDetailRequest = requestInfo;
+    updateOrderDetailHeader(requestInfo);
+    setOrderDetailVisibility('loading');
+    openDraftModal('orderDetailModal');
+
+    if (orderDetailAbortController) orderDetailAbortController.abort();
+    const controller = new AbortController();
+    orderDetailAbortController = controller;
+
+    const baseUrl = modal.dataset?.detailUrl || '/ImportOrder/Detail';
+    const url = new URL(baseUrl.replace(/\/$/, '') + '/' + orderId, window.location.origin);
+
+    try {
+        const response = await fetch(url.pathname + url.search, {
+            cache: 'no-store',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            signal: controller.signal
+        });
+
+        if (response.status === 401) {
+            closeOrderDetailModal();
+            return;
+        }
+
+        if (!response.ok) {
+            let message = response.status === 403
+                ? 'Bạn không có quyền xem chi tiết phiếu này.'
+                : 'Không thể tải chi tiết phiếu.';
+            try {
+                const payload = await response.json();
+                if (payload?.message) message = payload.message;
+            } catch {
+                // Ignore non-JSON error
+            }
+            if (errorTextEl) errorTextEl.textContent = message;
+            setOrderDetailVisibility('error');
+            return;
+        }
+
+        const html = await response.text();
+        if (orderDetailAbortController !== controller) return;
+
+        if (hostEl) {
+            hostEl.innerHTML = html;
+            setOrderDetailVisibility('content');
+            bindOrderDetailContent(hostEl);
+        }
+    } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        if (errorTextEl) errorTextEl.textContent = 'Lỗi kết nối khi tải chi tiết phiếu. Vui lòng thử lại.';
+        setOrderDetailVisibility('error');
+    } finally {
+        if (orderDetailAbortController === controller) orderDetailAbortController = null;
+    }
+}
+
+function initOrderDetailModal() {
+    const modal = document.getElementById('orderDetailModal');
+    if (!modal || modal.dataset.initialized === 'true') return;
+    modal.dataset.initialized = 'true';
+
+    document.addEventListener('click', event => {
+        const trigger = event.target?.closest?.('[data-order-detail-open="true"]');
+        if (!trigger) return;
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+            return;
+        }
+        const orderId = Number(trigger.dataset?.orderId);
+        if (!Number.isInteger(orderId) || orderId <= 0) return;
+
+        event.preventDefault();
+
+        const dropdown = trigger.closest?.('[data-row-action-dropdown]');
+        if (dropdown) {
+            dropdown.classList?.remove?.('is-open');
+            const menu = dropdown.querySelector?.('.row-action-menu');
+            const moreBtn = dropdown.querySelector?.('.row-action-more');
+            if (menu) menu.hidden = true;
+            moreBtn?.setAttribute?.('aria-expanded', 'false');
+        }
+
+        openOrderDetailModal({
+            id: orderId,
+            code: trigger.dataset?.orderCode || '',
+            status: trigger.dataset?.orderStatus || '',
+            statusLabel: trigger.dataset?.orderStatusLabel || ''
+        });
+    });
+
+    modal.addEventListener('click', event => {
+        if (event.target === modal) closeOrderDetailModal();
+    });
+
+    modal.querySelectorAll?.('[data-close-order-detail="true"]')?.forEach(btn => {
+        btn.addEventListener('click', closeOrderDetailModal);
+    });
+
+    const retryBtn = document.getElementById('orderDetailRetryBtn');
+    retryBtn?.addEventListener('click', () => {
+        if (lastOrderDetailRequest) openOrderDetailModal(lastOrderDetailRequest);
+    });
+}

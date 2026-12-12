@@ -10,7 +10,6 @@
 <div class="page-header">
     <div>
         <h1 class="page-title">Nhóm hàng & Đơn vị tính</h1>
-        <p class="page-subtitle">Quản lý phân loại sản phẩm và hệ thống đơn vị đo lường trong kho</p>
     </div>
     <div id="actionBtnContainer">
         <button id="btnAddCategory" type="button" class="btn btn-primary" onclick="openCreateCategoryModal()">
@@ -26,9 +25,9 @@
 @if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger" style="margin-bottom: 12px; color: #dc2626; font-weight: 500;">@error</p> }
 
 <!-- THANH CHUYỂN TAB -->
-<div class="tab-container">
-    <button type="button" class="tab-btn active" onclick="switchTab('categories')"><i class="fa-solid fa-folder"></i> Danh mục hàng hóa (@Model.Categories.Count)</button>
-    <button type="button" class="tab-btn" onclick="switchTab('units')"><i class="fa-solid fa-ruler-combined"></i> Đơn vị tính (@Model.Units.Count)</button>
+<div class="tab-container" role="group" aria-label="Danh mục kho">
+    <button type="button" class="tab-btn active" aria-controls="tabCategories" aria-pressed="true" onclick="switchTab('categories')"><i class="fa-solid fa-folder" aria-hidden="true"></i> Nhóm hàng (@Model.Categories.Count)</button>
+    <button type="button" class="tab-btn" aria-controls="tabUnits" aria-pressed="false" onclick="switchTab('units')"><i class="fa-solid fa-ruler-combined" aria-hidden="true"></i> Đơn vị tính (@Model.Units.Count)</button>
 </div>
 
 <!-- TAB 1: DANH MỤC HÀNG HÓA -->
@@ -37,15 +36,15 @@
         <div class="toolbar">
             <div class="search-box">
                 <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
-                <input type="text" id="searchCategoryInput" placeholder="Tìm theo mã hoặc tên nhóm hàng..." oninput="onCategoryFilterChange()" />
+                <input type="text" id="searchCategoryInput" aria-label="Tìm theo mã hoặc tên nhóm hàng" placeholder="Tìm theo mã hoặc tên nhóm hàng..." oninput="onCategoryFilterChange()" />
             </div>
             <div class="filters">
-                <select id="categoryStatusFilter" onchange="onCategoryFilterChange()" class="form-select">
+                <select id="categoryStatusFilter" aria-label="Trạng thái nhóm hàng" onchange="onCategoryFilterChange()" class="form-select">
                     <option value="">Tất cả trạng thái</option>
                     <option value="ACTIVE">Đang sử dụng</option>
                     <option value="INACTIVE">Ngừng sử dụng</option>
                 </select>
-                <select id="categoryPageSize" onchange="onCategoryFilterChange()" class="form-select">
+                <select id="categoryPageSize" aria-label="Số nhóm hàng mỗi trang" onchange="onCategoryFilterChange()" class="form-select">
                     <option value="5">5 dòng / trang</option>
                     <option value="10" selected>10 dòng / trang</option>
                     <option value="20">20 dòng / trang</option>

@@ -1,0 +1,157 @@
+@model WarehouseManagement.Models.InventoryPageViewModel
+@using WarehouseManagement.Models
+@using WarehouseManagement.Services
+@{
+    var canExportReport = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
+    var selectedProductId = Model.SelectedMovementProductId;
+    var selectedItem = selectedProductId.HasValue
+        ? Model.Items.FirstOrDefault(i => i.ProductId == selectedProductId.Value)
+        : null;
+    var selectedAlert = selectedProductId.HasValue && selectedItem is null
+        ? Model.LowStockAlerts.FirstOrDefault(a => a.ProductId == selectedProductId.Value)
+        : null;
+
+    var initialSku = selectedItem?.Sku ?? selectedAlert?.Sku ?? string.Empty;
+    var initialName = selectedItem?.ProductName ?? selectedAlert?.ProductName ?? Model.SelectedMovementProductLabel ?? string.Empty;
+    var initialUnit = selectedItem?.UnitName ?? selectedAlert?.UnitName ?? string.Empty;
+    int? initialQty = selectedItem?.Quantity ?? selectedAlert?.Quantity;
+    int? initialMin = selectedItem?.MinimumStock ?? selectedAlert?.MinimumStock;
+    string initialStatusKey = string.Empty;
+    string initialStatusLabel = string.Empty;
+
+    if (selectedItem is not null)
+    {
+        var isActive = string.Equals(selectedItem.ProductStatus?.Trim(), "ACTIVE", StringComparison.OrdinalIgnoreCase);
+        if (!isActive)
+        {
+            initialStatusKey = "inactive";
+            initialStatusLabel = "Ngừng bán";
+        }
+        else if (InventoryService.IsLowStockAlert(selectedItem.Quantity, selectedItem.MinimumStock, selectedItem.ProductStatus))
+        {
+            var lvl = InventoryService.ClassifyLowStockLevel(selectedItem.Quantity, selectedItem.MinimumStock);
+            initialStatusKey = InventoryService.LowStockLevelKey(lvl);
+            initialStatusLabel = InventoryService.LowStockLevelDisplayName(lvl);
+        }
+        else
+        {
+            initialStatusKey = "ok";
+            initialStatusLabel = "Đủ tồn";
+        }
+    }
+    else if (selectedAlert is not null)
+    {
+        initialStatusKey = InventoryService.LowStockLevelKey(selectedAlert.Level);
+        initialStatusLabel = InventoryService.LowStockLevelDisplayName(selectedAlert.Level);
+    }
+
+    var exportBaseUrl = canExportReport ? Url.Action("ExportMovements", "Inventory") : null;
+}
+
+<div id="stockMovementModal"
+     class="modal-overlay"
+     data-movements-url="@Url.Action("Movements", "Inventory")"
+     data-selected-product-id="@selectedProductId"
+     data-filter="@Model.Filter"
+     @if (canExportReport)
+     {
+         <text>data-export-movements-url="@exportBaseUrl"</text>
+     }>
+    <div class="modal-container inventory-movement-modal">
+        <div class="modal-header">
+            <div class="inventory-movement-heading">
+                <h3 id="stockMovementModal-title">Biến động tồn kho</h3>
+                <div class="inventory-movement-product-bar">
+                    <span id="stockMovementSku" class="font-mono inventory-sku-pill" @(string.IsNullOrWhiteSpace(initialSku) ? "hidden" : null)>@initialSku</span>
+                    <strong id="stockMovementProductName">@initialName</strong>
+                </div>
+            </div>
+            <button type="button" class="modal-close" id="stockMovementCloseTop" aria-label="Đóng">&times;</button>
+        </div>
+
+        <div class="inventory-movement-meta" id="stockMovementMeta" @(initialQty.HasValue ? null : "hidden")>
+            <div class="inventory-movement-meta-items">
+                <span>Tồn hiện tại: <strong id="stockMovementCurrentQty">@(initialQty.HasValue ? initialQty.Value.ToString("N0") : "—")</strong> <span id="stockMovementUnit" class="low-stock-unit">@initialUnit</span></span>
+                <span>Tối thiểu: <strong id="stockMovementMinQty">@(initialMin.HasValue ? initialMin.Value.ToString("N0") : "—")</strong></span>
+                <span id="stockMovementStatusBadge" class="low-stock-level-badge @(string.IsNullOrEmpty(initialStatusKey) ? "" : $"is-{initialStatusKey}")" @(string.IsNullOrEmpty(initialStatusLabel) ? "hidden" : null)>@initialStatusLabel</span>
+            </div>
+            <span class="inventory-movement-tz">Giờ GMT+7</span>
+        </div>
+
+        <div class="modal-body inventory-movement-body">
+            <div id="stockMovementLoading" class="inventory-movement-state" role="status" hidden>
+                <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+                <span>Đang tải lịch sử biến động tồn...</span>
+            </div>
+
+            <div id="stockMovementError" class="inventory-movement-state is-error" role="alert" hidden>
+                <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                <span id="stockMovementErrorText">Không thể tải lịch sử biến động tồn.</span>
+                <button type="button" class="btn btn-secondary btn-sm" id="stockMovementRetryBtn">Thử lại</button>
+            </div>
+
+            <div id="stockMovementEmpty" class="inventory-movement-state" role="status" @(selectedProductId.HasValue && Model.Movements.Count == 0 ? null : "hidden")>
+                <i class="fa-regular fa-folder-open" aria-hidden="true"></i>
+                <span id="stockMovementEmptyText">Sản phẩm chưa có bản ghi biến động tồn.</span>
+            </div>
+
+            <div id="stockMovementTableWrap" class="table-responsive inventory-movement-table-wrap" @(selectedProductId.HasValue && Model.Movements.Count > 0 ? null : "hidden")>
+                <table class="data-table inventory-movement-table">
+                    <thead>
+                        <tr>
+                            <th>THỜI ĐIỂM</th>
+                            <th>NGHIỆP VỤ</th>
+                            <th>CHỨNG TỪ</th>
+                            <th class="col-num">THAY ĐỔI</th>
+                            <th class="col-num">TỒN TRƯỚC</th>
+                            <th class="col-num">TỒN SAU</th>
+                            <th>NGƯỜI THỰC HIỆN</th>
+                        </tr>
+                    </thead>
+                    <tbody id="stockMovementTableBody">
+                    @foreach (var movement in Model.Movements)
+                    {
+                        var changeClass = movement.Quantity >= 0 ? "diff-positive" : "diff-negative";
+                        <tr>
+                            <td class="font-mono col-nowrap">@InventoryService.FormatGmt7Timestamp(movement.CreatedAt)</td>
+                            <td>@InventoryService.MovementTypeDisplayName(movement.Type)</td>
+                            <td>@InventoryService.ReferenceTypeDisplayName(movement.ReferenceType) <span class="inventory-muted-code">#@movement.ReferenceId</span></td>
+                            <td class="col-num @changeClass">@(movement.Quantity >= 0 ? "+" : "")@movement.Quantity.ToString("N0")</td>
+                            <td class="col-num">@movement.QuantityBefore.ToString("N0")</td>
+                            <td class="col-num"><strong>@movement.QuantityAfter.ToString("N0")</strong></td>
+                            <td>@(string.IsNullOrWhiteSpace(movement.CreatedByName) ? "—" : movement.CreatedByName)</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="modal-footer inventory-movement-footer">
+            @if (canExportReport)
+            {
+                <div class="export-actions" id="stockMovementExportActions" data-movement-export-actions="true" @(selectedProductId.HasValue ? null : "hidden")>
+                    <a id="stockMovementExportXlsx"
+                       class="btn btn-export-excel btn-sm"
+                       asp-controller="Inventory"
+                       asp-action="ExportMovements"
+                       asp-route-format="xlsx"
+                       asp-route-productId="@selectedProductId"
+                       asp-route-filter="@Model.Filter">
+                        <i class="fa-solid fa-file-excel" aria-hidden="true"></i> Xuất Excel
+                    </a>
+                    <a id="stockMovementExportPdf"
+                       class="btn btn-export-pdf btn-sm"
+                       asp-controller="Inventory"
+                       asp-action="ExportMovements"
+                       asp-route-format="pdf"
+                       asp-route-productId="@selectedProductId"
+                       asp-route-filter="@Model.Filter">
+                        <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Xuất PDF
+                    </a>
+                </div>
+            }
+            <button type="button" class="btn btn-secondary" id="stockMovementCloseBottom">Đóng</button>
+        </div>
+    </div>
+</div>

@@ -4,6 +4,7 @@
 
     function refreshWhenSafe() {
         if (!pending || document.hidden || edited) return;
+        if (document.querySelector('.modal-overlay.show')) return;
         if (document.activeElement?.matches('input, select, textarea, [contenteditable="true"]')) return;
         pending = false;
         window.location.reload();

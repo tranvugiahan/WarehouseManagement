@@ -27,6 +27,44 @@ public class StockTakeController(StockTakeService stockTakes) : Controller
         return View(model);
     }
 
+    [HttpGet]
+    public async Task<IActionResult> PreviewProducts(int? categoryId = null)
+    {
+        if (HasBindingError("categoryId"))
+            return BadRequest(new { message = "Nhóm sản phẩm không hợp lệ." });
+
+        var (isValidCategory, products) = await stockTakes.GetPreviewProductsAsync(categoryId);
+        if (!isValidCategory)
+            return BadRequest(new { message = "Nhóm sản phẩm không tồn tại hoặc đã ngừng sử dụng." });
+
+        return Json(new
+        {
+            categoryId,
+            totalItems = products.Count,
+            products = products.Select(p => new
+            {
+                productId = p.ProductId,
+                sku = p.Sku,
+                productName = p.ProductName,
+                categoryName = p.CategoryName,
+                systemQuantity = p.SystemQuantity
+            })
+        });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Detail(int? id = null)
+    {
+        if (HasBindingError("id") || id is null or <= 0)
+            return BadRequest(new { message = "Mã phiếu kiểm kê không hợp lệ." });
+
+        var detail = await stockTakes.BuildDetailAsync(id.Value, User);
+        if (detail is null)
+            return NotFound(new { message = "Không tìm thấy phiếu kiểm kê." });
+
+        return PartialView("~/Views/StockTake/Partials/_StockTakeDetailContent.cshtml", detail);
+    }
+
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(CreateStockTakeRequest request)
     {
@@ -40,6 +78,9 @@ public class StockTakeController(StockTakeService stockTakes) : Controller
                 return RedirectToAction(nameof(Index));
             case CreateStockTakeResult.NoProducts:
                 TempData["ErrorMessage"] = "Không có sản phẩm phù hợp để kiểm kê.";
+                return RedirectToAction(nameof(Index));
+            case CreateStockTakeResult.InvalidQuantity:
+                TempData["ErrorMessage"] = "Số lượng thực tế phải lớn hơn hoặc bằng 0.";
                 return RedirectToAction(nameof(Index));
             default:
                 TempData["SuccessMessage"] = $"Đã tạo phiếu kiểm kê {created!.Code}.";
@@ -163,5 +204,18 @@ public class StockTakeController(StockTakeService stockTakes) : Controller
                 TempData["SuccessMessage"] = "Đã trả phiếu kiểm kê về trạng thái Nháp để chỉnh sửa và gửi lại.";
                 return RedirectToAction(nameof(Index), new { id });
         }
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Delete(int id)
+    {
+        var result = await stockTakes.DeleteDraftAsync(id, User);
+        if (result == DeleteStockTakeResult.Forbidden) return Forbid();
+        if (result == DeleteStockTakeResult.NotFound) return NotFound();
+        TempData[result == DeleteStockTakeResult.Deleted ? "SuccessMessage" : "ErrorMessage"] =
+            result == DeleteStockTakeResult.Deleted
+                ? "Đã xóa phiếu kiểm kê Nháp."
+                : "Chỉ được xóa phiếu kiểm kê đang ở trạng thái Nháp.";
+        return RedirectToAction(nameof(Index));
     }
 }

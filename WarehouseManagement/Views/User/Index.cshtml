@@ -12,7 +12,6 @@
 <div class="page-header">
     <div>
         <h1 class="page-title">Quản lý Tài khoản</h1>
-        <p class="page-subtitle">Phân quyền nhân viên, quản lý tài khoản và trạng thái truy cập hệ thống</p>
     </div>
     <button class="btn btn-primary" onclick="openCreateUserModal()">
         <i class="fa-solid fa-user-plus"></i> Thêm tài khoản
@@ -27,16 +26,16 @@
     <div class="toolbar">
         <div class="search-box">
             <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
-            <input type="text" id="searchUserInput" placeholder="Tìm theo username, họ tên, email..." onkeyup="filterUsers()" />
+            <input type="text" id="searchUserInput" aria-label="Tìm theo tên đăng nhập, họ tên hoặc email" placeholder="Tên đăng nhập, họ tên hoặc email..." oninput="filterUsers()" />
         </div>
         <div class="filters">
-            <select id="userRoleFilter" onchange="filterUsers()" class="form-select">
+            <select id="userRoleFilter" aria-label="Vai trò tài khoản" onchange="filterUsers()" class="form-select">
                 <option value="">Tất cả vai trò</option>
                 <option value="ADMIN">Admin</option>
                 <option value="MANAGER">Quản lý kho</option>
                 <option value="EMPLOYEE">Nhân viên kho</option>
             </select>
-            <select id="userStatusFilter" onchange="filterUsers()" class="form-select">
+            <select id="userStatusFilter" aria-label="Trạng thái tài khoản" onchange="filterUsers()" class="form-select">
                 <option value="">Tất cả trạng thái</option>
                 <option value="active">Hoạt động</option>
                 <option value="inactive">Đã khóa</option>
@@ -77,16 +76,18 @@
                         </td>
                         <td>@account.CreatedAt.ToString("dd/MM/yyyy")</td>
                         <td class="text-right action-cell">
-                            <button type="button" class="btn-action edit" title="Chỉnh sửa" onclick="openEditUserModal(this)"><i class="fa-solid fa-pen-to-square"></i></button>
-                            <button type="button" class="btn-action" title="Gán vai trò" onclick="openAssignRoleModal(this)"><i class="fa-solid fa-user-shield"></i></button>
+                            <button type="button" class="btn-action edit" title="Chỉnh sửa" aria-label="Chỉnh sửa tài khoản @account.Username" onclick="openEditUserModal(this)"><i class="fa-solid fa-pen-to-square"></i></button>
+                            <button type="button" class="btn-action" title="Gán vai trò" aria-label="Gán vai trò cho @account.Username" onclick="openAssignRoleModal(this)"><i class="fa-solid fa-user-shield"></i></button>
                             @if (isActive)
                             {
-                                <button type="button" class="btn-action delete" title="Vô hiệu hóa tài khoản" onclick="openDeactivateModal(this)"><i class="fa-solid fa-user-slash"></i></button>
+                                <button type="button" class="btn-action delete" title="Vô hiệu hóa tài khoản" aria-label="Vô hiệu hóa tài khoản @account.Username" onclick="openDeactivateModal(this)"><i class="fa-solid fa-user-slash"></i></button>
                             }
                             else
                             {
                                 <form asp-controller="User" asp-action="Activate" method="post" style="display:inline">
-<input type="hidden" name="id" value="@account.Id" /><button type="submit" class="btn-action" title="Kích hoạt lại tài khoản" onclick="return confirm('Kích hoạt lại tài khoản này?')"><i class="fa-solid fa-lock-open"></i></button></form>
+                                    <input type="hidden" name="id" value="@account.Id" />
+                                    <button type="submit" class="btn-action" title="Kích hoạt lại tài khoản" aria-label="Kích hoạt lại tài khoản @account.Username" onclick="return confirm('Kích hoạt lại tài khoản này?')"><i class="fa-solid fa-lock-open"></i></button>
+                                </form>
                             }
                         </td>
                     </tr>

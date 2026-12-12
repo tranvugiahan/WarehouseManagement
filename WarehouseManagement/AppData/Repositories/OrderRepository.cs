@@ -35,6 +35,132 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         return header is null ? (false, false) : (true, header.Restricted);
     }
 
+    public async Task<OrderDetailViewModel?> GetOrderDetailAsync(int id, bool isImport)
+    {
+        if (isImport)
+        {
+            var order = await db.ImportOrders.AsNoTracking()
+                .Include(o => o.Supplier)
+                .Include(o => o.CreatedByNavigation)
+                .Include(o => o.ApprovedByNavigation)
+                .Include(o => o.ImportOrderDetails)
+                    .ThenInclude(d => d.Product)
+                    .ThenInclude(p => p.Unit)
+                .SingleOrDefaultAsync(o => o.Id == id);
+            if (order is null) return null;
+
+            var history = await GetStatusHistoryAsync(id, true);
+            var hasSubmissionHistory = history.Any(h =>
+                !string.Equals(h.NewStatus, OrderStatus.Draft, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(h.OldStatus) && !string.Equals(h.OldStatus, OrderStatus.Draft, StringComparison.OrdinalIgnoreCase)));
+            var cancelReason = history
+                .LastOrDefault(h => string.Equals(h.NewStatus, OrderStatus.Cancelled, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(h.Reason))
+                ?.Reason;
+
+            return new OrderDetailViewModel
+            {
+                IsImport = true,
+                Id = order.Id,
+                Code = order.Code,
+                Status = order.Status,
+                OrderType = "IMPORT",
+                IsDamaged = false,
+                SupplierId = order.SupplierId,
+                SupplierName = order.Supplier?.Name ?? $"#{order.SupplierId}",
+                OrderDate = order.ImportDate,
+                CreatedAt = order.CreatedAt,
+                CreatedBy = order.CreatedBy,
+                CreatedByName = FormatUserDisplayName(order.CreatedByNavigation, order.CreatedBy),
+                ApprovedBy = order.ApprovedBy,
+                ApprovedByName = order.ApprovedBy.HasValue
+                    ? FormatUserDisplayName(order.ApprovedByNavigation, order.ApprovedBy.Value)
+                    : null,
+                RejectionReason = order.RejectionReason,
+                CancelReason = cancelReason,
+                HasSubmissionHistory = hasSubmissionHistory,
+                Lines = order.ImportOrderDetails
+                    .OrderBy(d => d.Id)
+                    .Select(d => new OrderDetailLineViewModel
+                    {
+                        Id = d.Id,
+                        ProductId = d.ProductId,
+                        ProductSku = d.Product?.Sku ?? string.Empty,
+                        ProductName = d.Product?.Name ?? $"#{d.ProductId}",
+                        UnitName = d.Product?.Unit?.Name ?? string.Empty,
+                        HasExpiry = d.Product?.HasExpiry ?? false,
+                        Quantity = d.Quantity,
+                        UnitPrice = d.UnitPrice,
+                        ManufacturingDate = d.ManufacturingDate,
+                        ExpiryDate = d.ExpiryDate
+                    })
+                    .ToList(),
+                StatusHistory = history
+            };
+        }
+
+        var export = await db.ExportOrders.AsNoTracking()
+            .Include(o => o.CreatedByNavigation)
+            .Include(o => o.ApprovedByNavigation)
+            .Include(o => o.ExportOrderDetails)
+                .ThenInclude(d => d.Product)
+                .ThenInclude(p => p.Unit)
+            .SingleOrDefaultAsync(o => o.Id == id);
+        if (export is null) return null;
+
+        var exportHistory = await GetStatusHistoryAsync(id, false);
+        var exportHasSubmissionHistory = exportHistory.Any(h =>
+            !string.Equals(h.NewStatus, OrderStatus.Draft, StringComparison.OrdinalIgnoreCase) ||
+            (!string.IsNullOrWhiteSpace(h.OldStatus) && !string.Equals(h.OldStatus, OrderStatus.Draft, StringComparison.OrdinalIgnoreCase)));
+        var exportCancelReason = exportHistory
+            .LastOrDefault(h => string.Equals(h.NewStatus, OrderStatus.Cancelled, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(h.Reason))
+            ?.Reason;
+        var isDamaged = !string.Equals(export.Type, "DELIVERY", StringComparison.OrdinalIgnoreCase);
+
+        return new OrderDetailViewModel
+        {
+            IsImport = false,
+            Id = export.Id,
+            Code = export.Code,
+            Status = export.Status,
+            OrderType = export.Type,
+            IsDamaged = isDamaged,
+            Destination = export.Destination,
+            OrderDate = export.ExportDate,
+            CreatedAt = export.CreatedAt,
+            CreatedBy = export.CreatedBy,
+            CreatedByName = FormatUserDisplayName(export.CreatedByNavigation, export.CreatedBy),
+            ApprovedBy = export.ApprovedBy,
+            ApprovedByName = export.ApprovedBy.HasValue
+                ? FormatUserDisplayName(export.ApprovedByNavigation, export.ApprovedBy.Value)
+                : null,
+            Reason = export.Reason,
+            RejectionReason = export.RejectionReason,
+            CancelReason = exportCancelReason,
+            HasSubmissionHistory = exportHasSubmissionHistory,
+            Lines = export.ExportOrderDetails
+                .OrderBy(d => d.Id)
+                .Select(d => new OrderDetailLineViewModel
+                {
+                    Id = d.Id,
+                    ProductId = d.ProductId,
+                    ProductSku = d.Product?.Sku ?? string.Empty,
+                    ProductName = d.Product?.Name ?? $"#{d.ProductId}",
+                    UnitName = d.Product?.Unit?.Name ?? string.Empty,
+                    Quantity = d.Quantity,
+                    UnitPrice = d.UnitPrice
+                })
+                .ToList(),
+            StatusHistory = exportHistory
+        };
+    }
+
+    private static string FormatUserDisplayName(User? user, int fallbackId)
+    {
+        if (!string.IsNullOrWhiteSpace(user?.FullName)) return user.FullName;
+        if (!string.IsNullOrWhiteSpace(user?.Username)) return user.Username;
+        return $"User #{fallbackId}";
+    }
+
     public Task<List<StatusHistory>> GetStatusHistoryAsync(int id, bool isImport) =>
         db.StatusHistories.AsNoTracking()
             .Include(h => h.ChangedByNavigation)
@@ -315,6 +441,117 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         return true;
     }
 
+    public async Task<CreateOrderResult> CreateImportWithDetailsAsync(
+        ImportOrder order, List<AddImportDetailRequest> details, bool submitAfterCreate)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        if (await db.ImportOrders.AnyAsync(o => o.Code == order.Code))
+            return CreateOrderResult.DuplicateCode;
+        if (!await SupplierIsActiveAsync(order.SupplierId))
+            return CreateOrderResult.SupplierUnavailable;
+        if (submitAfterCreate && details.Count == 0)
+            return CreateOrderResult.DetailsRequiredForSubmit;
+
+        if (details.Count > 0)
+        {
+            var ids = details.Select(d => d.ProductId).Distinct().ToArray();
+            var products = await db.Products.Where(p => ids.Contains(p.Id) && p.Status == "ACTIVE")
+                .ToDictionaryAsync(p => p.Id);
+            if (products.Count != ids.Length)
+                return CreateOrderResult.ProductUnavailable;
+            if (details.Any(d => products[d.ProductId].HasExpiry && d.ExpiryDate is null))
+                return CreateOrderResult.ExpiryRequired;
+            if (details.Any(d => d.ExpiryDate.HasValue && d.ManufacturingDate.HasValue && d.ExpiryDate <= d.ManufacturingDate))
+                return CreateOrderResult.InvalidExpiryRange;
+
+            foreach (var line in details)
+            {
+                order.ImportOrderDetails.Add(new ImportOrderDetail
+                {
+                    ProductId = line.ProductId,
+                    Quantity = line.Quantity,
+                    UnitPrice = line.UnitPrice!.Value,
+                    ManufacturingDate = line.ManufacturingDate,
+                    ExpiryDate = line.ExpiryDate
+                });
+            }
+        }
+
+        order.Status = OrderStatus.Draft;
+        db.ImportOrders.Add(order);
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException sql &&
+            (sql.Number == 2601 || sql.Number == 2627) &&
+            sql.Message.Contains("uq_import_orders_code", StringComparison.OrdinalIgnoreCase))
+        {
+            db.ChangeTracker.Clear();
+            return CreateOrderResult.DuplicateCode;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException sql && sql.Number is 50011 or 50012)
+        {
+            db.ChangeTracker.Clear();
+            return sql.Number == 50012 ? CreateOrderResult.ExpiryRequired : CreateOrderResult.ProductUnavailable;
+        }
+
+        var now = AuditLogPolicy.NowGmt7();
+        db.AuditLogs.Add(new AuditLog
+        {
+            UserId = order.CreatedBy,
+            Action = "CREATE",
+            Module = "IMPORT",
+            ReferenceId = order.Id,
+            Metadata = JsonSerializer.Serialize(new { code = order.Code }),
+            CreatedAt = now
+        });
+        await db.SaveChangesAsync();
+
+        if (submitAfterCreate)
+        {
+            if (db.Database.IsSqlServer())
+            {
+                try
+                {
+                    await db.Database.ExecuteSqlInterpolatedAsync($"EXEC dbo.sp_submit_import_order @id={order.Id}, @user_id={order.CreatedBy}");
+                }
+                catch (SqlException ex) when (ex.Number is 50040 or 50041 or 50042)
+                {
+                    db.ChangeTracker.Clear();
+                    return ex.Number == 50042 ? CreateOrderResult.DetailsRequiredForSubmit : CreateOrderResult.Invalid;
+                }
+            }
+            else
+            {
+                order.Status = OrderStatus.Pending;
+                db.StatusHistories.Add(new StatusHistory
+                {
+                    DocumentType = "IMPORT_ORDER",
+                    DocumentId = order.Id,
+                    OldStatus = OrderStatus.Draft,
+                    NewStatus = OrderStatus.Pending,
+                    Reason = null,
+                    ChangedBy = order.CreatedBy,
+                    ChangedAt = now
+                });
+                db.AuditLogs.Add(new AuditLog
+                {
+                    UserId = order.CreatedBy,
+                    Action = "SUBMIT",
+                    Module = "IMPORT",
+                    ReferenceId = order.Id,
+                    Metadata = JsonSerializer.Serialize(new { code = order.Code }),
+                    CreatedAt = now
+                });
+                await db.SaveChangesAsync();
+            }
+        }
+
+        await transaction.CommitAsync();
+        return submitAfterCreate ? CreateOrderResult.CreatedAndSubmitted : CreateOrderResult.Created;
+    }
+
     public async Task<bool> CreateExportAsync(ExportOrder order)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
@@ -342,6 +579,123 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return true;
+    }
+
+    public async Task<CreateOrderResult> CreateExportWithDetailsAsync(
+        ExportOrder order, List<AddExportDetailRequest> details, bool canManage, bool submitAfterCreate)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        if (order.Type != "DELIVERY" && !canManage)
+            return CreateOrderResult.Forbidden;
+        if (await db.ExportOrders.AnyAsync(o => o.Code == order.Code))
+            return CreateOrderResult.DuplicateCode;
+        if (submitAfterCreate && details.Count == 0)
+            return CreateOrderResult.DetailsRequiredForSubmit;
+
+        if (details.Count > 0)
+        {
+            var ids = details.Select(d => d.ProductId).Distinct().ToArray();
+            var products = await db.Products.Where(p => ids.Contains(p.Id) && p.Status == "ACTIVE")
+                .ToDictionaryAsync(p => p.Id);
+            if (products.Count != ids.Length)
+                return CreateOrderResult.ProductUnavailable;
+            if (!canManage && details.Any(d => d.UnitPrice.HasValue && d.UnitPrice.Value != products[d.ProductId].ExportPrice))
+                return CreateOrderResult.PriceNotAllowed;
+
+            var stocks = await db.Inventories.Where(i => ids.Contains(i.ProductId))
+                .ToDictionaryAsync(i => i.ProductId, i => i.Quantity);
+            if (!OrderStockPolicy.FitsAvailableStock(details.Select(d => (d.ProductId, d.Quantity)), stocks))
+                return CreateOrderResult.InsufficientStock;
+
+            foreach (var line in details)
+            {
+                order.ExportOrderDetails.Add(new ExportOrderDetail
+                {
+                    ProductId = line.ProductId,
+                    Quantity = line.Quantity,
+                    UnitPrice = line.UnitPrice ?? products[line.ProductId].ExportPrice
+                });
+            }
+        }
+
+        order.Status = OrderStatus.Draft;
+        db.ExportOrders.Add(order);
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException sql &&
+            (sql.Number == 2601 || sql.Number == 2627) &&
+            sql.Message.Contains("uq_export_orders_code", StringComparison.OrdinalIgnoreCase))
+        {
+            db.ChangeTracker.Clear();
+            return CreateOrderResult.DuplicateCode;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException sql && sql.Number is 50014 or 50016)
+        {
+            db.ChangeTracker.Clear();
+            return sql.Number == 50016 ? CreateOrderResult.Forbidden : CreateOrderResult.ProductUnavailable;
+        }
+
+        var now = AuditLogPolicy.NowGmt7();
+        db.AuditLogs.Add(new AuditLog
+        {
+            UserId = order.CreatedBy,
+            Action = "CREATE",
+            Module = "EXPORT",
+            ReferenceId = order.Id,
+            Metadata = JsonSerializer.Serialize(new { code = order.Code, type = order.Type }),
+            CreatedAt = now
+        });
+        await db.SaveChangesAsync();
+
+        if (submitAfterCreate)
+        {
+            if (db.Database.IsSqlServer())
+            {
+                try
+                {
+                    await db.Database.ExecuteSqlInterpolatedAsync($"EXEC dbo.sp_submit_export_order @id={order.Id}, @user_id={order.CreatedBy}");
+                }
+                catch (SqlException ex) when (ex.Number is 50034 or 50041 or 50042 or 50043)
+                {
+                    db.ChangeTracker.Clear();
+                    return ex.Number switch
+                    {
+                        50034 => CreateOrderResult.InsufficientStock,
+                        50042 => CreateOrderResult.DetailsRequiredForSubmit,
+                        _ => CreateOrderResult.Invalid
+                    };
+                }
+            }
+            else
+            {
+                order.Status = OrderStatus.Pending;
+                db.StatusHistories.Add(new StatusHistory
+                {
+                    DocumentType = "EXPORT_ORDER",
+                    DocumentId = order.Id,
+                    OldStatus = OrderStatus.Draft,
+                    NewStatus = OrderStatus.Pending,
+                    Reason = null,
+                    ChangedBy = order.CreatedBy,
+                    ChangedAt = now
+                });
+                db.AuditLogs.Add(new AuditLog
+                {
+                    UserId = order.CreatedBy,
+                    Action = "SUBMIT",
+                    Module = "EXPORT",
+                    ReferenceId = order.Id,
+                    Metadata = JsonSerializer.Serialize(new { code = order.Code, type = order.Type }),
+                    CreatedAt = now
+                });
+                await db.SaveChangesAsync();
+            }
+        }
+
+        await transaction.CommitAsync();
+        return submitAfterCreate ? CreateOrderResult.CreatedAndSubmitted : CreateOrderResult.Created;
     }
 
     public async Task<CopyOrderResult> CopyAsync(int id, int userId, bool isImport, bool canManage)

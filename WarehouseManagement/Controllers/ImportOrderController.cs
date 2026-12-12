@@ -176,6 +176,21 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
     }
 
     [HttpGet]
+    public async Task<IActionResult> Detail(int? id = null)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (HasFilterBindingError("id") || id is null or <= 0)
+            return BadRequest(new { message = "Mã phiếu nhập không hợp lệ." });
+
+        var (result, detail) = await orders.GetOrderDetailAsync(id.Value, User, isImport: true);
+        if (result == OrderDetailResult.Forbidden) return Forbid();
+        if (result == OrderDetailResult.NotFound || detail is null)
+            return NotFound(new { message = "Không tìm thấy phiếu nhập kho." });
+
+        return PartialView("~/Views/Shared/_OrderDetailContent.cshtml", detail);
+    }
+
+    [HttpGet]
     public async Task<IActionResult> StatusHistory(int id)
     {
         Response.Headers.CacheControl = "no-store";
@@ -410,12 +425,43 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
     [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
     public async Task<IActionResult> Create(CreateImportOrderRequest request)
     {
-        if (!ModelState.IsValid) return BadRequest(ModelState);
+        if (!ModelState.IsValid)
+            return await ShowCreateErrorAsync(request, "Thông tin phiếu nhập hoặc chi tiết sản phẩm không hợp lệ.");
+
         var result = await orders.CreateImportAsync(request, User);
         if (result == CreateOrderResult.Forbidden) return Forbid();
-        if (result == CreateOrderResult.DuplicateCode) return BadRequest("Mã phiếu nhập đã tồn tại.");
-        if (result != CreateOrderResult.Created) return BadRequest("Thông tin phiếu hoặc nhà cung cấp không hợp lệ.");
-        TempData["SuccessMessage"] = "Đã tạo phiếu nhập nháp.";
-        return RedirectToAction(nameof(Index));
+        if (result is CreateOrderResult.Created or CreateOrderResult.CreatedAndSubmitted)
+        {
+            TempData["SuccessMessage"] = result == CreateOrderResult.CreatedAndSubmitted
+                ? "Đã tạo và gửi duyệt phiếu nhập kho."
+                : "Đã tạo phiếu nhập nháp.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var errorMessage = result switch
+        {
+            CreateOrderResult.DuplicateCode => "Mã phiếu nhập đã tồn tại.",
+            CreateOrderResult.SupplierUnavailable => "Nhà cung cấp không tồn tại hoặc đã ngừng sử dụng.",
+            CreateOrderResult.ProductUnavailable => "Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.",
+            CreateOrderResult.ExpiryRequired => "Sản phẩm quản lý hạn sử dụng bắt buộc nhập hạn sử dụng (HSD).",
+            CreateOrderResult.InvalidExpiryRange => "Hạn sử dụng (HSD) phải lớn hơn ngày sản xuất (NSX).",
+            CreateOrderResult.DetailsRequiredForSubmit => "Phiếu cần ít nhất 1 dòng sản phẩm hợp lệ để tạo và gửi duyệt.",
+            _ => "Thông tin phiếu nhập hoặc chi tiết sản phẩm không hợp lệ."
+        };
+        return await ShowCreateErrorAsync(request, errorMessage);
+    }
+
+    private async Task<IActionResult> ShowCreateErrorAsync(CreateImportOrderRequest request, string error)
+    {
+        var model = await BuildPageModelAsync();
+        if (error.Contains("ngừng kinh doanh") && request.Details is { Count: > 0 })
+        {
+            var ids = request.Details.Select(d => d.ProductId).ToHashSet();
+            var names = model.ActiveProducts.Where(p => ids.Contains(p.Id) && p.Status != "ACTIVE").Select(p => p.Name).ToList();
+            if (names.Count > 0) error = string.Join(", ", names) + " đã ngừng kinh doanh. Vui lòng chọn sản phẩm khác.";
+        }
+        model.FailedCreateOrder = request;
+        model.CreateOrderError = error;
+        return View("Index", model);
     }
 }

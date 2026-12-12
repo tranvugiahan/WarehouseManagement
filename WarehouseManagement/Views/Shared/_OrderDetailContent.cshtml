@@ -1,0 +1,417 @@
+@model WarehouseManagement.Models.OrderDetailViewModel
+@using WarehouseManagement.Services
+@{
+    static (string CssClass, string Label) FormatStatus(string? status)
+    {
+        var normalized = (status ?? string.Empty).Trim().ToUpperInvariant();
+        var css = normalized switch
+        {
+            OrderStatus.Draft => "status-draft",
+            OrderStatus.Pending => "status-pending",
+            OrderStatus.Approved => "status-approved",
+            OrderStatus.Rejected => "status-rejected",
+            OrderStatus.Cancelled => "status-cancelled",
+            _ => "status-draft"
+        };
+        var label = string.IsNullOrWhiteSpace(normalized) ? "—" : OrderStatus.DisplayName(normalized);
+        return (css, label);
+    }
+
+    var status = (Model.Status ?? string.Empty).Trim().ToUpperInvariant();
+    var statusBadge = FormatStatus(status);
+    var isDraft = status == OrderStatus.Draft;
+    var isPending = status == OrderStatus.Pending;
+    var isApproved = status == OrderStatus.Approved;
+    var isRejected = status == OrderStatus.Rejected;
+    var isCancelled = status == OrderStatus.Cancelled;
+    var dateLabel = Model.IsImport ? "Ngày nhập" : (Model.IsDamaged ? "Ngày lập phiếu" : "Ngày xuất");
+    var partnerLabel = Model.IsImport ? "Nhà cung cấp" : (Model.IsDamaged ? "Loại xuất hủy" : "Nơi nhận");
+    var partnerValue = Model.IsImport
+        ? (string.IsNullOrWhiteSpace(Model.SupplierName) ? "—" : Model.SupplierName)
+        : (Model.IsDamaged
+            ? Model.OrderTypeLabel
+            : (string.IsNullOrWhiteSpace(Model.Destination) ? "—" : Model.Destination));
+    var hasCreatedAt = Model.CreatedAt > DateTime.MinValue;
+    var hasExpiryColumn = Model.IsImport;
+}
+
+<div class="od-detail-content"
+     id="orderDetailSection"
+     data-order-id="@Model.Id"
+     data-order-code="@Model.Code"
+     data-order-status="@status"
+     data-order-status-label="@statusBadge.Label"
+     data-order-status-class="@statusBadge.CssClass"
+     data-order-type-label="@Model.OrderTypeLabel"
+     data-order-kind="@Model.OrderKind"
+     data-is-import="@(Model.IsImport ? "true" : "false")">
+
+    <div class="od-detail-scroll">
+        <div class="od-info-grid">
+            <div class="od-info-item">
+                <span class="od-info-label">Mã phiếu</span>
+                <span class="od-info-value font-mono">@Model.Code</span>
+            </div>
+            <div class="od-info-item">
+                <span class="od-info-label">Loại phiếu</span>
+                <span class="od-info-value">@Model.OrderTypeLabel</span>
+            </div>
+            <div class="od-info-item">
+                <span class="od-info-label">Trạng thái</span>
+                <span class="od-info-value">
+                    <span class="status-badge @statusBadge.CssClass">@statusBadge.Label</span>
+                </span>
+            </div>
+            <div class="od-info-item">
+                <span class="od-info-label">@partnerLabel</span>
+                <span class="od-info-value">@partnerValue</span>
+            </div>
+            <div class="od-info-item">
+                <span class="od-info-label">@dateLabel</span>
+                <span class="od-info-value font-mono">@Model.OrderDate.ToString("dd/MM/yyyy")</span>
+            </div>
+            <div class="od-info-item">
+                <span class="od-info-label">Người tạo</span>
+                <span class="od-info-value">
+                    @Model.CreatedByName
+                    @if (hasCreatedAt)
+                    {
+                        <span class="od-meta-time font-mono">(@Model.CreatedAt.ToString("dd/MM/yyyy HH:mm"))</span>
+                    }
+                </span>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.ApprovedByName))
+            {
+                <div class="od-info-item">
+                    <span class="od-info-label">Người duyệt</span>
+                    <span class="od-info-value">@Model.ApprovedByName</span>
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.Reason))
+            {
+                <div class="od-info-item od-info-item-wide">
+                    <span class="od-info-label">@(Model.IsDamaged ? "Lý do xuất hủy / Ghi chú" : "Ghi chú")</span>
+                    <span class="od-info-value od-note-text">@Model.Reason</span>
+                </div>
+            }
+        </div>
+
+        @if (isRejected && !string.IsNullOrWhiteSpace(Model.RejectionReason))
+        {
+            <div class="od-callout is-danger" role="alert">
+                <strong><i class="fa-solid fa-circle-xmark" aria-hidden="true"></i> Lý do từ chối:</strong>
+                <span>@Model.RejectionReason</span>
+            </div>
+        }
+
+        @if (isCancelled && !string.IsNullOrWhiteSpace(Model.CancelReason))
+        {
+            <div class="od-callout is-muted" role="status">
+                <strong><i class="fa-solid fa-ban" aria-hidden="true"></i> Lý do hủy phiếu:</strong>
+                <span>@Model.CancelReason</span>
+            </div>
+        }
+
+        @if (isPending && !Model.CanManage)
+        {
+            <div class="od-callout is-info" role="status">
+                <i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>
+                <span>Phiếu đang ở trạng thái <strong>Chờ duyệt</strong>. Chỉ Admin hoặc Quản lý kho có quyền duyệt hoặc từ chối.</span>
+            </div>
+        }
+
+        <div class="od-modal-tabs" role="tablist" aria-label="Nội dung chi tiết phiếu" data-order-detail-tabs>
+            <button type="button"
+                    role="tab"
+                    class="od-modal-tab active"
+                    aria-selected="true"
+                    data-order-detail-tab="lines">
+                Chi tiết mặt hàng <span class="od-tab-count">@Model.LineCount</span>
+            </button>
+            <button type="button"
+                    role="tab"
+                    class="od-modal-tab"
+                    aria-selected="false"
+                    data-order-detail-tab="history">
+                Lịch sử trạng thái <span class="od-tab-count">@Model.StatusHistory.Count</span>
+            </button>
+        </div>
+
+        <div class="od-modal-panel" data-order-detail-panel="lines">
+            @if (Model.Lines.Count == 0)
+            {
+                <div class="order-history-state" role="status">
+                    Phiếu chưa có dòng sản phẩm nào.
+                </div>
+            }
+            else
+            {
+                <div class="order-details-table-wrap">
+                    <table class="order-details-table od-lines-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 48px;">STT</th>
+                                <th style="min-width: 210px;">SẢN PHẨM / SKU</th>
+                                <th style="width: 85px;">ĐVT</th>
+                                <th class="col-num" style="width: 95px;">SỐ LƯỢNG</th>
+                                <th class="col-num" style="width: 120px;">ĐƠN GIÁ</th>
+                                @if (hasExpiryColumn)
+                                {
+                                    <th style="width: 115px;">NSX / HSD</th>
+                                }
+                                <th class="col-num" style="width: 130px;">THÀNH TIỀN</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for (var i = 0; i < Model.Lines.Count; i++)
+                            {
+                                var line = Model.Lines[i];
+                                <tr class="od-line-row" data-detail-id="@line.Id" data-product-id="@line.ProductId">
+                                    <td class="font-mono">@(i + 1)</td>
+                                    <td>
+                                        <div class="od-product-cell">
+                                            <span class="font-medium">@line.ProductName</span>
+                                            @if (!string.IsNullOrWhiteSpace(line.ProductSku))
+                                            {
+                                                <span class="od-product-sku font-mono">@line.ProductSku</span>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td>@(string.IsNullOrWhiteSpace(line.UnitName) ? "—" : line.UnitName)</td>
+                                    <td class="col-num font-mono"><strong>@line.Quantity.ToString("N0")</strong></td>
+                                    <td class="col-num font-mono">@line.UnitPrice.ToString("N0") ₫</td>
+                                    @if (hasExpiryColumn)
+                                    {
+                                        <td class="font-mono od-expiry-cell">
+                                            @if (line.ManufacturingDate.HasValue || line.ExpiryDate.HasValue)
+                                            {
+                                                if (line.ManufacturingDate.HasValue)
+                                                {
+                                                    <div><span class="od-date-tag">NSX:</span> @line.ManufacturingDate.Value.ToString("dd/MM/yyyy")</div>
+                                                }
+                                                if (line.ExpiryDate.HasValue)
+                                                {
+                                                    <div><span class="od-date-tag">HSD:</span> <strong>@line.ExpiryDate.Value.ToString("dd/MM/yyyy")</strong></div>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <span class="od-muted">—</span>
+                                            }
+                                        </td>
+                                    }
+                                    <td class="col-num font-mono"><strong>@line.LineTotal.ToString("N0") ₫</strong></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="order-summary-box od-detail-summary">
+                    <div class="order-summary-item">
+                        <span class="order-summary-label">Tổng số dòng</span>
+                        <span class="order-summary-value">@Model.LineCount</span>
+                    </div>
+                    <div class="order-summary-item">
+                        <span class="order-summary-label">Tổng số lượng</span>
+                        <span class="order-summary-value">@Model.TotalQuantity.ToString("N0")</span>
+                    </div>
+                    <div class="order-summary-item">
+                        <span class="order-summary-label">Tổng giá trị</span>
+                        <span class="order-summary-value">@Model.TotalAmount.ToString("N0") ₫</span>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="od-modal-panel" data-order-detail-panel="history" hidden>
+            @if (Model.StatusHistory.Count == 0)
+            {
+                <div class="order-history-state" role="status">
+                    Chưa có lịch sử thay đổi trạng thái nào cho phiếu này.
+                </div>
+            }
+            else
+            {
+                <div class="order-details-table-wrap" style="margin-bottom: 0;">
+                    <table class="order-details-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 145px;">THỜI ĐIỂM</th>
+                                <th style="min-width: 220px;">CHUYỂN TRẠNG THÁI</th>
+                                <th style="width: 170px;">NGƯỜI THỰC HIỆN</th>
+                                <th>LÝ DO</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model.StatusHistory)
+                            {
+                                var newBadge = FormatStatus(item.NewStatus);
+                                var actorName = string.IsNullOrWhiteSpace(item.ChangedByNavigation?.FullName)
+                                    ? (string.IsNullOrWhiteSpace(item.ChangedByNavigation?.Username)
+                                        ? $"User #{item.ChangedBy}"
+                                        : item.ChangedByNavigation.Username)
+                                    : item.ChangedByNavigation.FullName;
+                                <tr class="order-history-row" data-history-id="@item.Id" data-old-status="@item.OldStatus" data-new-status="@item.NewStatus">
+                                    <td class="font-mono" style="white-space: nowrap;" title="@item.ChangedAt.ToString("dd/MM/yyyy HH:mm:ss")">@item.ChangedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                                    <td>
+                                        <div class="status-transition">
+                                            @if (!string.IsNullOrWhiteSpace(item.OldStatus))
+                                            {
+                                                var oldBadge = FormatStatus(item.OldStatus);
+                                                <span class="status-badge @oldBadge.CssClass">@oldBadge.Label</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="status-origin-label">Khởi tạo</span>
+                                            }
+                                            <i class="fa-solid fa-arrow-right status-transition-arrow" aria-hidden="true"></i>
+                                            <span class="status-badge @newBadge.CssClass">@newBadge.Label</span>
+                                        </div>
+                                    </td>
+                                    <td class="font-medium">@actorName</td>
+                                    <td class="order-history-reason">@(string.IsNullOrWhiteSpace(item.Reason) ? "—" : item.Reason)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="modal-footer od-detail-footer">
+        <div class="od-detail-footer-left">
+            <button type="button" class="btn btn-secondary" data-close-order-detail="true">Đóng</button>
+        </div>
+
+        <div class="od-detail-footer-actions">
+            @if (isDraft)
+            {
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-detail-action="add-details"
+                        data-order-id="@Model.Id"
+                        data-order-code="@Model.Code"
+                        data-is-import="@(Model.IsImport ? "true" : "false")">
+                    <i class="fa-solid fa-list-check" aria-hidden="true"></i> Thêm / sửa chi tiết
+                </button>
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-detail-action="edit-draft"
+                        data-order-id="@Model.Id"
+                        data-order-kind="@Model.OrderKind">
+                    <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Sửa phiếu nháp
+                </button>
+                @if (Model.CanDelete)
+                {
+                    <button type="button"
+                            class="btn btn-danger-outline"
+                            data-detail-action="delete-draft"
+                            data-order-id="@Model.Id"
+                            data-order-code="@Model.Code"
+                            data-order-kind="@Model.OrderKind">
+                        <i class="fa-solid fa-trash-can" aria-hidden="true"></i> Xóa phiếu nháp
+                    </button>
+                }
+                @if (Model.LineCount > 0)
+                {
+                    <form asp-controller="@Model.ControllerName"
+                          asp-action="Submit"
+                          asp-route-id="@Model.Id"
+                          method="post"
+                          class="inline-action-form"
+                          data-code="@Model.Code"
+                          data-line-count="@Model.LineCount"
+                          onsubmit="return confirmSubmitOrder(this.dataset.code, Number(this.dataset.lineCount))">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-success">
+                            <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Gửi duyệt
+                        </button>
+                    </form>
+                }
+            }
+            else if (isPending && Model.CanManage)
+            {
+                <button type="button"
+                        class="btn btn-danger-outline"
+                        data-detail-action="reject"
+                        data-order-id="@Model.Id"
+                        data-order-code="@Model.Code">
+                    <i class="fa-solid fa-circle-xmark" aria-hidden="true"></i> Từ chối phiếu
+                </button>
+                <form asp-controller="@Model.ControllerName"
+                      asp-action="Approve"
+                      asp-route-id="@Model.Id"
+                      method="post"
+                      class="inline-action-form"
+                      data-code="@Model.Code"
+                      data-is-import="@(Model.IsImport ? "true" : "false")"
+                      onsubmit="return confirmApproveOrder(this.dataset.code, this.dataset.isImport === 'true')">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-success">
+                        <i class="fa-solid fa-check-double" aria-hidden="true"></i> Duyệt phiếu
+                    </button>
+                </form>
+            }
+            else if (isRejected && Model.CanReopen)
+            {
+                <form asp-controller="@Model.ControllerName"
+                      asp-action="Reopen"
+                      asp-route-id="@Model.Id"
+                      method="post"
+                      class="inline-action-form"
+                      data-code="@Model.Code"
+                      onsubmit="return confirmReopenOrder(this.dataset.code)">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Mở lại về Nháp
+                    </button>
+                </form>
+            }
+            else if (isApproved)
+            {
+                @if (Model.CanManage)
+                {
+                    <button type="button"
+                            class="btn btn-danger-outline"
+                            data-detail-action="cancel"
+                            data-order-id="@Model.Id"
+                            data-order-code="@Model.Code">
+                        <i class="fa-solid fa-ban" aria-hidden="true"></i> Hủy phiếu
+                    </button>
+                }
+                @if (Model.CanCopy)
+                {
+                    <form asp-controller="@Model.ControllerName"
+                          asp-action="Copy"
+                          asp-route-id="@Model.Id"
+                          method="post"
+                          class="inline-action-form"
+                          data-code="@Model.Code"
+                          onsubmit="return confirm('Sao chép phiếu ' + this.dataset.code + ' thành phiếu Nháp mới?')">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fa-regular fa-copy" aria-hidden="true"></i> Sao chép thành Nháp
+                        </button>
+                    </form>
+                }
+            }
+            else if (Model.CanCopy)
+            {
+                <form asp-controller="@Model.ControllerName"
+                      asp-action="Copy"
+                      asp-route-id="@Model.Id"
+                      method="post"
+                      class="inline-action-form"
+                      data-code="@Model.Code"
+                      onsubmit="return confirm('Sao chép phiếu ' + this.dataset.code + ' thành phiếu Nháp mới?')">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fa-regular fa-copy" aria-hidden="true"></i> Sao chép thành Nháp
+                    </button>
+                </form>
+            }
+        </div>
+    </div>
+</div>

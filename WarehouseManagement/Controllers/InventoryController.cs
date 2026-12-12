@@ -33,6 +33,61 @@ public class InventoryController(ExpiryAlertService alerts, InventoryService inv
     }
 
     [HttpGet]
+    public async Task<IActionResult> Movements(int? productId = null)
+    {
+        Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        var hasInvalidProductId = HasFilterBindingError("productId");
+        if (hasInvalidProductId || productId is null or <= 0)
+            return BadRequest(new { message = InventoryService.InvalidFilterMessage });
+
+        var product = await inventory.GetProductStockAsync(productId.Value);
+        if (product is null)
+            return NotFound(new { message = "Không tìm thấy thông tin tồn kho của sản phẩm." });
+
+        var movements = await inventory.GetStockMovementsAsync(productId.Value);
+        var isActive = string.Equals(product.ProductStatus?.Trim(), "ACTIVE", StringComparison.OrdinalIgnoreCase);
+        var isLowStock = InventoryService.IsLowStockAlert(product.Quantity, product.MinimumStock, product.ProductStatus);
+        var (statusKey, statusLabel) = !isActive
+            ? ("inactive", "Ngừng bán")
+            : isLowStock
+                ? (
+                    InventoryService.LowStockLevelKey(InventoryService.ClassifyLowStockLevel(product.Quantity, product.MinimumStock)),
+                    InventoryService.LowStockLevelDisplayName(InventoryService.ClassifyLowStockLevel(product.Quantity, product.MinimumStock))
+                )
+                : ("ok", "Đủ tồn");
+
+        return Json(new
+        {
+            product = new
+            {
+                id = product.ProductId,
+                sku = product.Sku,
+                name = product.ProductName,
+                categoryName = product.CategoryName,
+                unitName = product.UnitName,
+                quantity = product.Quantity,
+                minimumStock = product.MinimumStock,
+                statusKey,
+                statusLabel
+            },
+            movements = movements.Select(m => new
+            {
+                id = m.Id,
+                timestamp = InventoryService.FormatGmt7Timestamp(m.CreatedAt),
+                type = m.Type,
+                typeLabel = InventoryService.MovementTypeDisplayName(m.Type),
+                referenceType = m.ReferenceType,
+                referenceLabel = InventoryService.ReferenceTypeDisplayName(m.ReferenceType),
+                referenceId = m.ReferenceId,
+                quantity = m.Quantity,
+                quantityBefore = m.QuantityBefore,
+                quantityAfter = m.QuantityAfter,
+                createdByName = string.IsNullOrWhiteSpace(m.CreatedByName) ? "—" : m.CreatedByName
+            })
+        });
+    }
+
+    [HttpGet]
     [Authorize(Roles = "ADMIN,MANAGER")]
     public async Task<IActionResult> Export(
         [FromServices] ExportService exports,

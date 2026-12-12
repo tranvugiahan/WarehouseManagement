@@ -1,8 +1,8 @@
 @model WarehouseManagement.Models.UserPageViewModel
 <div id="deactivateUserModal" class="modal-overlay"><div class="modal-container">
-<div class="modal-header"><h3>Vô hiệu hóa tài khoản</h3><button type="button" class="modal-close" onclick="closeModal('deactivateUserModal')">&times;</button></div>
+<div class="modal-header"><h3>Vô hiệu hóa tài khoản</h3><button type="button" class="modal-close" aria-label="Đóng" onclick="closeModal('deactivateUserModal')">&times;</button></div>
 <form asp-controller="User" asp-action="Deactivate" method="post"><input id="deactivateUserId" name="id" type="hidden" />
 <div class="modal-body"><p>Bạn có chắc chắn muốn vô hiệu hóa <strong id="deactivateFullName"></strong> (<span id="deactivateUsername"></span>)?</p>
-<p>Tài khoản bị vô hiệu hóa sẽ bị thu hồi phiên đăng nhập.</p></div><div class="modal-footer">
+<p>Phiên đăng nhập hiện tại sẽ kết thúc. Tài khoản chỉ có thể đăng nhập lại sau khi được kích hoạt.</p></div><div class="modal-footer">
 <button type="button" class="btn btn-secondary" onclick="closeModal('deactivateUserModal')">Hủy</button>
 <button type="submit" class="btn btn-primary">Xác nhận vô hiệu hóa</button></div></form></div></div>

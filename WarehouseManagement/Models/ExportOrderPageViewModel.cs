@@ -42,6 +42,8 @@ public sealed class ExportOrderPageViewModel
     public string? FailedOrderCode { get; set; }
     public string? DetailsError { get; set; }
     public List<AddExportDetailRequest> FailedDetails { get; set; } = [];
+    public CreateExportOrderRequest? FailedCreateOrder { get; set; }
+    public string? CreateOrderError { get; set; }
     public OrderStatusHistoryViewModel? StatusHistory { get; set; }
 
     public int? GetAvailableStock(Product product) =>

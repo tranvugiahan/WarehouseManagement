@@ -41,6 +41,8 @@ public sealed class ImportOrderPageViewModel
     public int? FailedOrderId { get; set; }
     public string? DetailsError { get; set; }
     public List<AddImportDetailRequest> FailedDetails { get; set; } = [];
+    public CreateImportOrderRequest? FailedCreateOrder { get; set; }
+    public string? CreateOrderError { get; set; }
     public OrderStatusHistoryViewModel? StatusHistory { get; set; }
 
     public ImportOrderDraftInfo? GetDraftInfo(int orderId) =>

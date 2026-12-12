@@ -313,7 +313,7 @@ public sealed class ExportService(
         var spec = new ExportDocumentSpec(
             FileBaseName: $"bien-dong-ton-{SanitizeFileSlug(sku)}",
             Title: $"Lịch sử biến động tồn kho — {sku}",
-            Subtitle: $"Thẻ kho chi tiết sản phẩm {productName} (dữ liệu append-only, múi giờ GMT+7)",
+            Subtitle: $"Thẻ kho của {productName} · Lịch sử chỉ xem · GMT+7",
             GeneratedAtGmt7: generatedAtGmt7,
             GeneratedBy: generatedBy,
             Filters:

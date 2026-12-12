@@ -2,6 +2,8 @@
 @{
     ViewData["Title"] = "Quản lý Phiếu nhập kho";
     var canExportReport = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
+    var canManageOrders = canExportReport;
+    var canReopenOrders = canManageOrders || User.IsInRole("EMPLOYEE");
     Dictionary<string, string?> BuildImportExportRoute(string format)
     {
         var route = new Dictionary<string, string?> { ["format"] = format };
@@ -52,8 +54,8 @@
     </div>
 </div>
 
-@if (TempData["SuccessMessage"] is string success) { <p role="status" style="margin-bottom: 12px; color: #15803d; font-weight: 500;">@success</p> }
-@if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger" style="margin-bottom: 12px; color: #dc2626; font-weight: 500;">@error</p> }
+@if (TempData["SuccessMessage"] is string success) { <p role="status" class="order-feedback-banner is-success">@success</p> }
+@if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger order-feedback-banner is-error">@error</p> }
 @if (!string.IsNullOrWhiteSpace(Model.FilterError)) { <p role="alert" class="form-error" style="margin-bottom: 12px;">@Model.FilterError</p> }
 
 <div class="card toolbar-card">
@@ -130,7 +132,9 @@
                         <td>@lineCount dòng</td>
                         <td><strong>@order.TotalQuantity.ToString("N0")</strong></td>
                         <td><strong>@order.TotalAmount.ToString("N0") ₫</strong></td>
-                        <td><span class="status-badge @statusClass">@statusText</span></td>
+                        <td>
+                            <span class="status-badge @statusClass" title="@(status == "REJECTED" && !string.IsNullOrWhiteSpace(draftInfo?.RejectionReason) ? $"Lý do từ chối: {draftInfo.RejectionReason}" : null)">@statusText</span>
+                        </td>
                         <td class="text-right">
                             @if (status == "DRAFT")
                             {
@@ -152,6 +156,33 @@
                                         <i class="fa-solid fa-trash-can" style="color:#ef4444;"></i>
                                     </button>
                                 }
+                            }
+                            @if (status == "PENDING" && canManageOrders)
+                            {
+                                <form asp-controller="ImportOrder" asp-action="Approve" asp-route-id="@order.Id" method="post" class="inline-action-form" data-code="@order.Code" onsubmit="return confirmApproveOrder(this.dataset.code, true)">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn-action approve" title="Duyệt phiếu nhập" aria-label="Duyệt phiếu @order.Code">
+                                        <i class="fa-solid fa-circle-check" style="color:#16a34a;"></i>
+                                    </button>
+                                </form>
+                                <button type="button" class="btn-action reject" title="Từ chối phiếu" aria-label="Từ chối phiếu @order.Code" onclick="openRejectOrderModal(this)">
+                                    <i class="fa-solid fa-circle-xmark" style="color:#dc2626;"></i>
+                                </button>
+                            }
+                            @if (status == "REJECTED" && canReopenOrders)
+                            {
+                                <form asp-controller="ImportOrder" asp-action="Reopen" asp-route-id="@order.Id" method="post" class="inline-action-form" data-code="@order.Code" onsubmit="return confirmReopenOrder(this.dataset.code)">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn-action reopen" title="Trả về Nháp" aria-label="Trả về Nháp @order.Code">
+                                        <i class="fa-solid fa-rotate-left" style="color:#2563eb;"></i>
+                                    </button>
+                                </form>
+                            }
+                            @if (status == "APPROVED" && canManageOrders)
+                            {
+                                <button type="button" class="btn-action cancel" title="Hủy phiếu" aria-label="Hủy phiếu @order.Code" onclick="openCancelOrderModal(this)">
+                                    <i class="fa-solid fa-ban" style="color:#dc2626;"></i>
+                                </button>
                             }
                             <a asp-controller="ImportOrder" asp-action="StatusHistory" asp-route-id="@order.Id" class="btn-action" title="Xem lịch sử trạng thái" aria-label="Lịch sử trạng thái @order.Code">
                                 <i class="fa-solid fa-clock-rotate-left" style="color:#6366f1;"></i>
@@ -230,6 +261,15 @@
 
 @await Html.PartialAsync("~/Views/ImportOrder/Partials/_AddImportDetailsModal.cshtml")
 @await Html.PartialAsync("~/Views/Shared/_OrderStatusHistoryModal.cshtml", Model.StatusHistory)
+@if (canManageOrders)
+{
+    @await Html.PartialAsync("~/Views/Shared/_OrderActionModals.cshtml", new WarehouseManagement.Models.OrderActionModalsViewModel
+    {
+        ControllerName = "ImportOrder",
+        OrderTypeLabel = "phiếu nhập",
+        CancelWarning = "Hủy phiếu nhập sẽ chuyển trạng thái sang Đã hủy và hoàn tác giảm tồn kho tương ứng. Thao tác sẽ bị chặn nếu làm tồn kho âm."
+    })
+}
 
 <!-- MODAL SỬA PHIẾU NHẬP NHÁP (UI-07) -->
 <div id="editImportModal" class="modal-overlay">

@@ -434,3 +434,27 @@ a.btn-action {
 .order-code-link:hover {
     text-decoration: underline;
 }
+
+.btn-danger {
+    background-color: #dc2626;
+    color: #ffffff;
+}
+
+.btn-danger:hover {
+    background-color: #b91c1c;
+    box-shadow: 0 4px 12px rgba(220, 38, 38, 0.2);
+}
+
+.order-action-note {
+    font-size: 13.5px;
+    color: #475569;
+    margin: 0 0 12px;
+    line-height: 1.5;
+}
+
+.order-reason-textarea {
+    width: 100%;
+    min-height: 96px;
+    resize: vertical;
+    line-height: 1.45;
+}

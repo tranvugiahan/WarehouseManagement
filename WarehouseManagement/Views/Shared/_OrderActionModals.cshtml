@@ -1,0 +1,108 @@
+@model WarehouseManagement.Models.OrderActionModalsViewModel
+@using System.Text.Json
+@using WarehouseManagement.Models
+@{
+    FailedOrderActionState? failedAction = Model.FailedAction;
+    if (failedAction is null && TempData["FailedOrderAction"] is string rawFailedAction && !string.IsNullOrWhiteSpace(rawFailedAction))
+    {
+        try
+        {
+            failedAction = JsonSerializer.Deserialize<FailedOrderActionState>(
+                rawFailedAction,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        }
+        catch (JsonException)
+        {
+            failedAction = null;
+        }
+    }
+}
+
+@if (failedAction is not null)
+{
+    <script type="application/json" id="restoreOrderAction">@Json.Serialize(failedAction)</script>
+}
+
+<!-- MODAL TỪ CHỐI PHIẾU (BL18-07 / FR5.3, BR-07) -->
+<div id="orderRejectModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 520px;">
+        <div class="modal-header">
+            <h3>Từ chối @Model.OrderTypeLabel <span id="orderRejectCodeLabel" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" aria-label="Đóng" onclick="closeDraftModal('orderRejectModal')">&times;</button>
+        </div>
+        <form id="orderRejectForm"
+              asp-controller="@Model.ControllerName"
+              asp-action="Reject"
+              method="post"
+              novalidate
+              onsubmit="return validateOrderReasonForm('reject')">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="orderRejectId" name="id" value="" />
+            <div class="modal-body">
+                <div id="orderRejectServerError" class="order-server-error text-danger" role="alert"></div>
+                <p class="order-action-note">
+                    Từ chối phiếu <strong id="orderRejectBodyCodeLabel" class="font-mono"></strong> sẽ chuyển trạng thái sang <strong>Bị từ chối</strong> để người lập có thể trả về Nháp và chỉnh sửa.
+                </p>
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" for="orderRejectReason">Lý do từ chối <span class="required">*</span></label>
+                    <textarea id="orderRejectReason"
+                              name="reason"
+                              class="form-input order-reason-textarea"
+                              rows="4"
+                              maxlength="500"
+                              placeholder="Nhập lý do từ chối phiếu (bắt buộc, tối đa 500 ký tự)..."
+                              oninput="validateOrderReasonField('reject')"></textarea>
+                    <span class="validation-error" id="err-orderRejectReason" role="alert"></span>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('orderRejectModal')">Đóng</button>
+                <button type="submit" class="btn btn-danger" id="confirmOrderRejectBtn">
+                    <i class="fa-solid fa-xmark" aria-hidden="true"></i> Xác nhận từ chối
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL HỦY PHIẾU ĐÃ DUYỆT (BL19-06 / FR5.6, BR-08) -->
+<div id="orderCancelModal" class="modal-overlay">
+    <div class="modal-container" style="max-width: 520px;">
+        <div class="modal-header">
+            <h3>Xác nhận hủy @Model.OrderTypeLabel <span id="orderCancelCodeLabel" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" aria-label="Đóng" onclick="closeDraftModal('orderCancelModal')">&times;</button>
+        </div>
+        <form id="orderCancelForm"
+              asp-controller="@Model.ControllerName"
+              asp-action="Cancel"
+              method="post"
+              novalidate
+              onsubmit="return validateOrderReasonForm('cancel')">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="orderCancelId" name="id" value="" />
+            <div class="modal-body">
+                <div id="orderCancelServerError" class="order-server-error text-danger" role="alert"></div>
+                <p class="order-action-note">
+                    Bạn có chắc chắn muốn hủy phiếu <strong id="orderCancelBodyCodeLabel" class="font-mono"></strong>? @Model.CancelWarning
+                </p>
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" for="orderCancelReason">Lý do hủy phiếu <span class="required">*</span></label>
+                    <textarea id="orderCancelReason"
+                              name="reason"
+                              class="form-input order-reason-textarea"
+                              rows="4"
+                              maxlength="500"
+                              placeholder="Nhập lý do hủy phiếu (bắt buộc, tối đa 500 ký tự)..."
+                              oninput="validateOrderReasonField('cancel')"></textarea>
+                    <span class="validation-error" id="err-orderCancelReason" role="alert"></span>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('orderCancelModal')">Đóng</button>
+                <button type="submit" class="btn btn-danger" id="confirmOrderCancelBtn">
+                    <i class="fa-solid fa-ban" aria-hidden="true"></i> Xác nhận hủy phiếu
+                </button>
+            </div>
+        </form>
+    </div>
+</div>

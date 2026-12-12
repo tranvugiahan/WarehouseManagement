@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WarehouseManagement.Models;
@@ -213,13 +214,21 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
         if (result == CancelOrderResult.Forbidden) return Forbid();
         if (result == CancelOrderResult.NotFound) return NotFound();
         if (result == CancelOrderResult.InvalidReason) return BadRequest("Lý do hủy là bắt buộc và không quá 500 ký tự.");
-        TempData[result == CancelOrderResult.Cancelled ? "SuccessMessage" : "ErrorMessage"] = result switch
+        var header = await orders.GetOrderHeaderAsync(id, isImport: true);
+        var orderLabel = string.IsNullOrWhiteSpace(header?.Code) ? $"#{id}" : header.Code;
+        var message = result switch
         {
-            CancelOrderResult.Cancelled => "Đã hủy phiếu nhập và hoàn tác tồn kho.",
-            CancelOrderResult.NotApproved => "Chỉ phiếu Đã duyệt mới được hủy.",
-            CancelOrderResult.InsufficientStock => "Không thể hủy vì tồn kho sau hoàn tác sẽ âm.",
-            _ => "Không tìm thấy tồn kho cho sản phẩm trong phiếu."
+            CancelOrderResult.Cancelled => $"Đã hủy phiếu nhập {orderLabel} và hoàn tác tồn kho.",
+            CancelOrderResult.NotApproved => $"Chỉ phiếu Đã duyệt mới được hủy ({orderLabel}).",
+            CancelOrderResult.InsufficientStock => $"Không thể hủy phiếu nhập {orderLabel} vì tồn kho sau hoàn tác sẽ âm.",
+            _ => $"Không tìm thấy tồn kho cho sản phẩm trong phiếu nhập {orderLabel}."
         };
+        TempData[result == CancelOrderResult.Cancelled ? "SuccessMessage" : "ErrorMessage"] = message;
+        if (result != CancelOrderResult.Cancelled)
+        {
+            TempData["FailedOrderAction"] = JsonSerializer.Serialize(new FailedOrderActionState(
+                "cancel", id, orderLabel, reason ?? string.Empty, message));
+        }
         return RedirectToAction(nameof(Index));
     }
 
@@ -232,8 +241,17 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
         if (result == RejectOrderResult.Forbidden) return Forbid();
         if (result == RejectOrderResult.NotFound) return NotFound();
         if (result == RejectOrderResult.InvalidReason) return BadRequest("Lý do từ chối là bắt buộc và không quá 500 ký tự.");
-        TempData[result == RejectOrderResult.Rejected ? "SuccessMessage" : "ErrorMessage"] =
-            result == RejectOrderResult.Rejected ? "Đã từ chối phiếu nhập." : "Chỉ phiếu Chờ duyệt mới được từ chối.";
+        var header = await orders.GetOrderHeaderAsync(id, isImport: true);
+        var orderLabel = string.IsNullOrWhiteSpace(header?.Code) ? $"#{id}" : header.Code;
+        var message = result == RejectOrderResult.Rejected
+            ? $"Đã từ chối phiếu nhập {orderLabel}."
+            : $"Chỉ phiếu Chờ duyệt mới được từ chối ({orderLabel}).";
+        TempData[result == RejectOrderResult.Rejected ? "SuccessMessage" : "ErrorMessage"] = message;
+        if (result != RejectOrderResult.Rejected)
+        {
+            TempData["FailedOrderAction"] = JsonSerializer.Serialize(new FailedOrderActionState(
+                "reject", id, orderLabel, reason ?? string.Empty, message));
+        }
         return RedirectToAction(nameof(Index));
     }
 
@@ -245,8 +263,12 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
         var result = await orders.ReopenAsync(id, User, true);
         if (result == ReopenOrderResult.Forbidden) return Forbid();
         if (result == ReopenOrderResult.NotFound) return NotFound();
+        var header = await orders.GetOrderHeaderAsync(id, isImport: true);
+        var orderLabel = string.IsNullOrWhiteSpace(header?.Code) ? $"#{id}" : header.Code;
         TempData[result == ReopenOrderResult.Reopened ? "SuccessMessage" : "ErrorMessage"] =
-            result == ReopenOrderResult.Reopened ? "Đã trả phiếu nhập về Nháp." : "Chỉ phiếu Bị từ chối mới được trả về Nháp.";
+            result == ReopenOrderResult.Reopened
+                ? $"Đã trả phiếu nhập {orderLabel} về Nháp."
+                : $"Chỉ phiếu Bị từ chối mới được trả về Nháp ({orderLabel}).";
         return RedirectToAction(nameof(Index));
     }
 
@@ -258,11 +280,13 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
         var result = await orders.ApproveAsync(id, User, true);
         if (result == ApproveOrderResult.Forbidden) return Forbid();
         if (result == ApproveOrderResult.NotFound) return NotFound();
+        var header = await orders.GetOrderHeaderAsync(id, isImport: true);
+        var orderLabel = string.IsNullOrWhiteSpace(header?.Code) ? $"#{id}" : header.Code;
         TempData[result == ApproveOrderResult.Approved ? "SuccessMessage" : "ErrorMessage"] = result switch
         {
-            ApproveOrderResult.Approved => "Đã duyệt phiếu nhập.",
-            ApproveOrderResult.NotPending => "Chỉ phiếu Chờ duyệt mới được duyệt.",
-            _ => "Không thể cập nhật tồn kho cho phiếu nhập."
+            ApproveOrderResult.Approved => $"Đã duyệt phiếu nhập {orderLabel}.",
+            ApproveOrderResult.NotPending => $"Chỉ phiếu Chờ duyệt mới được duyệt ({orderLabel}).",
+            _ => $"Không thể cập nhật tồn kho cho phiếu nhập {orderLabel}. Phiếu vẫn giữ trạng thái Chờ duyệt."
         };
         return RedirectToAction(nameof(Index));
     }

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WarehouseManagement.Models;
@@ -159,14 +160,22 @@ public class ExportOrderController(OrderService orders, ProductService products)
         if (result == CancelOrderResult.Forbidden) return Forbid();
         if (result == CancelOrderResult.NotFound) return NotFound();
         if (result == CancelOrderResult.InvalidReason) return BadRequest("Lý do hủy là bắt buộc và không quá 500 ký tự.");
-        TempData[result == CancelOrderResult.Cancelled ? "SuccessMessage" : "ErrorMessage"] = result switch
+        var (isDamaged, code) = await GetOrderScreenInfoAsync(id);
+        var orderLabel = string.IsNullOrWhiteSpace(code) ? $"#{id}" : code;
+        var message = result switch
         {
-            CancelOrderResult.Cancelled => "Đã hủy phiếu xuất và hoàn tác tồn kho.",
-            CancelOrderResult.NotApproved => "Chỉ phiếu Đã duyệt mới được hủy.",
-            CancelOrderResult.InsufficientStock => "Không thể hủy vì tồn kho sau hoàn tác sẽ âm.",
-            _ => "Không tìm thấy tồn kho cho sản phẩm trong phiếu."
+            CancelOrderResult.Cancelled => $"Đã hủy phiếu xuất {orderLabel} và hoàn tác tồn kho.",
+            CancelOrderResult.NotApproved => $"Chỉ phiếu Đã duyệt mới được hủy ({orderLabel}).",
+            CancelOrderResult.InsufficientStock => $"Không thể hủy phiếu xuất {orderLabel} vì tồn kho sau hoàn tác sẽ âm.",
+            _ => $"Không tìm thấy tồn kho cho sản phẩm trong phiếu xuất {orderLabel}."
         };
-        return await RedirectToOrderScreenAsync(id);
+        TempData[result == CancelOrderResult.Cancelled ? "SuccessMessage" : "ErrorMessage"] = message;
+        if (result != CancelOrderResult.Cancelled)
+        {
+            TempData["FailedOrderAction"] = JsonSerializer.Serialize(new FailedOrderActionState(
+                "cancel", id, orderLabel, reason ?? string.Empty, message));
+        }
+        return RedirectToAction(isDamaged ? nameof(Damaged) : nameof(Index));
     }
 
     [HttpPost]
@@ -178,9 +187,18 @@ public class ExportOrderController(OrderService orders, ProductService products)
         if (result == RejectOrderResult.Forbidden) return Forbid();
         if (result == RejectOrderResult.NotFound) return NotFound();
         if (result == RejectOrderResult.InvalidReason) return BadRequest("Lý do từ chối là bắt buộc và không quá 500 ký tự.");
-        TempData[result == RejectOrderResult.Rejected ? "SuccessMessage" : "ErrorMessage"] =
-            result == RejectOrderResult.Rejected ? "Đã từ chối phiếu xuất." : "Chỉ phiếu Chờ duyệt mới được từ chối.";
-        return await RedirectToOrderScreenAsync(id);
+        var (isDamaged, code) = await GetOrderScreenInfoAsync(id);
+        var orderLabel = string.IsNullOrWhiteSpace(code) ? $"#{id}" : code;
+        var message = result == RejectOrderResult.Rejected
+            ? $"Đã từ chối phiếu xuất {orderLabel}."
+            : $"Chỉ phiếu Chờ duyệt mới được từ chối ({orderLabel}).";
+        TempData[result == RejectOrderResult.Rejected ? "SuccessMessage" : "ErrorMessage"] = message;
+        if (result != RejectOrderResult.Rejected)
+        {
+            TempData["FailedOrderAction"] = JsonSerializer.Serialize(new FailedOrderActionState(
+                "reject", id, orderLabel, reason ?? string.Empty, message));
+        }
+        return RedirectToAction(isDamaged ? nameof(Damaged) : nameof(Index));
     }
 
     [HttpPost]
@@ -191,9 +209,13 @@ public class ExportOrderController(OrderService orders, ProductService products)
         var result = await orders.ReopenAsync(id, User, false);
         if (result == ReopenOrderResult.Forbidden) return Forbid();
         if (result == ReopenOrderResult.NotFound) return NotFound();
+        var (isDamaged, code) = await GetOrderScreenInfoAsync(id);
+        var orderLabel = string.IsNullOrWhiteSpace(code) ? $"#{id}" : code;
         TempData[result == ReopenOrderResult.Reopened ? "SuccessMessage" : "ErrorMessage"] =
-            result == ReopenOrderResult.Reopened ? "Đã trả phiếu xuất về Nháp." : "Chỉ phiếu Bị từ chối mới được trả về Nháp.";
-        return await RedirectToOrderScreenAsync(id);
+            result == ReopenOrderResult.Reopened
+                ? $"Đã trả phiếu xuất {orderLabel} về Nháp."
+                : $"Chỉ phiếu Bị từ chối mới được trả về Nháp ({orderLabel}).";
+        return RedirectToAction(isDamaged ? nameof(Damaged) : nameof(Index));
     }
 
     [HttpPost]

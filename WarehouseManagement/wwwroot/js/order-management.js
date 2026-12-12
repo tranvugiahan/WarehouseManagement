@@ -630,8 +630,109 @@ function confirmSubmitOrder(code, lineCount) {
     return confirm('Gửi duyệt phiếu ' + code + '? Sau khi gửi, phiếu sẽ chuyển sang trạng thái Chờ duyệt.');
 }
 
-function confirmApproveOrder(code) {
+function confirmApproveOrder(code, isImport) {
+    if (isImport) {
+        return confirm('Duyệt phiếu nhập ' + code + '? Hệ thống sẽ cập nhật tăng tồn kho theo chi tiết phiếu.');
+    }
     return confirm('Duyệt phiếu xuất ' + code + '? Hệ thống sẽ kiểm tra lại tồn kho khả dụng và trừ tồn kho nếu đủ.');
+}
+
+function confirmReopenOrder(code) {
+    return confirm('Trả phiếu ' + code + ' về trạng thái Nháp để chỉnh sửa và gửi duyệt lại?');
+}
+
+const ORDER_REASON_MODAL_CONFIGS = {
+    reject: {
+        modalId: 'orderRejectModal',
+        formId: 'orderRejectForm',
+        idFieldId: 'orderRejectId',
+        codeLabelId: 'orderRejectCodeLabel',
+        bodyCodeLabelId: 'orderRejectBodyCodeLabel',
+        reasonInputId: 'orderRejectReason',
+        errorId: 'err-orderRejectReason',
+        serverErrorId: 'orderRejectServerError',
+        requiredMessage: 'Vui lòng nhập lý do từ chối.',
+        maxLengthMessage: 'Lý do từ chối không được vượt quá 500 ký tự.'
+    },
+    cancel: {
+        modalId: 'orderCancelModal',
+        formId: 'orderCancelForm',
+        idFieldId: 'orderCancelId',
+        codeLabelId: 'orderCancelCodeLabel',
+        bodyCodeLabelId: 'orderCancelBodyCodeLabel',
+        reasonInputId: 'orderCancelReason',
+        errorId: 'err-orderCancelReason',
+        serverErrorId: 'orderCancelServerError',
+        requiredMessage: 'Vui lòng nhập lý do hủy phiếu.',
+        maxLengthMessage: 'Lý do hủy không được vượt quá 500 ký tự.'
+    }
+};
+
+function openOrderReasonModal(kind, orderId, orderCode, preservedReason, serverErrorMessage) {
+    const cfg = ORDER_REASON_MODAL_CONFIGS[kind];
+    if (!cfg) return;
+    const modal = document.getElementById(cfg.modalId);
+    const form = document.getElementById(cfg.formId);
+    if (!modal || !form) return;
+
+    clearOrderFormErrors(form);
+
+    const idField = document.getElementById(cfg.idFieldId);
+    const codeLabel = document.getElementById(cfg.codeLabelId);
+    const bodyCodeLabel = document.getElementById(cfg.bodyCodeLabelId);
+    const reasonInput = document.getElementById(cfg.reasonInputId);
+    const serverError = document.getElementById(cfg.serverErrorId);
+
+    if (idField) idField.value = orderId ?? '';
+    if (codeLabel) codeLabel.textContent = orderCode || '';
+    if (bodyCodeLabel) bodyCodeLabel.textContent = orderCode || '';
+    if (reasonInput) reasonInput.value = preservedReason ?? '';
+    if (serverError) {
+        serverError.textContent = serverErrorMessage || '';
+        serverError.classList.toggle('show', Boolean(serverErrorMessage));
+    }
+
+    openDraftModal(cfg.modalId);
+}
+
+function openRejectOrderModal(button) {
+    const row = button?.closest('tr');
+    if (!row || row.dataset.status !== 'pending') return;
+    openOrderReasonModal('reject', row.dataset.id || '', row.dataset.code || '', '', '');
+}
+
+function openCancelOrderModal(button) {
+    const row = button?.closest('tr');
+    if (!row || row.dataset.status !== 'approved') return;
+    openOrderReasonModal('cancel', row.dataset.id || '', row.dataset.code || '', '', '');
+}
+
+function validateOrderReasonField(kind) {
+    const cfg = ORDER_REASON_MODAL_CONFIGS[kind];
+    if (!cfg) return true;
+    const input = document.getElementById(cfg.reasonInputId);
+    const err = document.getElementById(cfg.errorId);
+    if (!input) return true;
+
+    const trimmed = input.value.trim();
+    let message = '';
+    if (!trimmed) {
+        message = cfg.requiredMessage;
+    } else if (trimmed.length > 500) {
+        message = cfg.maxLengthMessage;
+    }
+    setOrderFieldError(input, err, message);
+    return !message;
+}
+
+function validateOrderReasonForm(kind) {
+    const cfg = ORDER_REASON_MODAL_CONFIGS[kind];
+    if (!cfg) return true;
+    const valid = validateOrderReasonField(kind);
+    if (!valid) {
+        document.getElementById(cfg.reasonInputId)?.focus();
+    }
+    return valid;
 }
 
 const ORDER_TABLE_CONFIGS = {
@@ -847,5 +948,20 @@ document.addEventListener('DOMContentLoaded', () => {
         recalculateOrderTotals(bodyId);
         if (!isImport) updateExportStockWarnings(bodyId);
         openDraftModal(isImport ? 'addImportDetailsModal' : 'addExportDetailsModal');
+    }
+
+    const restoreActionEl = document.getElementById('restoreOrderAction');
+    if (restoreActionEl) {
+        try {
+            const state = JSON.parse(restoreActionEl.textContent);
+            const action = typeof state?.action === 'string' ? state.action.toLowerCase() : '';
+            if (ORDER_REASON_MODAL_CONFIGS[action]) {
+                const matchingRow = document.querySelector('tr.order-row[data-id="' + String(state.orderId) + '"]');
+                const code = state.orderCode || matchingRow?.dataset.code || (state.orderId ? '#' + state.orderId : '');
+                openOrderReasonModal(action, state.orderId, code, state.reason ?? '', state.error ?? '');
+            }
+        } catch {
+            // Ignore malformed restoration payload
+        }
     }
 });

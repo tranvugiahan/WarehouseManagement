@@ -98,6 +98,16 @@
                     </a>
                 </li>
             }
+
+            @if (isAdmin)
+            {
+                <li>
+                    <a href="/AuditLog/Index">
+                        <i class="fa-solid fa-clock-rotate-left"></i>
+                        <span>Audit Log</span>
+                    </a>
+                </li>
+            }
         </ul>
     </div>
 </aside>

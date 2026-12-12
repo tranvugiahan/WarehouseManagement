@@ -38,6 +38,8 @@ builder.Services.AddScoped<ILoginSessionStore, LoginSessionStore>();
 builder.Services.AddScoped<LoginSessionService>();
 builder.Services.AddScoped<MvcCookieEvents>();
 builder.Services.AddScoped<LogoutService>();
+builder.Services.AddScoped<IAuditLogStore, AuditLogRepository>();
+builder.Services.AddScoped<AuditLogService>();
 
 var connectionString = builder.Configuration.GetConnectionString("WarehouseDb")
     ?? throw new InvalidOperationException("Chưa cấu hình ConnectionStrings:WarehouseDb.");

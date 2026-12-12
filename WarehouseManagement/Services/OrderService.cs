@@ -219,32 +219,32 @@ public sealed class OrderService(OrderRepository orders)
 
     public Task<DeleteOrderResult> DeleteDraftAsync(int id, ClaimsPrincipal user, bool isImport)
     {
-        if (!TryGetUser(user, out _)) return Task.FromResult(DeleteOrderResult.Forbidden);
+        if (!TryGetUser(user, out var userId)) return Task.FromResult(DeleteOrderResult.Forbidden);
         if (id <= 0) return Task.FromResult(DeleteOrderResult.NotFound);
-        return orders.DeleteDraftAsync(id, isImport, user.IsInRole("ADMIN") || user.IsInRole("MANAGER"));
+        return orders.DeleteDraftAsync(id, isImport, user.IsInRole("ADMIN") || user.IsInRole("MANAGER"), userId);
     }
 
     public Task<UpdateOrderResult> UpdateImportAsync(int id, UpdateImportOrderRequest request, ClaimsPrincipal user)
     {
-        if (!TryGetUser(user, out _)) return Task.FromResult(UpdateOrderResult.Forbidden);
+        if (!TryGetUser(user, out var userId)) return Task.FromResult(UpdateOrderResult.Forbidden);
         if (id <= 0) return Task.FromResult(UpdateOrderResult.NotFound);
         if (request.ImportDate is null || request.SupplierId <= 0 || request.Details is null ||
             request.Details.Any(d => d.Id <= 0 || d.Quantity <= 0 || d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m ||
                 (d.ExpiryDate.HasValue && d.ManufacturingDate.HasValue && d.ExpiryDate <= d.ManufacturingDate)) ||
             request.Details.Select(d => d.Id).Distinct().Count() != request.Details.Count)
             return Task.FromResult(UpdateOrderResult.Invalid);
-        return orders.UpdateImportAsync(id, request);
+        return orders.UpdateImportAsync(id, request, userId);
     }
 
     public Task<UpdateOrderResult> UpdateExportAsync(int id, UpdateExportOrderRequest request, ClaimsPrincipal user)
     {
-        if (!TryGetUser(user, out _)) return Task.FromResult(UpdateOrderResult.Forbidden);
+        if (!TryGetUser(user, out var userId)) return Task.FromResult(UpdateOrderResult.Forbidden);
         if (id <= 0) return Task.FromResult(UpdateOrderResult.NotFound);
         if (request.ExportDate is null || request.Details is null || request.Destination?.Length > 255 || request.Reason?.Length > 500 ||
             request.Details.Any(d => d.Id <= 0 || d.Quantity <= 0 || d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m) ||
             request.Details.Select(d => d.Id).Distinct().Count() != request.Details.Count)
             return Task.FromResult(UpdateOrderResult.Invalid);
-        return orders.UpdateExportAsync(id, request, user.IsInRole("ADMIN") || user.IsInRole("MANAGER"));
+        return orders.UpdateExportAsync(id, request, user.IsInRole("ADMIN") || user.IsInRole("MANAGER"), userId);
     }
 
     public Task<AddDetailsResult> AddImportDetailsAsync(int id, AddImportDetailsRequest request, ClaimsPrincipal user)

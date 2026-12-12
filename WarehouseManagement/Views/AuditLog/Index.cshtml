@@ -1,5 +1,332 @@
+@model WarehouseManagement.Models.AuditLogPageViewModel
 @{
     ViewData["Title"] = "Nhật ký hệ thống";
+    var today = Model.TodayGmt7;
+    var sevenDaysAgo = today.AddDays(-6);
+    var thirtyDaysAgo = today.AddDays(-29);
+    var startItem = Model.TotalCount == 0 ? 0 : ((Model.Page - 1) * Model.PageSize) + 1;
+    var endItem = Math.Min(Model.TotalCount, Model.Page * Model.PageSize);
+
+    Dictionary<string, string?> BuildRoute(int? page = null, DateOnly? fromDate = null, DateOnly? toDate = null, bool overrideDates = false)
+    {
+        var route = new Dictionary<string, string?>();
+        if (Model.Filter.UserId.HasValue) route["UserId"] = Model.Filter.UserId.Value.ToString();
+        if (!string.IsNullOrEmpty(Model.Filter.Module)) route["Module"] = Model.Filter.Module;
+        if (!string.IsNullOrEmpty(Model.Filter.Keyword)) route["Keyword"] = Model.Filter.Keyword;
+        var effectiveFrom = overrideDates ? fromDate : Model.Filter.FromDate;
+        var effectiveTo = overrideDates ? toDate : Model.Filter.ToDate;
+        if (effectiveFrom.HasValue) route["FromDate"] = effectiveFrom.Value.ToString("yyyy-MM-dd");
+        if (effectiveTo.HasValue) route["ToDate"] = effectiveTo.Value.ToString("yyyy-MM-dd");
+        if (Model.PageSize != 20) route["PageSize"] = Model.PageSize.ToString();
+        if (page is > 1) route["Page"] = page.Value.ToString();
+        return route;
+    }
+
+    var pageStart = Math.Max(1, Model.Page - 2);
+    var pageEnd = Math.Min(Model.TotalPages, Model.Page + 2);
 }
-<div class="page-header"><h1 class="page-title">Nhật ký hệ thống</h1></div>
-<div class="card"><div class="card-body"><p>Nhật ký hệ thống chưa được kết nối dữ liệu.</p></div></div>
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/audit-log.css" asp-append-version="true" />
+}
+
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Nhật ký hệ thống (Audit Log)</h1>
+        <p class="page-subtitle">Tra cứu các thao tác quan trọng: đăng nhập, nhập/xuất kho, phê duyệt, điều chỉnh tồn kho và quản lý tài khoản (GMT+7).</p>
+    </div>
+    <div class="page-actions">
+        <span class="audit-readonly-pill" title="Dữ liệu Audit Log chỉ cho phép xem và được bảo toàn lịch sử theo BR-17">
+            <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+            Chỉ đọc · Bảo toàn lịch sử
+        </span>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.FilterError))
+{
+    <div class="audit-alert-error" role="alert" id="auditServerError">
+        <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+        <span>@Model.FilterError</span>
+    </div>
+}
+
+<div class="card toolbar-card audit-filter-card">
+    <form asp-controller="AuditLog" asp-action="Index" method="get" id="auditFilterForm" class="audit-filter-form" novalidate>
+        <div class="audit-filter-grid">
+            <div class="audit-filter-field">
+                <label class="form-label" for="auditUserFilter">Người dùng</label>
+                <select id="auditUserFilter" name="UserId" class="form-select">
+                    <option value="">Tất cả người dùng</option>
+                    @foreach (var user in Model.Users)
+                    {
+                        var inactiveTag = user.Status != "ACTIVE" ? " — Ngừng hoạt động" : "";
+                        <option value="@user.Id" selected="@(Model.Filter.UserId == user.Id)">
+                            @user.FullName (@user.Username) [@user.Role]@inactiveTag
+                        </option>
+                    }
+                </select>
+            </div>
+
+            <div class="audit-filter-field">
+                <label class="form-label" for="auditModuleFilter">Module</label>
+                <select id="auditModuleFilter" name="Module" class="form-select">
+                    <option value="">Tất cả module</option>
+                    @foreach (var module in Model.Modules)
+                    {
+                        <option value="@module.Key" selected="@(string.Equals(Model.Filter.Module, module.Key, StringComparison.OrdinalIgnoreCase))">
+                            @module.Label
+                        </option>
+                    }
+                </select>
+            </div>
+
+            <div class="audit-filter-field">
+                <label class="form-label" for="auditFromDate">Từ ngày (GMT+7)</label>
+                <input type="date" id="auditFromDate" name="FromDate" class="form-input"
+                       value="@Model.Filter.FromDate?.ToString("yyyy-MM-dd")" />
+            </div>
+
+            <div class="audit-filter-field">
+                <label class="form-label" for="auditToDate">Đến ngày (GMT+7)</label>
+                <input type="date" id="auditToDate" name="ToDate" class="form-input"
+                       value="@Model.Filter.ToDate?.ToString("yyyy-MM-dd")" />
+            </div>
+
+            <div class="audit-filter-field audit-filter-keyword">
+                <label class="form-label" for="auditKeyword">Từ khóa</label>
+                <input type="text" id="auditKeyword" name="Keyword" class="form-input"
+                       placeholder="Tìm hành động, tài khoản, lý do, mã..."
+                       value="@Model.Filter.Keyword" />
+            </div>
+
+            <div class="audit-filter-field audit-filter-pagesize">
+                <label class="form-label" for="auditPageSize">Hiển thị</label>
+                <select id="auditPageSize" name="PageSize" class="form-select">
+                    <option value="10" selected="@(Model.PageSize == 10)">10 dòng / trang</option>
+                    <option value="20" selected="@(Model.PageSize == 20)">20 dòng / trang</option>
+                    <option value="50" selected="@(Model.PageSize == 50)">50 dòng / trang</option>
+                    <option value="100" selected="@(Model.PageSize == 100)">100 dòng / trang</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="audit-filter-footer">
+            <div class="audit-quick-ranges" aria-label="Chọn nhanh khoảng thời gian theo GMT+7">
+                <span class="audit-quick-label">Chọn nhanh:</span>
+                <a asp-controller="AuditLog" asp-action="Index" asp-all-route-data="BuildRoute(page: 1, fromDate: today, toDate: today, overrideDates: true)"
+                   class="audit-quick-chip @(Model.Filter.FromDate == today && Model.Filter.ToDate == today ? "active" : "")">Hôm nay</a>
+                <a asp-controller="AuditLog" asp-action="Index" asp-all-route-data="BuildRoute(page: 1, fromDate: sevenDaysAgo, toDate: today, overrideDates: true)"
+                   class="audit-quick-chip @(Model.Filter.FromDate == sevenDaysAgo && Model.Filter.ToDate == today ? "active" : "")">7 ngày qua</a>
+                <a asp-controller="AuditLog" asp-action="Index" asp-all-route-data="BuildRoute(page: 1, fromDate: thirtyDaysAgo, toDate: today, overrideDates: true)"
+                   class="audit-quick-chip @(Model.Filter.FromDate == thirtyDaysAgo && Model.Filter.ToDate == today ? "active" : "")">30 ngày qua</a>
+            </div>
+
+            <div class="audit-filter-actions">
+                <span class="validation-error" id="auditClientDateError" role="alert"></span>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Tra cứu
+                </button>
+                @if (Model.HasActiveFilters)
+                {
+                    <a asp-controller="AuditLog" asp-action="Index" class="btn btn-secondary">
+                        <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Đặt lại
+                    </a>
+                }
+            </div>
+        </div>
+    </form>
+</div>
+
+<div class="audit-summary-strip">
+    <div class="audit-summary-text">
+        @if (Model.TotalCount == 0)
+        {
+            <span>Không có bản ghi nào khớp điều kiện tra cứu.</span>
+        }
+        else
+        {
+            <span>Đang hiển thị <strong>@startItem–@endItem</strong> trong tổng số <strong>@Model.TotalCount.ToString("N0")</strong> bản ghi Audit Log.</span>
+        }
+    </div>
+    <div class="audit-timezone-note">
+        <i class="fa-regular fa-clock" aria-hidden="true"></i> Thời gian hiển thị theo múi giờ GMT+7
+    </div>
+</div>
+
+<div class="card table-card">
+    <div class="table-responsive">
+        <table class="data-table audit-log-table">
+            <thead>
+                <tr>
+                    <th>THỜI ĐIỂM (GMT+7)</th>
+                    <th>NGƯỜI THỰC HIỆN</th>
+                    <th>MODULE</th>
+                    <th>HÀNH ĐỘNG</th>
+                    <th>THÔNG TIN LIÊN QUAN</th>
+                </tr>
+            </thead>
+            <tbody id="auditLogTableBody">
+                @if (Model.Items.Count == 0)
+                {
+                    <tr id="auditLogEmptyRow">
+                        <td colspan="5" class="audit-empty-state">
+                            <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+                            <div class="audit-empty-title">
+                                @(Model.HasActiveFilters
+                                    ? "Không tìm thấy bản ghi Audit Log phù hợp."
+                                    : "Chưa có bản ghi Audit Log nào được ghi nhận.")
+                            </div>
+                            <p class="audit-empty-desc">
+                                @(Model.HasActiveFilters
+                                    ? "Thử điều chỉnh người dùng, module hoặc khoảng thời gian GMT+7 để mở rộng phạm vi tra cứu."
+                                    : "Các thao tác đăng nhập, nhập/xuất kho, phê duyệt và điều chỉnh tồn kho sẽ tự động xuất hiện tại đây.")
+                            </p>
+                            @if (Model.HasActiveFilters)
+                            {
+                                <a asp-controller="AuditLog" asp-action="Index" class="btn btn-secondary audit-empty-reset">
+                                    Xóa bộ lọc
+                                </a>
+                            }
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.Items)
+                    {
+                        <tr class="audit-log-row"
+                            data-id="@item.Id"
+                            data-user-id="@item.UserId"
+                            data-module="@item.CanonicalModule"
+                            data-action="@item.Action">
+                            <td class="audit-time-cell">
+                                <div class="font-mono audit-timestamp">@item.CreatedAt.ToString("dd/MM/yyyy HH:mm:ss")</div>
+                                <div class="audit-subtext font-mono">Log #@item.Id</div>
+                            </td>
+                            <td>
+                                <div class="audit-user-name">
+                                    <span class="font-medium">@item.UserFullName</span>
+                                    @if (!string.IsNullOrEmpty(item.UserRole))
+                                    {
+                                        <span class="audit-role-tag audit-role-@item.UserRole.ToLowerInvariant()">@item.UserRole</span>
+                                    }
+                                </div>
+                                <div class="audit-subtext">
+                                    @@@item.Username
+                                    @if (!string.IsNullOrEmpty(item.UserStatus) && item.UserStatus != "ACTIVE")
+                                    {
+                                        <span class="audit-user-inactive">· Ngừng hoạt động</span>
+                                    }
+                                </div>
+                            </td>
+                            <td>
+                                <span class="audit-module-badge @item.ModuleBadgeClass">@item.ModuleLabel</span>
+                                <div class="audit-subtext font-mono">@item.RawModule</div>
+                            </td>
+                            <td>
+                                <span class="audit-action-badge @item.ActionBadgeClass">@item.ActionLabel</span>
+                                <div class="audit-subtext font-mono">@item.Action</div>
+                            </td>
+                            <td class="audit-detail-cell">
+                                @if (!string.IsNullOrEmpty(item.ReferenceSummary))
+                                {
+                                    <div class="audit-reference">
+                                        @if (!string.IsNullOrEmpty(item.ReferenceUrl))
+                                        {
+                                            <a href="@item.ReferenceUrl" class="audit-reference-link">
+                                                <i class="fa-solid fa-link" aria-hidden="true"></i> @item.ReferenceSummary
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <span><i class="fa-regular fa-file-lines" aria-hidden="true"></i> @item.ReferenceSummary</span>
+                                        }
+                                    </div>
+                                }
+                                @if (item.MetadataDetails.Count > 0)
+                                {
+                                    <ul class="audit-meta-list">
+                                        @foreach (var detail in item.MetadataDetails)
+                                        {
+                                            <li>
+                                                <span class="audit-meta-key">@detail.Label:</span>
+                                                <span class="audit-meta-value">@detail.Value</span>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                                @if (string.IsNullOrEmpty(item.ReferenceSummary) && item.MetadataDetails.Count == 0)
+                                {
+                                    <span class="audit-subtext">—</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (Model.TotalCount > 0)
+    {
+        <div class="table-pagination">
+            <span class="pagination-info">
+                Trang <strong>@Model.Page</strong> / <strong>@Model.TotalPages</strong> · Tổng @Model.TotalCount.ToString("N0") bản ghi
+            </span>
+            <nav class="pagination-buttons" aria-label="Phân trang Audit Log">
+                @if (Model.Page > 1)
+                {
+                    <a class="btn-page" asp-controller="AuditLog" asp-action="Index" asp-all-route-data="BuildRoute(page: Model.Page - 1)">Trước</a>
+                }
+                else
+                {
+                    <button type="button" class="btn-page" disabled>Trước</button>
+                }
+
+                @if (pageStart > 1)
+                {
+                    <a class="btn-page" asp-controller="AuditLog" asp-action="Index" asp-all-route-data="BuildRoute(page: 1)">1</a>
+                    if (pageStart > 2)
+                    {
+                        <span class="audit-page-ellipsis">…</span>
+                    }
+                }
+
+                @for (var p = pageStart; p <= pageEnd; p++)
+                {
+                    if (p == Model.Page)
+                    {
+                        <span class="btn-page active" aria-current="page">@p</span>
+                    }
+                    else
+                    {
+                        <a class="btn-page" asp-controller="AuditLog" asp-action="Index" asp-all-route-data="BuildRoute(page: p)">@p</a>
+                    }
+                }
+
+                @if (pageEnd < Model.TotalPages)
+                {
+                    if (pageEnd < Model.TotalPages - 1)
+                    {
+                        <span class="audit-page-ellipsis">…</span>
+                    }
+                    <a class="btn-page" asp-controller="AuditLog" asp-action="Index" asp-all-route-data="BuildRoute(page: Model.TotalPages)">@Model.TotalPages</a>
+                }
+
+                @if (Model.Page < Model.TotalPages)
+                {
+                    <a class="btn-page" asp-controller="AuditLog" asp-action="Index" asp-all-route-data="BuildRoute(page: Model.Page + 1)">Sau</a>
+                }
+                else
+                {
+                    <button type="button" class="btn-page" disabled>Sau</button>
+                }
+            </nav>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script src="~/js/audit-log.js" asp-append-version="true" defer></script>
+}

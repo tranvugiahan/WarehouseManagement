@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
 using System.Data;
+using System.Text.Json;
 using WarehouseManagement.Models;
 using WarehouseManagement.Models.Requests;
 using WarehouseManagement.Services;
@@ -120,16 +121,35 @@ public sealed class OrderRepository(WarehouseDbContext db)
             if (stock is null || request.Quantity > stock.Value) return "Số lượng xuất vượt quá tồn kho khả dụng.";
         }
         var today = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).DateTime);
+        ImportOrder? newImport = null;
+        ExportOrder? newExport = null;
         if (isImport)
-            db.ImportOrders.Add(new ImportOrder { Code = NewCopyCode("PN"), SupplierId = request.SupplierId,
+        {
+            newImport = new ImportOrder { Code = NewCopyCode("PN"), SupplierId = request.SupplierId,
                 CreatedBy = userId, ImportDate = today, Status = "DRAFT", ImportOrderDetails = [new ImportOrderDetail {
-                    ProductId = product.Id, Quantity = request.Quantity, UnitPrice = request.UnitPrice!.Value, ExpiryDate = request.ExpiryDate }] });
+                    ProductId = product.Id, Quantity = request.Quantity, UnitPrice = request.UnitPrice!.Value, ExpiryDate = request.ExpiryDate }] };
+            db.ImportOrders.Add(newImport);
+        }
         else
-            db.ExportOrders.Add(new ExportOrder { Code = request.Code!.Trim(), Type = "DELIVERY", Destination = request.Destination!.Trim(),
+        {
+            newExport = new ExportOrder { Code = request.Code!.Trim(), Type = "DELIVERY", Destination = request.Destination!.Trim(),
                 CreatedBy = userId, ExportDate = request.ExportDate!.Value, Status = "DRAFT", ExportOrderDetails = [new ExportOrderDetail {
-                    ProductId = product.Id, Quantity = request.Quantity, UnitPrice = product.ExportPrice }] });
+                    ProductId = product.Id, Quantity = request.Quantity, UnitPrice = product.ExportPrice }] };
+            db.ExportOrders.Add(newExport);
+        }
         try
         {
+            await db.SaveChangesAsync();
+            db.AuditLogs.Add(new AuditLog
+            {
+                UserId = userId,
+                Action = "CREATE",
+                Module = isImport ? "IMPORT" : "EXPORT",
+                ReferenceId = isImport ? newImport!.Id : newExport!.Id,
+                Metadata = isImport
+                    ? JsonSerializer.Serialize(new { code = newImport!.Code })
+                    : JsonSerializer.Serialize(new { code = newExport!.Code, type = newExport.Type })
+            });
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
             return null;
@@ -144,11 +164,11 @@ public sealed class OrderRepository(WarehouseDbContext db)
 
     public async Task<bool> CreateImportAsync(ImportOrder order)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync();
         db.ImportOrders.Add(order);
         try
         {
             await db.SaveChangesAsync();
-            return true;
         }
         catch (DbUpdateException ex) when (ex.InnerException is SqlException sql &&
             (sql.Number == 2601 || sql.Number == 2627) &&
@@ -157,15 +177,27 @@ public sealed class OrderRepository(WarehouseDbContext db)
             db.Entry(order).State = EntityState.Detached;
             return false;
         }
+
+        db.AuditLogs.Add(new AuditLog
+        {
+            UserId = order.CreatedBy,
+            Action = "CREATE",
+            Module = "IMPORT",
+            ReferenceId = order.Id,
+            Metadata = JsonSerializer.Serialize(new { code = order.Code })
+        });
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return true;
     }
 
     public async Task<bool> CreateExportAsync(ExportOrder order)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync();
         db.ExportOrders.Add(order);
         try
         {
             await db.SaveChangesAsync();
-            return true;
         }
         catch (DbUpdateException ex) when (ex.InnerException is SqlException sql &&
             (sql.Number == 2601 || sql.Number == 2627) &&
@@ -174,12 +206,26 @@ public sealed class OrderRepository(WarehouseDbContext db)
             db.Entry(order).State = EntityState.Detached;
             return false;
         }
+
+        db.AuditLogs.Add(new AuditLog
+        {
+            UserId = order.CreatedBy,
+            Action = "CREATE",
+            Module = "EXPORT",
+            ReferenceId = order.Id,
+            Metadata = JsonSerializer.Serialize(new { code = order.Code, type = order.Type })
+        });
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return true;
     }
 
     public async Task<CopyOrderResult> CopyAsync(int id, int userId, bool isImport, bool canManage)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var today = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).DateTime);
+        ImportOrder? copiedImport = null;
+        ExportOrder? copiedExport = null;
         if (isImport)
         {
             var source = await db.ImportOrders.AsNoTracking().Include(o => o.ImportOrderDetails)
@@ -189,7 +235,7 @@ public sealed class OrderRepository(WarehouseDbContext db)
             var ids = source.ImportOrderDetails.Select(d => d.ProductId).Distinct().ToArray();
             if (await db.Products.CountAsync(p => ids.Contains(p.Id) && p.Status == "ACTIVE") != ids.Length)
                 return CopyOrderResult.ProductUnavailable;
-            db.ImportOrders.Add(new ImportOrder
+            copiedImport = new ImportOrder
             {
                 Code = NewCopyCode("PN"), SupplierId = source.SupplierId, CreatedBy = userId,
                 ImportDate = today, Status = "DRAFT",
@@ -198,7 +244,8 @@ public sealed class OrderRepository(WarehouseDbContext db)
                     ProductId = d.ProductId, Quantity = d.Quantity, UnitPrice = d.UnitPrice,
                     ManufacturingDate = d.ManufacturingDate, ExpiryDate = d.ExpiryDate
                 }).ToList()
-            });
+            };
+            db.ImportOrders.Add(copiedImport);
         }
         else
         {
@@ -215,7 +262,7 @@ public sealed class OrderRepository(WarehouseDbContext db)
             var stock = await db.Inventories.Where(i => ids.Contains(i.ProductId)).ToDictionaryAsync(i => i.ProductId, i => i.Quantity);
             if (!OrderStockPolicy.FitsAvailableStock(source.ExportOrderDetails.Select(d => (d.ProductId, d.Quantity)), stock))
                 return CopyOrderResult.InsufficientStock;
-            db.ExportOrders.Add(new ExportOrder
+            copiedExport = new ExportOrder
             {
                 Code = NewCopyCode("PX"), Type = source.Type, Destination = source.Destination,
                 Reason = source.Reason, CreatedBy = userId, ExportDate = today, Status = "DRAFT",
@@ -223,8 +270,20 @@ public sealed class OrderRepository(WarehouseDbContext db)
                 {
                     ProductId = d.ProductId, Quantity = d.Quantity, UnitPrice = d.UnitPrice
                 }).ToList()
-            });
+            };
+            db.ExportOrders.Add(copiedExport);
         }
+        await db.SaveChangesAsync();
+        db.AuditLogs.Add(new AuditLog
+        {
+            UserId = userId,
+            Action = "COPY",
+            Module = isImport ? "IMPORT" : "EXPORT",
+            ReferenceId = isImport ? copiedImport!.Id : copiedExport!.Id,
+            Metadata = isImport
+                ? JsonSerializer.Serialize(new { code = copiedImport!.Code, sourceId = id })
+                : JsonSerializer.Serialize(new { code = copiedExport!.Code, type = copiedExport.Type, sourceId = id })
+        });
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return CopyOrderResult.Created;
@@ -281,7 +340,7 @@ public sealed class OrderRepository(WarehouseDbContext db)
         return AddDetailsResult.Added;
     }
 
-    public async Task<UpdateOrderResult> UpdateImportAsync(int id, UpdateImportOrderRequest request)
+    public async Task<UpdateOrderResult> UpdateImportAsync(int id, UpdateImportOrderRequest request, int? userId = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var order = await db.ImportOrders.FromSqlInterpolated($"SELECT * FROM dbo.import_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}").SingleOrDefaultAsync();
@@ -302,12 +361,23 @@ public sealed class OrderRepository(WarehouseDbContext db)
             detail.ManufacturingDate = item.ManufacturingDate;
             detail.ExpiryDate = item.ExpiryDate;
         }
+        if (userId is > 0)
+        {
+            db.AuditLogs.Add(new AuditLog
+            {
+                UserId = userId.Value,
+                Action = "UPDATE",
+                Module = "IMPORT",
+                ReferenceId = order.Id,
+                Metadata = JsonSerializer.Serialize(new { code = order.Code })
+            });
+        }
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return UpdateOrderResult.Updated;
     }
 
-    public async Task<UpdateOrderResult> UpdateExportAsync(int id, UpdateExportOrderRequest request, bool canManage)
+    public async Task<UpdateOrderResult> UpdateExportAsync(int id, UpdateExportOrderRequest request, bool canManage, int? userId = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var order = await db.ExportOrders.FromSqlInterpolated($"SELECT * FROM dbo.export_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}").SingleOrDefaultAsync();
@@ -336,12 +406,23 @@ public sealed class OrderRepository(WarehouseDbContext db)
             details[item.Id].Quantity = item.Quantity;
             details[item.Id].UnitPrice = item.UnitPrice;
         }
+        if (userId is > 0)
+        {
+            db.AuditLogs.Add(new AuditLog
+            {
+                UserId = userId.Value,
+                Action = "UPDATE",
+                Module = "EXPORT",
+                ReferenceId = order.Id,
+                Metadata = JsonSerializer.Serialize(new { code = order.Code, type = order.Type })
+            });
+        }
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return UpdateOrderResult.Updated;
     }
 
-    public async Task<DeleteOrderResult> DeleteDraftAsync(int id, bool isImport, bool canManage)
+    public async Task<DeleteOrderResult> DeleteDraftAsync(int id, bool isImport, bool canManage, int? userId = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var import = isImport
@@ -353,6 +434,8 @@ public sealed class OrderRepository(WarehouseDbContext db)
         if (import is null && export is null) return DeleteOrderResult.NotFound;
         if (export is not null && export.Type != "DELIVERY" && !canManage) return DeleteOrderResult.Forbidden;
         var status = isImport ? import!.Status : export!.Status;
+        var orderCode = isImport ? import!.Code : export!.Code;
+        var exportType = export?.Type;
         var documentType = isImport ? "IMPORT_ORDER" : "EXPORT_ORDER";
         var hasHistory = await db.StatusHistories.AnyAsync(h => h.DocumentType == documentType && h.DocumentId == id &&
             (h.NewStatus != "DRAFT" || (h.OldStatus != null && h.OldStatus != "DRAFT")));
@@ -368,6 +451,19 @@ public sealed class OrderRepository(WarehouseDbContext db)
         {
             await db.ExportOrderDetails.Where(d => d.ExportOrderId == id).ExecuteDeleteAsync();
             db.ExportOrders.Remove(export!);
+        }
+        if (userId is > 0)
+        {
+            db.AuditLogs.Add(new AuditLog
+            {
+                UserId = userId.Value,
+                Action = "DELETE_DRAFT",
+                Module = isImport ? "IMPORT" : "EXPORT",
+                ReferenceId = id,
+                Metadata = isImport
+                    ? JsonSerializer.Serialize(new { code = orderCode })
+                    : JsonSerializer.Serialize(new { code = orderCode, type = exportType })
+            });
         }
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
@@ -464,6 +560,14 @@ public sealed class OrderRepository(WarehouseDbContext db)
             if (!OrderStatus.CanTransition(order.Status, OrderStatus.Draft)) return ReopenOrderResult.NotRejected;
             var documentType = isImport ? "IMPORT_ORDER" : "EXPORT_ORDER";
             await db.Database.ExecuteSqlInterpolatedAsync($"EXEC dbo.sp_reopen_order @doc={documentType}, @id={id}, @user_id={userId}");
+            db.AuditLogs.Add(new AuditLog
+            {
+                UserId = userId,
+                Action = "REOPEN",
+                Module = isImport ? "IMPORT" : "EXPORT",
+                ReferenceId = id
+            });
+            await db.SaveChangesAsync();
             await transaction.CommitAsync();
             return ReopenOrderResult.Reopened;
         }

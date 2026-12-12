@@ -2,39 +2,83 @@
 @using WarehouseManagement.Services
 @{
     ViewData["Title"] = "Kiểm kê kho";
-    var canEditSelected = Model.Selected is not null && Model.Selected.Status == OrderStatus.Draft;
+    var selected = Model.Selected;
+    var selectedStatus = selected?.Status?.ToUpperInvariant() ?? string.Empty;
+    var canEditSelected = selected is not null && selectedStatus == OrderStatus.Draft;
+    var isPendingSelected = selected is not null && selectedStatus == OrderStatus.Pending;
+    var isApprovedSelected = selected is not null && selectedStatus == OrderStatus.Approved;
+    var isRejectedSelected = selected is not null && selectedStatus == OrderStatus.Rejected;
+    var canApproveSelected = isPendingSelected && Model.CanApprove;
+    var discrepancyLines = Model.Lines.Where(l => l.Difference.HasValue && l.Difference.Value != 0).ToList();
 
-    string StatusBadgeClass(string status) => status.ToUpperInvariant() switch
+    static string StatusBadgeClass(string? status) => (status ?? string.Empty).Trim().ToUpperInvariant() switch
     {
-        "PENDING" => "status-pending",
-        "APPROVED" => "status-completed",
-        "REJECTED" or "CANCELLED" => "status-cancelled",
+        OrderStatus.Pending => "status-pending",
+        OrderStatus.Approved => "status-approved",
+        OrderStatus.Rejected => "status-rejected",
+        OrderStatus.Cancelled => "status-cancelled",
         _ => "status-draft"
     };
+
+    static string FormatSignedDiff(int value) => value > 0 ? $"+{value}" : value.ToString();
+
+    static string DiffCssClass(int? diff) => diff switch
+    {
+        > 0 => "st-diff-pos",
+        < 0 => "st-diff-neg",
+        _ => "st-diff-zero"
+    };
+
+    Dictionary<string, string?> BuildSelectRoute(int stockTakeId)
+    {
+        var route = new Dictionary<string, string?> { ["id"] = stockTakeId.ToString() };
+        if (!string.IsNullOrEmpty(Model.Filter.Status)) route["Status"] = Model.Filter.Status;
+        if (Model.Filter.FromDate.HasValue) route["FromDate"] = Model.Filter.FromDate.Value.ToString("yyyy-MM-dd");
+        if (Model.Filter.ToDate.HasValue) route["ToDate"] = Model.Filter.ToDate.Value.ToString("yyyy-MM-dd");
+        if (!string.IsNullOrEmpty(Model.Filter.Keyword)) route["Keyword"] = Model.Filter.Keyword;
+        return route;
+    }
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/stock-take.css" asp-append-version="true" />
 }
 
 <div class="page-header">
     <div>
         <h1 class="page-title">Kiểm kê kho</h1>
-        <p class="page-subtitle">Lập phiếu kiểm kê theo toàn bộ kho hoặc theo nhóm sản phẩm. Số tồn hệ thống được chốt cố định tại thời điểm lập phiếu; tồn kho chỉ điều chỉnh sau khi phiếu được duyệt.</p>
+        <p class="page-subtitle">Lập phiếu kiểm kê, ghi nhận số lượng thực tế, duyệt điều chỉnh tồn kho theo chênh lệch (BR-12) và tra cứu lịch sử kiểm kê (GMT+7).</p>
     </div>
 </div>
 
 @if (!string.IsNullOrWhiteSpace(Model.Success))
 {
-    <p role="status" style="margin-bottom: 12px; color: #15803d; font-weight: 500;">@Model.Success</p>
+    <div class="st-alert st-alert-success" role="status">
+        <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+        <span>@Model.Success</span>
+    </div>
 }
 @if (!string.IsNullOrWhiteSpace(Model.Error))
 {
-    <p role="alert" style="margin-bottom: 12px; color: #dc2626; font-weight: 500;">@Model.Error</p>
+    <div class="st-alert st-alert-error" role="alert">
+        <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+        <span>@Model.Error</span>
+    </div>
+}
+@if (!string.IsNullOrWhiteSpace(Model.FilterError))
+{
+    <div class="st-alert st-alert-error" role="alert" id="stockTakeFilterServerError">
+        <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+        <span>@Model.FilterError</span>
+    </div>
 }
 
-<section class="card" style="margin-bottom: 20px;">
+<section class="card st-card-section">
     <div class="card-header">
         <h3>Lập phiếu kiểm kê mới</h3>
     </div>
     <div class="card-body">
-        <form asp-action="Create" method="post" style="display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap;">
+        <form asp-action="Create" method="post" class="st-create-form">
             @Html.AntiForgeryToken()
             <div class="form-group" style="margin-bottom: 0; min-width: 240px;">
                 <label class="form-label" for="categoryId">Phạm vi sản phẩm</label>
@@ -47,33 +91,89 @@
                 </select>
             </div>
             <button class="btn btn-primary" type="submit">
-                <i class="fa-solid fa-plus"></i> Tạo phiếu kiểm kê
+                <i class="fa-solid fa-plus" aria-hidden="true"></i> Tạo phiếu kiểm kê
             </button>
         </form>
     </div>
 </section>
 
-<section class="card table-card" style="margin-bottom: 20px;">
-    <div class="card-header">
-        <h3>Danh sách phiếu kiểm kê</h3>
+<section class="card table-card st-card-section" id="stockTakeHistorySection">
+    <div class="card-header card-header-actions">
+        <div>
+            <h3>Danh sách &amp; lịch sử phiếu kiểm kê</h3>
+            <p class="card-description">Tra cứu các phiếu kiểm kê theo trạng thái, khoảng thời gian (GMT+7) hoặc từ khóa mã phiếu / người lập / người duyệt.</p>
+        </div>
+        <span class="st-pill st-pill-muted">@Model.StockTakes.Count phiếu</span>
     </div>
+
+    <div class="st-filter-bar">
+        <form asp-action="Index" method="get" id="stockTakeFilterForm" novalidate>
+            <div class="st-filter-grid">
+                <div class="st-filter-field">
+                    <label class="form-label" for="stockTakeStatusFilter">Trạng thái</label>
+                    <select class="form-select" id="stockTakeStatusFilter" name="Status">
+                        <option value="">Tất cả trạng thái</option>
+                        <option value="DRAFT" selected="@(Model.Filter.Status == OrderStatus.Draft)">Nháp</option>
+                        <option value="PENDING" selected="@(Model.Filter.Status == OrderStatus.Pending)">Chờ duyệt</option>
+                        <option value="APPROVED" selected="@(Model.Filter.Status == OrderStatus.Approved)">Đã duyệt</option>
+                        <option value="REJECTED" selected="@(Model.Filter.Status == OrderStatus.Rejected)">Bị từ chối</option>
+                    </select>
+                </div>
+                <div class="st-filter-field">
+                    <label class="form-label" for="stockTakeFromDate">Từ ngày (GMT+7)</label>
+                    <input type="date" class="form-input" id="stockTakeFromDate" name="FromDate" value="@Model.Filter.FromDate?.ToString("yyyy-MM-dd")" />
+                </div>
+                <div class="st-filter-field">
+                    <label class="form-label" for="stockTakeToDate">Đến ngày (GMT+7)</label>
+                    <input type="date" class="form-input" id="stockTakeToDate" name="ToDate" value="@Model.Filter.ToDate?.ToString("yyyy-MM-dd")" />
+                </div>
+                <div class="st-filter-field">
+                    <label class="form-label" for="stockTakeKeyword">Từ khóa</label>
+                    <input type="text" class="form-input" id="stockTakeKeyword" name="Keyword" placeholder="Mã phiếu, người lập, người duyệt..." value="@Model.Filter.Keyword" />
+                </div>
+                <div class="st-filter-actions">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Tra cứu
+                    </button>
+                    @if (Model.HasActiveFilters)
+                    {
+                        <a asp-action="Index" class="btn btn-secondary">
+                            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Đặt lại
+                        </a>
+                    }
+                </div>
+            </div>
+            <span id="stockTakeClientDateError" role="alert" style="display: none; margin-top: 8px; color: #dc2626; font-size: 13px; font-weight: 500;"></span>
+        </form>
+    </div>
+
     <div class="table-responsive">
-        <table class="data-table">
+        <table class="data-table" id="stockTakeHistoryTable">
             <thead>
                 <tr>
                     <th>Mã phiếu</th>
                     <th>Người lập</th>
-                    <th>Thời gian lập</th>
+                    <th>Thời gian lập (GMT+7)</th>
+                    <th>Kết quả kiểm đếm</th>
                     <th>Trạng thái</th>
+                    <th>Người duyệt</th>
+                    <th>Thời điểm duyệt (GMT+7)</th>
                     <th class="text-right">Thao tác</th>
                 </tr>
             </thead>
             <tbody>
                 @if (Model.StockTakes.Count == 0)
                 {
-                    <tr>
-                        <td colspan="5" style="text-align: center; color: #64748b; padding: 20px;">
-                            Chưa có phiếu kiểm kê nào. Hãy lập phiếu kiểm kê mới ở phía trên.
+                    <tr id="stockTakeEmptyRow">
+                        <td colspan="8" style="text-align: center; color: #64748b; padding: 24px;">
+                            @if (Model.HasActiveFilters || !string.IsNullOrWhiteSpace(Model.FilterError))
+                            {
+                                <span>Không tìm thấy phiếu kiểm kê phù hợp với điều kiện lọc.</span>
+                            }
+                            else
+                            {
+                                <span>Chưa có phiếu kiểm kê nào. Hãy lập phiếu kiểm kê mới ở phía trên.</span>
+                            }
                         </td>
                     </tr>
                 }
@@ -81,17 +181,52 @@
                 {
                     @foreach (var take in Model.StockTakes)
                     {
-                        var isSelected = Model.Selected?.Id == take.Id;
-                        <tr style="@(isSelected ? "background-color: #f8fafc;" : null)">
-                            <td><strong>@take.Code</strong></td>
-                            <td>@(take.CreatedByNavigation?.FullName ?? $"#{take.CreatedBy}")</td>
-                            <td>@take.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                        var isSelected = selected?.Id == take.Id;
+                        <tr class="stock-take-history-row @(isSelected ? "st-row-selected" : null)"
+                            data-stocktake-id="@take.Id"
+                            data-stocktake-status="@take.Status">
+                            <td class="font-mono"><strong>@take.Code</strong></td>
+                            <td>@take.CreatedByName</td>
+                            <td class="font-mono" style="white-space: nowrap;" title="@take.CreatedAt.ToString("dd/MM/yyyy HH:mm:ss") GMT+7">
+                                @take.CreatedAt.ToString("dd/MM/yyyy HH:mm")
+                            </td>
+                            <td>
+                                <span style="font-size: 13px; color: #334155;">@take.CountedItems/@take.TotalItems SP</span>
+                                @if (take.CountedItems > 0)
+                                {
+                                    if (take.DiscrepancyItems > 0)
+                                    {
+                                        <span class="st-pill st-pill-warn" style="margin-left: 6px;">
+                                            @take.DiscrepancyItems lệch (@FormatSignedDiff(take.NetDifference))
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="st-pill st-pill-ok" style="margin-left: 6px;">Khớp tồn</span>
+                                    }
+                                }
+                            </td>
                             <td>
                                 <span class="status-badge @StatusBadgeClass(take.Status)">@OrderStatus.DisplayName(take.Status)</span>
                             </td>
+                            <td>@(string.IsNullOrWhiteSpace(take.ApprovedByName) ? "—" : take.ApprovedByName)</td>
+                            <td class="font-mono" style="white-space: nowrap;" title="@(take.ApprovedAt.HasValue ? $"{take.ApprovedAt.Value:dd/MM/yyyy HH:mm:ss} GMT+7" : null)">
+                                @(take.ApprovedAt.HasValue ? take.ApprovedAt.Value.ToString("dd/MM/yyyy HH:mm") : "—")
+                            </td>
                             <td class="text-right">
-                                <a class="btn btn-secondary" asp-action="Index" asp-route-id="@take.Id">
-                                    @(isSelected ? "Đang mở" : "Mở phiếu")
+                                <a class="btn btn-secondary" asp-action="Index" asp-all-route-data="BuildSelectRoute(take.Id)">
+                                    @if (isSelected)
+                                    {
+                                        <span>Đang mở</span>
+                                    }
+                                    else if (take.Status == OrderStatus.Draft)
+                                    {
+                                        <span>Mở phiếu</span>
+                                    }
+                                    else
+                                    {
+                                        <span>Xem kết quả</span>
+                                    }
                                 </a>
                             </td>
                         </tr>
@@ -102,27 +237,115 @@
     </div>
 </section>
 
-@if (Model.Selected is not null)
+@if (selected is not null)
 {
-    <section class="card table-card">
+    <section class="card table-card" id="stockTakeDetailSection" data-selected-id="@selected.Id" data-selected-status="@selectedStatus">
         <div class="card-header card-header-actions">
             <div>
-                <h3>Chi tiết phiếu @Model.Selected.Code</h3>
+                <h3>Chi tiết phiếu @selected.Code</h3>
                 <p class="card-description">
-                    Trạng thái: <strong>@OrderStatus.DisplayName(Model.Selected.Status)</strong>
-                    · Chênh lệch = Số thực tế − Số hệ thống.
+                    Chênh lệch = Số thực tế − Số hệ thống.
                     @if (!canEditSelected)
                     {
-                        <span>Phiếu không ở trạng thái Nháp nên chỉ được xem.</span>
+                        <span>Phiếu đã chốt ở trạng thái <strong>@OrderStatus.DisplayName(selected.Status)</strong> nên số liệu chi tiết chỉ được xem.</span>
                     }
                 </p>
             </div>
-            <span class="status-badge @StatusBadgeClass(Model.Selected.Status)">@OrderStatus.DisplayName(Model.Selected.Status)</span>
+            <span class="status-badge @StatusBadgeClass(selected.Status)">@OrderStatus.DisplayName(selected.Status)</span>
         </div>
 
-        <form asp-action="Update" method="post">
+        <div class="st-meta-grid">
+            <div class="st-meta-item">
+                <span class="st-meta-label">Người lập phiếu</span>
+                <span class="st-meta-value">@(selected.CreatedByNavigation?.FullName ?? $"#{selected.CreatedBy}")</span>
+            </div>
+            <div class="st-meta-item">
+                <span class="st-meta-label">Thời gian lập (GMT+7)</span>
+                <span class="st-meta-value font-mono">@selected.CreatedAt.ToString("dd/MM/yyyy HH:mm")</span>
+            </div>
+            <div class="st-meta-item">
+                <span class="st-meta-label">Người duyệt</span>
+                <span class="st-meta-value" id="selectedApproverName">@(selected.ApprovedByNavigation?.FullName ?? "—")</span>
+            </div>
+            <div class="st-meta-item">
+                <span class="st-meta-label">Thời điểm duyệt (GMT+7)</span>
+                <span class="st-meta-value font-mono" id="selectedApprovedAt">@(Model.SelectedApprovedAt.HasValue ? Model.SelectedApprovedAt.Value.ToString("dd/MM/yyyy HH:mm") : "—")</span>
+            </div>
+        </div>
+
+        @if (isRejectedSelected && !string.IsNullOrWhiteSpace(selected.RejectionReason))
+        {
+            <div class="st-reason-box" role="alert">
+                <strong><i class="fa-solid fa-ban" aria-hidden="true"></i> Lý do từ chối:</strong> @selected.RejectionReason
+            </div>
+        }
+
+        <div class="st-kpi-strip">
+            <div class="st-kpi-box">
+                <div class="st-kpi-label">Tổng số sản phẩm</div>
+                <div class="st-kpi-value">@Model.SelectedSummary.TotalItems</div>
+                <div class="st-kpi-sub">Chốt tồn hệ thống tại lúc lập phiếu</div>
+            </div>
+            <div class="st-kpi-box">
+                <div class="st-kpi-label">Đã nhập thực tế</div>
+                <div class="st-kpi-value">@Model.SelectedSummary.CountedItems / @Model.SelectedSummary.TotalItems</div>
+                <div class="st-kpi-sub">
+                    @(Model.SelectedSummary.UncountedItems == 0
+                        ? "Đã nhập đầy đủ tất cả sản phẩm"
+                        : $"Còn {Model.SelectedSummary.UncountedItems} sản phẩm chưa nhập")
+                </div>
+            </div>
+            <div class="st-kpi-box">
+                <div class="st-kpi-label">Sản phẩm có chênh lệch</div>
+                <div class="st-kpi-value">@Model.SelectedSummary.DiscrepancyItems</div>
+                <div class="st-kpi-sub">
+                    Thừa: <span class="st-diff-pos">@Model.SelectedSummary.PositiveDiscrepancyItems</span>
+                    · Thiếu: <span class="st-diff-neg">@Model.SelectedSummary.NegativeDiscrepancyItems</span>
+                </div>
+            </div>
+            <div class="st-kpi-box">
+                <div class="st-kpi-label">Tổng chênh lệch ròng</div>
+                <div class="st-kpi-value @DiffCssClass(Model.SelectedSummary.NetDifference)">
+                    @FormatSignedDiff(Model.SelectedSummary.NetDifference)
+                </div>
+                <div class="st-kpi-sub">Tổng (Thực tế − Hệ thống)</div>
+            </div>
+        </div>
+
+        @if (isPendingSelected)
+        {
+            if (canApproveSelected)
+            {
+                <div class="st-approval-panel" id="stockTakeApprovalPanel">
+                    <div class="st-approval-copy">
+                        <h4><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> Xác nhận duyệt điều chỉnh tồn kho</h4>
+                        <p>
+                            Có <strong>@Model.SelectedSummary.DiscrepancyItems</strong> sản phẩm chênh lệch (tổng ròng <strong>@FormatSignedDiff(Model.SelectedSummary.NetDifference)</strong>).
+                            Khi duyệt, hệ thống sẽ cộng/trừ phần chênh lệch vào tồn kho hiện tại (BR-12), tự động tạo StockMovement và ghi Audit Log (NFR-05).
+                        </p>
+                    </div>
+                    <div class="st-approval-actions">
+                        <button type="button" class="btn btn-success" id="openApproveStockTakeBtn" data-open-stocktake-modal="approveStockTakeModal">
+                            <i class="fa-solid fa-check-double" aria-hidden="true"></i> Duyệt &amp; Điều chỉnh tồn kho
+                        </button>
+                        <button type="button" class="btn btn-danger-outline" id="openRejectStockTakeBtn" data-open-stocktake-modal="rejectStockTakeModal">
+                            <i class="fa-solid fa-xmark" aria-hidden="true"></i> Từ chối phiếu
+                        </button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="st-alert st-alert-info" style="margin: 16px 20px 0;" id="stockTakeEmployeePendingNotice" role="status">
+                    <i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>
+                    <span>Phiếu đang ở trạng thái <strong>Chờ duyệt</strong>. Chỉ Admin hoặc Manager có quyền duyệt điều chỉnh tồn kho hoặc từ chối phiếu.</span>
+                </div>
+            }
+        }
+
+        <form asp-action="Update" method="post" id="stockTakeUpdateForm">
             @Html.AntiForgeryToken()
-            <input type="hidden" name="StockTakeId" value="@Model.Selected.Id" />
+            <input type="hidden" name="StockTakeId" value="@selected.Id" />
             <div class="table-responsive">
                 <table class="data-table">
                     <thead>
@@ -139,31 +362,35 @@
                         @foreach (var line in Model.Lines)
                         {
                             var diffText = line.Difference.HasValue
-                                ? (line.Difference.Value > 0 ? $"+{line.Difference.Value}" : line.Difference.Value.ToString())
+                                ? FormatSignedDiff(line.Difference.Value)
                                 : "—";
-                            var diffColor = line.Difference switch
-                            {
-                                > 0 => "#15803d",
-                                < 0 => "#dc2626",
-                                _ => "#475569"
-                            };
-                            <tr data-product-id="@line.ProductId">
-                                <td>@line.Sku</td>
+                            var hasDiscrepancy = line.Difference.HasValue && line.Difference.Value != 0;
+                            <tr data-product-id="@line.ProductId" class="@(hasDiscrepancy ? "st-row-discrepancy" : null)">
+                                <td class="font-mono">@line.Sku</td>
                                 <td><strong>@line.ProductName</strong></td>
                                 <td>@line.CategoryName</td>
                                 <td data-system-qty="@line.SystemQuantity">@line.SystemQuantity</td>
                                 <td>
-                                    <input class="form-input"
-                                           style="max-width: 120px;"
-                                           type="number"
-                                           min="0"
-                                           step="1"
-                                           name="ActualQuantities[@line.ProductId]"
-                                           value="@line.ActualQuantity"
-                                           aria-label="Số thực tế cho @line.ProductName"
-                                           @(canEditSelected ? null : "readonly") />
+                                    @if (canEditSelected)
+                                    {
+                                        <input class="form-input"
+                                               style="max-width: 120px;"
+                                               type="number"
+                                               min="0"
+                                               step="1"
+                                               data-actual-input="true"
+                                               name="ActualQuantities[@line.ProductId]"
+                                               value="@line.ActualQuantity"
+                                               aria-label="Số thực tế cho @line.ProductName" />
+                                    }
+                                    else
+                                    {
+                                        <span data-actual-value="@(line.ActualQuantity?.ToString() ?? "")">
+                                            @(line.ActualQuantity.HasValue ? line.ActualQuantity.Value.ToString() : "—")
+                                        </span>
+                                    }
                                 </td>
-                                <td data-difference="@(line.Difference?.ToString() ?? "")" style="font-weight: 600; color: @diffColor;">
+                                <td data-difference="@(line.Difference?.ToString() ?? "")" class="@DiffCssClass(line.Difference)">
                                     @diffText
                                 </td>
                             </tr>
@@ -171,14 +398,281 @@
                     </tbody>
                 </table>
             </div>
+
             @if (canEditSelected)
             {
-                <div class="card-body" style="display: flex; justify-content: flex-end; gap: 10px;">
-                    <button class="btn btn-primary" type="submit">
-                        <i class="fa-solid fa-floppy-disk"></i> Lưu số thực tế
-                    </button>
+                <div class="st-footer-actions">
+                    <div class="st-footer-hint">
+                        @if (Model.SelectedSummary.AllCounted)
+                        {
+                            <span><i class="fa-solid fa-circle-check" style="color: #15803d;" aria-hidden="true"></i> Đã nhập đầy đủ số lượng thực tế. Bạn có thể gửi duyệt phiếu.</span>
+                        }
+                        else
+                        {
+                            <span><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Nhập đủ số lượng thực tế và bấm <strong>Lưu số thực tế</strong> trước khi gửi duyệt.</span>
+                        }
+                        <span id="stockTakeUnsavedWarning" class="st-pill st-pill-warn" style="display: none; margin-left: 8px;">Có thay đổi chưa lưu</span>
+                    </div>
+                    <div class="st-footer-buttons">
+                        <button class="btn btn-primary" type="submit">
+                            <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Lưu số thực tế
+                        </button>
+                    </div>
                 </div>
             }
         </form>
+
+        @if (canEditSelected)
+        {
+            <div class="st-footer-actions" style="border-top: 1px dashed #e2e8f0; background-color: #ffffff;">
+                <div class="st-footer-hint">
+                    Sau khi gửi duyệt, phiếu chuyển sang <strong>Chờ duyệt</strong> và không thể sửa số thực tế (BR-04).
+                </div>
+                <form asp-action="Submit" asp-route-id="@selected.Id" method="post" id="stockTakeSubmitForm">
+                    @Html.AntiForgeryToken()
+                    <button type="submit"
+                            class="btn btn-success"
+                            id="submitStockTakeBtn"
+                            disabled="@(!Model.SelectedSummary.AllCounted)"
+                            title="@(Model.SelectedSummary.AllCounted ? "Gửi phiếu sang trạng thái Chờ duyệt" : "Vui lòng nhập đầy đủ số lượng thực tế và lưu trước khi gửi duyệt")">
+                        <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Gửi duyệt phiếu kiểm kê
+                    </button>
+                </form>
+            </div>
+        }
+        else if (isRejectedSelected)
+        {
+            <div class="st-footer-actions">
+                <div class="st-footer-hint">
+                    Phiếu đã bị từ chối. Bạn có thể mở lại về trạng thái <strong>Nháp</strong> để điều chỉnh số lượng thực tế và gửi duyệt lại.
+                </div>
+                <form asp-action="Reopen" asp-route-id="@selected.Id" method="post">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-primary" id="reopenStockTakeBtn">
+                        <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Mở lại phiếu nháp
+                    </button>
+                </form>
+            </div>
+        }
     </section>
+
+    <div class="st-sub-grid">
+        @if (isApprovedSelected)
+        {
+            <section class="card table-card" id="stockTakeMovementsSection">
+                <div class="card-header card-header-actions">
+                    <div>
+                        <h3>Biến động tồn kho từ phiếu @selected.Code (StockMovement)</h3>
+                        <p class="card-description">Ghi nhận tự động loại <code>STOCKTAKE_ADJUST</code> khi duyệt điều chỉnh kiểm kê (BR-13).</p>
+                    </div>
+                    <span class="st-pill st-pill-ok">@Model.AdjustmentMovements.Count biến động</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>SKU</th>
+                                <th>Sản phẩm</th>
+                                <th>Tồn trước</th>
+                                <th>Điều chỉnh</th>
+                                <th>Tồn sau</th>
+                                <th>Người duyệt</th>
+                                <th>Thời điểm (GMT+7)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (Model.AdjustmentMovements.Count == 0)
+                            {
+                                <tr>
+                                    <td colspan="7" style="text-align: center; color: #64748b; padding: 20px;">
+                                        Tất cả sản phẩm đều khớp tồn hệ thống nên không phát sinh bản ghi điều chỉnh StockMovement.
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var mv in Model.AdjustmentMovements)
+                                {
+                                    <tr class="stock-take-movement-row" data-movement-id="@mv.Id">
+                                        <td class="font-mono">@mv.Sku</td>
+                                        <td><strong>@mv.ProductName</strong></td>
+                                        <td>@mv.QuantityBefore</td>
+                                        <td class="@DiffCssClass(mv.Quantity)">@FormatSignedDiff(mv.Quantity)</td>
+                                        <td><strong>@mv.QuantityAfter</strong></td>
+                                        <td>@mv.CreatedByName</td>
+                                        <td class="font-mono" style="white-space: nowrap;">@mv.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+
+        <section class="card table-card" id="stockTakeStatusHistorySection">
+            <div class="card-header card-header-actions">
+                <div>
+                    <h3>Lịch sử trạng thái phiếu @selected.Code</h3>
+                    <p class="card-description">Theo dõi toàn bộ quá trình lập phiếu, gửi duyệt, duyệt điều chỉnh hoặc từ chối theo giờ GMT+7.</p>
+                </div>
+                <span class="st-pill st-pill-muted">@Model.StatusHistory.Count mốc</span>
+            </div>
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Thời điểm (GMT+7)</th>
+                            <th>Chuyển trạng thái</th>
+                            <th>Người thực hiện</th>
+                            <th>Lý do / Ghi chú</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.StatusHistory.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="4" style="text-align: center; color: #64748b; padding: 20px;">
+                                    Chưa có lịch sử chuyển trạng thái cho phiếu kiểm kê này.
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var item in Model.StatusHistory)
+                            {
+                                var actor = string.IsNullOrWhiteSpace(item.ChangedByNavigation?.FullName)
+                                    ? (string.IsNullOrWhiteSpace(item.ChangedByNavigation?.Username)
+                                        ? $"#{item.ChangedBy}"
+                                        : item.ChangedByNavigation.Username)
+                                    : item.ChangedByNavigation.FullName;
+                                <tr class="stock-take-status-row" data-old-status="@item.OldStatus" data-new-status="@item.NewStatus">
+                                    <td class="font-mono" style="white-space: nowrap;" title="@item.ChangedAt.ToString("dd/MM/yyyy HH:mm:ss") GMT+7">
+                                        @item.ChangedAt.ToString("dd/MM/yyyy HH:mm")
+                                    </td>
+                                    <td>
+                                        <div class="status-transition">
+                                            @if (!string.IsNullOrWhiteSpace(item.OldStatus))
+                                            {
+                                                <span class="status-badge @StatusBadgeClass(item.OldStatus)">@OrderStatus.DisplayName(item.OldStatus)</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="status-origin-label">Khởi tạo</span>
+                                            }
+                                            <i class="fa-solid fa-arrow-right status-transition-arrow" aria-hidden="true"></i>
+                                            <span class="status-badge @StatusBadgeClass(item.NewStatus)">@OrderStatus.DisplayName(item.NewStatus)</span>
+                                        </div>
+                                    </td>
+                                    <td><strong>@actor</strong></td>
+                                    <td>@(string.IsNullOrWhiteSpace(item.Reason) ? "—" : item.Reason)</td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    @if (canApproveSelected)
+    {
+        <div id="approveStockTakeModal" class="modal-overlay">
+            <div class="modal-container" style="max-width: 680px;">
+                <div class="modal-header">
+                    <h3>Xác nhận duyệt điều chỉnh phiếu <span class="font-mono">@selected.Code</span></h3>
+                    <button type="button" class="modal-close" aria-label="Đóng" data-close-stocktake-modal="approveStockTakeModal">&times;</button>
+                </div>
+                <form asp-action="Approve" asp-route-id="@selected.Id" method="post" id="approveStockTakeForm">
+                    @Html.AntiForgeryToken()
+                    <div class="modal-body">
+                        <p style="font-size: 14px; color: #334155; margin-bottom: 10px;">
+                            Sau khi xác nhận, hệ thống sẽ áp dụng chênh lệch (<strong>Thực tế − Hệ thống</strong>) vào tồn kho hiện tại theo quy tắc <strong>BR-12</strong>,
+                            tạo bản ghi <strong>StockMovement</strong> (<code>STOCKTAKE_ADJUST</code>) và lưu <strong>Audit Log</strong> (<code>ADJUST</code>).
+                        </p>
+
+                        @if (discrepancyLines.Count == 0)
+                        {
+                            <div class="st-alert st-alert-info" style="margin-bottom: 0;">
+                                <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                                <span>Không có sản phẩm nào bị chênh lệch. Duyệt sẽ chốt phiếu kiểm kê ở trạng thái <strong>Đã duyệt</strong> mà không thay đổi số tồn kho.</span>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="st-modal-summary-list">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>SKU</th>
+                                            <th>Sản phẩm</th>
+                                            <th>Hệ thống</th>
+                                            <th>Thực tế</th>
+                                            <th>Điều chỉnh</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var line in discrepancyLines)
+                                        {
+                                            <tr>
+                                                <td class="font-mono">@line.Sku</td>
+                                                <td><strong>@line.ProductName</strong></td>
+                                                <td>@line.SystemQuantity</td>
+                                                <td>@line.ActualQuantity</td>
+                                                <td class="@DiffCssClass(line.Difference)">@FormatSignedDiff(line.Difference!.Value)</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-close-stocktake-modal="approveStockTakeModal">Hủy</button>
+                        <button type="submit" class="btn btn-success" id="confirmApproveStockTakeBtn">
+                            <i class="fa-solid fa-check-double" aria-hidden="true"></i> Xác nhận duyệt &amp; cập nhật tồn kho
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div id="rejectStockTakeModal" class="modal-overlay">
+            <div class="modal-container" style="max-width: 520px;">
+                <div class="modal-header">
+                    <h3>Từ chối phiếu kiểm kê <span class="font-mono">@selected.Code</span></h3>
+                    <button type="button" class="modal-close" aria-label="Đóng" data-close-stocktake-modal="rejectStockTakeModal">&times;</button>
+                </div>
+                <form asp-action="Reject" asp-route-id="@selected.Id" method="post" id="rejectStockTakeForm" novalidate>
+                    @Html.AntiForgeryToken()
+                    <div class="modal-body">
+                        <p style="font-size: 13.5px; color: #475569; margin-bottom: 12px;">
+                            Từ chối phiếu sẽ không thay đổi tồn kho. Nhân viên có thể mở lại về Nháp để kiểm đếm lại.
+                        </p>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label class="form-label" for="rejectStockTakeReason">Lý do từ chối <span style="color: #dc2626;">*</span></label>
+                            <textarea class="form-input"
+                                      id="rejectStockTakeReason"
+                                      name="reason"
+                                      rows="4"
+                                      maxlength="500"
+                                      style="height: auto; padding: 10px 12px; width: 100%;"
+                                      placeholder="Nhập rõ lý do cần kiểm đếm lại (tối đa 500 ký tự)..."></textarea>
+                            <span id="rejectStockTakeReasonError" role="alert" style="display: none; margin-top: 6px; color: #dc2626; font-size: 13px; font-weight: 500;"></span>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-close-stocktake-modal="rejectStockTakeModal">Hủy</button>
+                        <button type="submit" class="btn btn-danger" id="confirmRejectStockTakeBtn">
+                            <i class="fa-solid fa-xmark" aria-hidden="true"></i> Xác nhận từ chối
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    }
+}
+
+@section Scripts {
+    <script src="~/js/stock-take.js" asp-append-version="true" defer></script>
 }

@@ -9,14 +9,21 @@ namespace WarehouseManagement.Controllers;
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
 public class StockTakeController(StockTakeService stockTakes) : Controller
 {
+    private bool HasBindingError(params string[] keys) =>
+        keys.Any(key => ModelState.TryGetValue(key, out var entry) && entry.Errors.Count > 0);
+
     [HttpGet]
-    public async Task<IActionResult> Index(int? id, string? error)
+    public async Task<IActionResult> Index(
+        int? id,
+        [FromQuery] StockTakeFilterRequest? filter = null,
+        string? error = null)
     {
         var effectiveError = !string.IsNullOrWhiteSpace(error)
             ? error
             : TempData["ErrorMessage"] as string;
         var success = TempData["SuccessMessage"] as string;
-        var model = await stockTakes.BuildPageAsync(id, effectiveError, success);
+        var hasInvalidFilterInput = HasBindingError("FromDate", "ToDate");
+        var model = await stockTakes.BuildPageAsync(id, filter, User, hasInvalidFilterInput, effectiveError, success);
         return View(model);
     }
 
@@ -59,6 +66,102 @@ public class StockTakeController(StockTakeService stockTakes) : Controller
             default:
                 TempData["SuccessMessage"] = "Đã lưu số lượng thực tế kiểm kê.";
                 return RedirectToAction(nameof(Index), new { id = request.StockTakeId });
+        }
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Submit(int id)
+    {
+        var result = await stockTakes.SubmitAsync(id, User);
+        switch (result)
+        {
+            case SubmitStockTakeResult.Forbidden:
+                return Forbid();
+            case SubmitStockTakeResult.NotFound:
+                return NotFound();
+            case SubmitStockTakeResult.NotDraft:
+                TempData["ErrorMessage"] = "Chỉ phiếu ở trạng thái Nháp mới được gửi duyệt.";
+                return RedirectToAction(nameof(Index), new { id });
+            case SubmitStockTakeResult.Empty:
+                TempData["ErrorMessage"] = "Phiếu kiểm kê chưa có sản phẩm, không thể gửi duyệt.";
+                return RedirectToAction(nameof(Index), new { id });
+            case SubmitStockTakeResult.IncompleteQuantities:
+                TempData["ErrorMessage"] = "Còn sản phẩm chưa nhập số lượng thực tế. Vui lòng nhập đầy đủ và lưu trước khi gửi duyệt.";
+                return RedirectToAction(nameof(Index), new { id });
+            default:
+                TempData["SuccessMessage"] = "Đã gửi phiếu kiểm kê sang trạng thái Chờ duyệt. Tồn kho chỉ thay đổi sau khi Admin/Manager duyệt.";
+                return RedirectToAction(nameof(Index), new { id });
+        }
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(AuthenticationSchemes = "MvcCookie", Roles = "ADMIN,MANAGER")]
+    public async Task<IActionResult> Approve(int id)
+    {
+        var result = await stockTakes.ApproveAsync(id, User);
+        switch (result)
+        {
+            case ApproveStockTakeResult.Forbidden:
+                return Forbid();
+            case ApproveStockTakeResult.NotFound:
+                return NotFound();
+            case ApproveStockTakeResult.NotPending:
+                TempData["ErrorMessage"] = "Chỉ phiếu ở trạng thái Chờ duyệt mới được duyệt điều chỉnh tồn kho.";
+                return RedirectToAction(nameof(Index), new { id });
+            case ApproveStockTakeResult.IncompleteQuantities:
+                TempData["ErrorMessage"] = "Phiếu kiểm kê còn sản phẩm chưa có số lượng thực tế, không thể duyệt.";
+                return RedirectToAction(nameof(Index), new { id });
+            case ApproveStockTakeResult.InsufficientStock:
+                TempData["ErrorMessage"] = "Không thể duyệt vì mức điều chỉnh chênh lệch sẽ làm tồn kho hiện tại bị âm (BR-12).";
+                return RedirectToAction(nameof(Index), new { id });
+            case ApproveStockTakeResult.InventoryUnavailable:
+                TempData["ErrorMessage"] = "Không tìm thấy bản ghi tồn kho cho sản phẩm trong phiếu kiểm kê.";
+                return RedirectToAction(nameof(Index), new { id });
+            default:
+                TempData["SuccessMessage"] = "Đã duyệt phiếu kiểm kê, cập nhật tồn kho theo chênh lệch và ghi nhận StockMovement cùng Audit Log.";
+                return RedirectToAction(nameof(Index), new { id });
+        }
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(AuthenticationSchemes = "MvcCookie", Roles = "ADMIN,MANAGER")]
+    public async Task<IActionResult> Reject(int id, string? reason)
+    {
+        var result = await stockTakes.RejectAsync(id, reason, User);
+        switch (result)
+        {
+            case RejectStockTakeResult.Forbidden:
+                return Forbid();
+            case RejectStockTakeResult.NotFound:
+                return NotFound();
+            case RejectStockTakeResult.InvalidReason:
+                TempData["ErrorMessage"] = "Lý do từ chối là bắt buộc và không được vượt quá 500 ký tự (BR-07).";
+                return RedirectToAction(nameof(Index), new { id });
+            case RejectStockTakeResult.NotPending:
+                TempData["ErrorMessage"] = "Chỉ phiếu ở trạng thái Chờ duyệt mới được từ chối.";
+                return RedirectToAction(nameof(Index), new { id });
+            default:
+                TempData["SuccessMessage"] = "Đã từ chối phiếu kiểm kê. Tồn kho không bị thay đổi.";
+                return RedirectToAction(nameof(Index), new { id });
+        }
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Reopen(int id)
+    {
+        var result = await stockTakes.ReopenAsync(id, User);
+        switch (result)
+        {
+            case ReopenStockTakeResult.Forbidden:
+                return Forbid();
+            case ReopenStockTakeResult.NotFound:
+                return NotFound();
+            case ReopenStockTakeResult.NotRejected:
+                TempData["ErrorMessage"] = "Chỉ phiếu Bị từ chối mới được mở lại về trạng thái Nháp.";
+                return RedirectToAction(nameof(Index), new { id });
+            default:
+                TempData["SuccessMessage"] = "Đã trả phiếu kiểm kê về trạng thái Nháp để chỉnh sửa và gửi lại.";
+                return RedirectToAction(nameof(Index), new { id });
         }
     }
 }

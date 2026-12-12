@@ -98,7 +98,7 @@ public sealed class AuditLogRepository(WarehouseDbContext db) : IAuditLogStore
             {
                 result[("STOCKTAKE", st.Id)] = new AuditLogReferenceInfo(
                     $"Phiếu kiểm kê {st.Code} (#{st.Id})",
-                    null);
+                    $"/StockTake/Index/{st.Id}");
             }
         }
 

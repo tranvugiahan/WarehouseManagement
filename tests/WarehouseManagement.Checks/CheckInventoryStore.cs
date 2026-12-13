@@ -8,15 +8,18 @@ internal sealed class CheckInventoryStore : IInventoryStore
     public List<VStockMovementHistory> Movements { get; set; } = [];
     public List<Category> Categories { get; set; } = [];
     public List<Product> Products { get; set; } = [];
+    public List<VLowStockAlert> LowStockAlerts { get; set; } = [];
 
     public Task<List<VLowStockAlert>> GetLowStockAlertsAsync() =>
-        Task.FromResult(Rows.Where(row => InventoryService.IsLowStockAlert(row.Quantity, row.MinimumStock, row.ProductStatus))
+        Task.FromResult((LowStockAlerts.Count > 0
+            ? LowStockAlerts
+            : Rows.Where(row => InventoryService.IsLowStockAlert(row.Quantity, row.MinimumStock, row.ProductStatus))
             .Select(row => new VLowStockAlert
             {
                 ProductId = row.ProductId, Sku = row.Sku, ProductName = row.ProductName,
                 CategoryName = row.CategoryName, UnitName = row.UnitName, ProductStatus = row.ProductStatus,
                 Quantity = row.Quantity, MinimumStock = row.MinimumStock
-            }).ToList());
+            }).ToList()));
 
     public Task<List<VInventoryStatus>> GetCurrentInventoryAsync(InventoryFilterRequest? filter = null) =>
         Task.FromResult(

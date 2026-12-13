@@ -290,11 +290,12 @@
             {
                 <button type="button"
                         class="btn btn-secondary"
-                        data-detail-action="add-details"
+                        data-legacy-action="details"
+                        hidden
                         data-order-id="@Model.Id"
                         data-order-code="@Model.Code"
                         data-is-import="@(Model.IsImport ? "true" : "false")">
-                    <i class="fa-solid fa-list-check" aria-hidden="true"></i> Thêm / sửa chi tiết
+                    <i class="fa-solid fa-list-check" aria-hidden="true"></i> Legacy detail editor
                 </button>
                 <button type="button"
                         class="btn btn-secondary"

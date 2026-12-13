@@ -10,6 +10,8 @@ public sealed class UpdateImportOrderRequest
     [Required(ErrorMessage = "Vui lòng chọn ngày nhập kho.")]
     public DateOnly? ImportDate { get; set; }
 
+    public bool SubmitAfterSave { get; set; }
+
     public List<UpdateImportOrderDetailRequest> Details { get; set; } = [];
 }
 
@@ -17,6 +19,8 @@ public sealed class UpdateImportOrderDetailRequest
 {
     [Range(1, int.MaxValue, ErrorMessage = "Mã dòng chi tiết không hợp lệ.")]
     public int Id { get; set; }
+
+    public int? ProductId { get; set; }
 
     [Range(1, int.MaxValue, ErrorMessage = "Số lượng nhập phải lớn hơn 0.")]
     public int Quantity { get; set; }
@@ -39,6 +43,9 @@ public sealed class UpdateExportOrderRequest
     [StringLength(500, ErrorMessage = "Lý do không được vượt quá 500 ký tự.")]
     public string? Reason { get; set; }
 
+    public string? Type { get; set; }
+    public bool SubmitAfterSave { get; set; }
+
     public List<UpdateExportOrderDetailRequest> Details { get; set; } = [];
 }
 
@@ -46,6 +53,10 @@ public sealed class UpdateExportOrderDetailRequest
 {
     [Range(1, int.MaxValue, ErrorMessage = "Mã dòng chi tiết không hợp lệ.")]
     public int Id { get; set; }
+
+    public int? ProductId { get; set; }
+    public DateOnly? ManufacturingDate { get; set; }
+    public DateOnly? ExpiryDate { get; set; }
 
     [Range(1, int.MaxValue, ErrorMessage = "Số lượng xuất phải lớn hơn 0.")]
     public int Quantity { get; set; }

@@ -4,22 +4,24 @@
     <script type="application/json" id="restoreImportDetails">@Json.Serialize(new { orderId = Model.FailedOrderId, error = Model.DetailsError, rows = Model.FailedDetails })</script>
 }
 
-<div id="addImportDetailsModal" class="modal-overlay">
+<div id="editImportOrderModal" class="modal-overlay">
     <div class="modal-container" style="max-width: 920px;">
         <div class="modal-header">
-            <h3>Thêm chi tiết phiếu nhập <span id="addImportDetailsCodeLabel" class="font-mono"></span></h3>
-            <button type="button" class="modal-close" onclick="closeDraftModal('addImportDetailsModal')">&times;</button>
+            <h3>Sửa phiếu nháp <span id="editImportOrderCodeLabel" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('editImportOrderModal')">&times;</button>
         </div>
-        <form id="addImportDetailsForm" asp-controller="ImportOrder" asp-action="AddDetails" method="post" novalidate onsubmit="return validateAddDetailsForm('addImportDetailsForm', 'importDetailsBody', true)">
+        <form id="editImportOrderForm" asp-controller="ImportOrder" asp-action="Update" method="post" novalidate onsubmit="return submitUnifiedDraftForm(event, true)">
             @Html.AntiForgeryToken()
-            <input type="hidden" id="addImportDetailsOrderId" name="id" />
+            <input type="hidden" id="editImportOrderId" name="id" />
+            <input type="hidden" id="editImportSubmitAfter" name="SubmitAfterSave" value="false" />
+            <div class="form-row"><label>Nhà cung cấp</label><select id="editImportSupplier" name="SupplierId" class="form-select">@foreach (var supplier in Model.ActiveSuppliers) { <option value="@supplier.Id">@supplier.Name</option> }</select><label>Ngày nhập</label><input id="editImportDate" name="ImportDate" type="date" class="form-input" /></div>
             <div class="modal-body">
                 <div id="importDetailsServerError" class="text-danger" role="alert"></div>
                 <div class="order-details-toolbar">
                     <span style="font-size: 13px; color: #64748b;">
                         Chọn sản phẩm, nhập số lượng (&gt; 0), đơn giá nhập. Ô NSX/HSD tự động bật cho sản phẩm quản lý HSD (HSD bắt buộc).
                     </span>
-                    <button type="button" class="btn btn-secondary" onclick="addOrderDetailRow('importDetailsBody', true)">
+                <button type="button" class="btn btn-secondary" onclick="addOrderDetailRow('importDetailsBody', true)">
                         <i class="fa-solid fa-plus"></i> Thêm sản phẩm
                     </button>
                 </div>
@@ -66,8 +68,9 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('addImportDetailsModal')">Hủy</button>
-                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Lưu chi tiết phiếu</button>
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('editImportOrderModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary" onclick="document.getElementById('editImportSubmitAfter').value='false'"><i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi</button>
+                <button type="submit" class="btn btn-success" onclick="document.getElementById('editImportSubmitAfter').value='true'"><i class="fa-solid fa-paper-plane"></i> Lưu &amp; Gửi duyệt</button>
             </div>
         </form>
     </div>

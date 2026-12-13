@@ -6,6 +6,25 @@ function setOrderFieldError(input, errorEl, message) {
     }
 }
 
+// Draft editing is unified with the detail editor. Keep legacy click handlers as aliases
+// so rows rendered by older cached Razor markup still open the same modal.
+function openAddDetailsModal(button, modalId, isImport) {
+    const row = button?.closest('tr');
+    if (row) openEditDraftModalById(row.dataset.id, Boolean(isImport));
+}
+function openEditImportDraftModal(button) {
+    const row = button?.closest('tr');
+    if (row) openEditDraftModalById(row.dataset.id, true);
+}
+function openEditExportDraftModal(button) {
+    const row = button?.closest('tr');
+    if (row) openEditDraftModalById(row.dataset.id, false);
+}
+function openEditDamagedDraftModal(button) {
+    const row = button?.closest('tr');
+    if (row) openEditDraftModalById(row.dataset.id, false);
+}
+
 function clearOrderFormErrors(container) {
     if (!container) return;
     container.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
@@ -456,11 +475,13 @@ function updateExportStockWarnings(tbodyId) {
 }
 
 function openAddDetailsModalById(orderId, orderCode, isImport, matchingRow) {
-    const modalId = isImport ? 'addImportDetailsModal' : 'addExportDetailsModal';
-    const idField = document.getElementById(isImport ? 'addImportDetailsOrderId' : 'addExportDetailsOrderId');
-    const codeLabel = document.getElementById(isImport ? 'addImportDetailsCodeLabel' : 'addExportDetailsCodeLabel');
+    return openEditDraftModalById(orderId, isImport);
+    /* legacy add-details flow retained below for failed form restoration */
+    const modalId = isImport ? 'editImportOrderModal' : 'editExportOrderModal';
+    const idField = document.getElementById(isImport ? 'editImportOrderId' : 'editExportOrderId');
+    const codeLabel = document.getElementById(isImport ? 'editImportOrderCodeLabel' : 'editExportOrderCodeLabel');
     const tbodyId = isImport ? 'importDetailsBody' : 'exportDetailsBody';
-    const form = document.getElementById(isImport ? 'addImportDetailsForm' : 'addExportDetailsForm');
+    const form = document.getElementById(isImport ? 'editImportOrderForm' : 'editExportOrderForm');
     const serverError = document.getElementById(isImport ? 'importDetailsServerError' : 'exportDetailsServerError');
 
     if (idField) idField.value = orderId ?? '';
@@ -483,7 +504,68 @@ function openAddDetailsModalById(orderId, orderCode, isImport, matchingRow) {
     openDraftModal(modalId);
 }
 
-function openAddDetailsModal(button, modalId, isImport) {
+async function openEditDraftModalById(orderId, isImport) {
+    const prefix = isImport ? 'Import' : 'Export';
+    const modalId = isImport ? 'editImportOrderModal' : 'editExportOrderModal';
+    const bodyId = isImport ? 'importDetailsBody' : 'exportDetailsBody';
+    const error = document.getElementById(isImport ? 'importDetailsServerError' : 'exportDetailsServerError');
+    try {
+        const response = await fetch('/' + prefix + 'Order/EditData/' + encodeURIComponent(orderId), { headers: { 'Accept': 'application/json' } });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || 'Không thể nạp phiếu nháp.');
+        document.getElementById('edit' + prefix + 'OrderId').value = data.id;
+        document.getElementById('edit' + prefix + 'OrderCodeLabel').textContent = data.code || ('#' + data.id);
+        if (isImport) {
+            document.getElementById('editImportSupplier').value = data.supplierId || '';
+            document.getElementById('editImportDate').value = data.orderDate || '';
+        } else {
+            document.getElementById('editExportType').value = data.type || 'DELIVERY';
+            document.getElementById('editExportDate').value = data.orderDate || '';
+            document.getElementById('editExportDestination').value = data.destination || '';
+            document.getElementById('editExportReason').value = data.reason || '';
+        }
+        const body = document.getElementById(bodyId);
+        body.replaceChildren();
+        (data.details || []).forEach(item => {
+            addOrderDetailRow(bodyId, isImport);
+            const row = body.lastElementChild;
+            row.dataset.detailId = item.id || '0';
+            row.querySelector('.detail-product').value = item.productId || '';
+            row.querySelector('.detail-qty').value = item.quantity ?? '';
+            row.querySelector('.detail-price').value = item.unitPrice ?? '';
+            if (isImport) {
+                syncImportExpiryInputs(row);
+                row.querySelector('.detail-mfg').value = item.manufacturingDate || '';
+                row.querySelector('.detail-exp').value = item.expiryDate || '';
+            }
+        });
+        if (!body.children.length) addOrderDetailRow(bodyId, isImport);
+        recalculateOrderTotals(bodyId);
+        if (!isImport) updateExportStockWarnings(bodyId);
+        if (error) error.textContent = '';
+        openDraftModal(modalId);
+    } catch (e) {
+        if (error) { error.textContent = e.message; error.classList.add('show'); }
+    }
+}
+
+function submitUnifiedDraftForm(event, isImport) {
+    const bodyId = isImport ? 'importDetailsBody' : 'exportDetailsBody';
+    const body = document.getElementById(bodyId);
+    const rows = body ? Array.from(body.querySelectorAll('tr.order-detail-row')) : [];
+    const form = event.currentTarget;
+    if (!rows.length) { event.preventDefault(); return false; }
+    rows.forEach((row, index) => {
+        row.querySelector('.detail-product').name = `Details[${index}].ProductId`;
+        row.querySelector('.detail-qty').name = `Details[${index}].Quantity`;
+        row.querySelector('.detail-price').name = `Details[${index}].UnitPrice`;
+        const id = document.createElement('input'); id.type = 'hidden'; id.name = `Details[${index}].Id`; id.value = row.dataset.detailId || '0'; row.appendChild(id);
+        if (isImport) { row.querySelector('.detail-mfg').name = `Details[${index}].ManufacturingDate`; row.querySelector('.detail-exp').name = `Details[${index}].ExpiryDate`; }
+    });
+    return true;
+}
+
+function openLegacyAddDetailsModal(button, modalId, isImport) {
     const row = button.closest('tr');
     openAddDetailsModalById(row.dataset.id, row.dataset.code, isImport, row);
 }

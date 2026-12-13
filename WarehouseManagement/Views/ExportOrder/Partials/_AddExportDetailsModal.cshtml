@@ -7,15 +7,16 @@
     <script type="application/json" id="restoreExportDetails">@Json.Serialize(new { orderId = Model.FailedOrderId, orderCode = Model.FailedOrderCode, error = Model.DetailsError, rows = Model.FailedDetails })</script>
 }
 
-<div id="addExportDetailsModal" class="modal-overlay">
+<div id="editExportOrderModal" class="modal-overlay">
     <div class="modal-container" style="max-width: 920px;">
         <div class="modal-header">
-            <h3>Thêm chi tiết phiếu xuất <span id="addExportDetailsCodeLabel" class="font-mono"></span></h3>
-            <button type="button" class="modal-close" onclick="closeDraftModal('addExportDetailsModal')">&times;</button>
+            <h3>Sửa phiếu nháp <span id="editExportOrderCodeLabel" class="font-mono"></span></h3>
+            <button type="button" class="modal-close" onclick="closeDraftModal('editExportOrderModal')">&times;</button>
         </div>
-        <form id="addExportDetailsForm" asp-controller="ExportOrder" asp-action="AddDetails" method="post" data-can-edit-price="@(canEditExportPrice ? "true" : "false")" novalidate onsubmit="return validateAddDetailsForm('addExportDetailsForm', 'exportDetailsBody', false)">
+        <form id="editExportOrderForm" asp-controller="ExportOrder" asp-action="Update" method="post" data-can-edit-price="@(canEditExportPrice ? "true" : "false")" novalidate onsubmit="return submitUnifiedDraftForm(event, false)">
             @Html.AntiForgeryToken()
-            <input type="hidden" id="addExportDetailsOrderId" name="id" />
+            <input type="hidden" id="editExportOrderId" name="id" /><input type="hidden" id="editExportSubmitAfter" name="SubmitAfterSave" value="false" />
+            <div class="form-row"><label>Loại phiếu</label><select id="editExportType" name="Type" class="form-select"><option value="DELIVERY">Giao hàng</option><option value="DAMAGE">Hư hỏng</option><option value="EXPIRED">Hết hạn</option></select><label>Ngày xuất</label><input id="editExportDate" name="ExportDate" type="date" class="form-input" /><label>Nơi nhận</label><input id="editExportDestination" name="Destination" class="form-input" /><label>Lý do</label><input id="editExportReason" name="Reason" class="form-input" /></div>
             <div class="modal-body">
                 <div id="exportDetailsServerError" class="order-server-error text-danger" role="alert"></div>
                 <div id="exportDetailsStockWarning" class="order-stock-warning" role="status" aria-live="polite"></div>
@@ -87,8 +88,9 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('addExportDetailsModal')">Hủy</button>
-                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Lưu chi tiết phiếu</button>
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('editExportOrderModal')">Hủy</button>
+                <button type="submit" class="btn btn-primary" onclick="document.getElementById('editExportSubmitAfter').value='false'"><i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi</button>
+                <button type="submit" class="btn btn-success" onclick="document.getElementById('editExportSubmitAfter').value='true'"><i class="fa-solid fa-paper-plane"></i> Lưu &amp; Gửi duyệt</button>
             </div>
         </form>
     </div>

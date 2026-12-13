@@ -380,8 +380,8 @@ public sealed class OrderService(IOrderStore orders)
         if (!TryGetUser(user, out var userId)) return Task.FromResult(UpdateOrderResult.Forbidden);
         if (id <= 0) return Task.FromResult(UpdateOrderResult.NotFound);
         if (request is null || request.ImportDate is null || request.SupplierId <= 0 || request.Details is null ||
-            request.Details.Any(d => d is null || d.Id <= 0) ||
-            request.Details.Select(d => d.Id).Distinct().Count() != request.Details.Count)
+            request.Details.Any(d => d is null || d.Id < 0 || (d.Id == 0 && d.ProductId is null or <= 0)) ||
+            request.Details.Where(d => d.Id > 0).Select(d => d.Id).Distinct().Count() != request.Details.Count(d => d.Id > 0))
             return Task.FromResult(UpdateOrderResult.Invalid);
         if (request.Details.Any(d => d.Quantity <= 0))
             return Task.FromResult(UpdateOrderResult.InvalidQuantity);
@@ -398,8 +398,8 @@ public sealed class OrderService(IOrderStore orders)
         if (id <= 0) return Task.FromResult(UpdateOrderResult.NotFound);
         if (request is null || request.ExportDate is null || request.Details is null ||
             request.Destination?.Trim().Length > 255 || request.Reason?.Trim().Length > 500 ||
-            request.Details.Any(d => d is null || d.Id <= 0) ||
-            request.Details.Select(d => d.Id).Distinct().Count() != request.Details.Count)
+            request.Details.Any(d => d is null || d.Id < 0 || (d.Id == 0 && d.ProductId is null or <= 0)) ||
+            request.Details.Where(d => d.Id > 0).Select(d => d.Id).Distinct().Count() != request.Details.Count(d => d.Id > 0))
             return Task.FromResult(UpdateOrderResult.Invalid);
         if (request.Details.Any(d => d.Quantity <= 0))
             return Task.FromResult(UpdateOrderResult.InvalidQuantity);

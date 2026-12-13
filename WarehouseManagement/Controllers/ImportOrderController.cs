@@ -220,6 +220,17 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
         return View("Index", model);
     }
 
+    [HttpGet("EditData/{id:int}")]
+    [Authorize(AuthenticationSchemes = "MvcCookie")]
+    public async Task<IActionResult> EditData(int id)
+    {
+        var data = await orders.GetImportDraftInfosAsync([id]);
+        if (!data.TryGetValue(id, out var draft)) return NotFound(new { message = "Không tìm thấy phiếu nhập." });
+        if (!string.Equals(draft.Status, OrderStatus.Draft, StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { message = "Chỉ được sửa phiếu Nháp." });
+        return Json(new { id = draft.OrderId, code = draft.Code, supplierId = draft.SupplierId, orderDate = draft.ImportDate, details = draft.Details });
+    }
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "ADMIN,MANAGER")]

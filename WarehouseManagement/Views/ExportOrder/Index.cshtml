@@ -191,7 +191,7 @@
                                 {
                                     @if (lineCount == 0)
                                     {
-                                        <button type="button" class="btn-row-action is-primary" title="Thêm chi tiết phiếu" aria-label="Thêm chi tiết @order.Code" onclick="openAddDetailsModal(this, 'addExportDetailsModal', false)">Chi tiết</button>
+                                        <button type="button" class="btn-row-action is-primary" title="Sửa phiếu nháp" aria-label="Sửa phiếu nháp @order.Code" onclick="openEditDraftModalById(@order.Id, false)">Sửa nháp</button>
                                     }
                                     else
                                     {
@@ -263,13 +263,10 @@
                                             }
                                             else
                                             {
-                                                <button type="button" role="menuitem" class="row-action-item is-primary" aria-label="Thêm chi tiết @order.Code" onclick="openAddDetailsModal(this, 'addExportDetailsModal', false)">
-                                                    <i class="fa-solid fa-list-check" aria-hidden="true"></i> Thêm / sửa chi tiết
+                                                <button type="button" role="menuitem" class="row-action-item edit" onclick="openEditDraftModalById(@order.Id, false)">
+                                                    <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Sửa phiếu nháp
                                                 </button>
                                             }
-                                            <button type="button" role="menuitem" class="row-action-item edit" onclick="openEditExportDraftModal(this)">
-                                                <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Sửa phiếu nháp
-                                            </button>
                                             @if (canDelete)
                                             {
                                                 <button type="button" role="menuitem" class="row-action-item is-danger delete" onclick="openDeleteExportDraftModal(this)">
@@ -466,11 +463,11 @@
 }
 
 <!-- MODAL SỬA PHIẾU XUẤT NHÁP (UI-08) -->
-<div id="editExportModal" class="modal-overlay">
+<div id="legacyRemovedExportModal" class="modal-overlay" hidden>
     <div class="modal-container" style="max-width: 700px;">
         <div class="modal-header">
             <h3>Sửa phiếu xuất giao hàng nháp <span id="editExportCodeLabel" class="font-mono"></span></h3>
-            <button type="button" class="modal-close" onclick="closeDraftModal('editExportModal')">&times;</button>
+            <button type="button" class="modal-close" onclick="closeDraftModal('legacyRemovedExportModal')">&times;</button>
         </div>
         <form id="editExportForm" method="post" asp-controller="ExportOrder" asp-action="EditDraft" novalidate onsubmit="return validateExportDraftForm(event)">
             @Html.AntiForgeryToken()
@@ -521,7 +518,7 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('editExportModal')">Hủy</button>
+                <button type="button" class="btn btn-secondary" onclick="closeDraftModal('legacyRemovedExportModal')">Hủy</button>
                 <button type="submit" class="btn btn-primary">Lưu thay đổi nháp</button>
             </div>
         </form>

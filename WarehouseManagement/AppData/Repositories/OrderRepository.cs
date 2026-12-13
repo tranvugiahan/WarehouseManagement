@@ -827,20 +827,35 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         if (!await SupplierIsActiveAsync(request.SupplierId)) return UpdateOrderResult.SupplierUnavailable;
         var details = await db.ImportOrderDetails.Include(d => d.Product).Where(d => d.ImportOrderId == id).ToListAsync();
         var byId = details.ToDictionary(d => d.Id);
-        if (request.Details.Any(d => !byId.ContainsKey(d.Id))) return UpdateOrderResult.Invalid;
+        if (request.Details.Count == 0 && request.SubmitAfterSave) return UpdateOrderResult.Invalid;
+        if (request.Details.Any(d => d.Id > 0 && !byId.ContainsKey(d.Id))) return UpdateOrderResult.Invalid;
         if (request.Details.Any(d => d.Quantity <= 0)) return UpdateOrderResult.InvalidQuantity;
         if (request.Details.Any(d => d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m)) return UpdateOrderResult.InvalidUnitPrice;
-        if (request.Details.Any(d => byId[d.Id].Product.HasExpiry && d.ExpiryDate is null)) return UpdateOrderResult.ExpiryRequired;
+        var productIds = request.Details.Select(d => d.ProductId ?? (d.Id > 0 ? byId[d.Id].ProductId : 0)).Where(x => x > 0).Distinct().ToArray();
+        var products = await db.Products.Where(p => productIds.Contains(p.Id) && p.Status == "ACTIVE").ToDictionaryAsync(p => p.Id);
+        if (products.Count != productIds.Length) return UpdateOrderResult.ProductUnavailable;
+        if (request.Details.Any(d => (d.ProductId ?? (d.Id > 0 ? byId[d.Id].ProductId : 0)) <= 0)) return UpdateOrderResult.Invalid;
+        if (request.Details.Any(d => products[(d.ProductId ?? (d.Id > 0 ? byId[d.Id].ProductId : 0))].HasExpiry && d.ExpiryDate is null)) return UpdateOrderResult.ExpiryRequired;
         if (request.Details.Any(d => d.ExpiryDate.HasValue && d.ManufacturingDate.HasValue && d.ExpiryDate <= d.ManufacturingDate)) return UpdateOrderResult.InvalidExpiryRange;
         order.SupplierId = request.SupplierId;
         order.ImportDate = request.ImportDate!.Value;
+        var keepIds = request.Details.Where(d => d.Id > 0).Select(d => d.Id).ToHashSet();
+        foreach (var detail in details.Where(d => !keepIds.Contains(d.Id)).ToList()) db.ImportOrderDetails.Remove(detail);
         foreach (var item in request.Details)
         {
-            var detail = byId[item.Id];
+            var detail = item.Id > 0 ? byId[item.Id] : new ImportOrderDetail { ImportOrderId = id };
+            if (item.Id == 0) db.ImportOrderDetails.Add(detail);
+            detail.ProductId = item.ProductId ?? detail.ProductId;
             detail.Quantity = item.Quantity;
             detail.UnitPrice = item.UnitPrice;
             detail.ManufacturingDate = item.ManufacturingDate;
             detail.ExpiryDate = item.ExpiryDate;
+        }
+        if (request.SubmitAfterSave)
+        {
+            order.Status = OrderStatus.Pending;
+            db.StatusHistories.Add(new StatusHistory { DocumentType = "IMPORT_ORDER", DocumentId = id, OldStatus = OrderStatus.Draft, NewStatus = OrderStatus.Pending, ChangedBy = userId ?? order.CreatedBy, ChangedAt = DateTime.UtcNow });
+            db.AuditLogs.Add(new AuditLog { UserId = userId ?? order.CreatedBy, Action = "SUBMIT", Module = "IMPORT", ReferenceId = id, Metadata = JsonSerializer.Serialize(new { code = order.Code }) });
         }
         if (userId is > 0)
         {
@@ -865,6 +880,12 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         if (order is null) return UpdateOrderResult.NotFound;
         if (order.Type != "DELIVERY" && !canManage) return UpdateOrderResult.Forbidden;
         if (order.Status != OrderStatus.Draft) return UpdateOrderResult.NotDraft;
+        if (!string.IsNullOrWhiteSpace(request.Type) && !string.Equals(request.Type, order.Type, StringComparison.OrdinalIgnoreCase))
+        {
+            var newType = request.Type.Trim().ToUpperInvariant();
+            if (!canManage || (order.Type == "DELIVERY") != (newType == "DELIVERY") || newType is not ("DELIVERY" or "DAMAGE" or "EXPIRED")) return UpdateOrderResult.Forbidden;
+            order.Type = newType;
+        }
         var destination = request.Destination?.Trim();
         var reason = request.Reason?.Trim();
         if (order.Type == "DELIVERY")
@@ -876,24 +897,42 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
             return UpdateOrderResult.ReasonRequired;
         }
         var details = await db.ExportOrderDetails.Where(d => d.ExportOrderId == id).ToDictionaryAsync(d => d.Id);
-        if (request.Details.Any(d => !details.ContainsKey(d.Id))) return UpdateOrderResult.Invalid;
+        if (request.Details.Count == 0 && request.SubmitAfterSave) return UpdateOrderResult.Invalid;
+        if (request.Details.Any(d => d.Id > 0 && !details.ContainsKey(d.Id))) return UpdateOrderResult.Invalid;
         if (request.Details.Any(d => d.Quantity <= 0)) return UpdateOrderResult.InvalidQuantity;
         if (request.Details.Any(d => d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m)) return UpdateOrderResult.InvalidUnitPrice;
-        if (!canManage && request.Details.Any(d => details[d.Id].UnitPrice != d.UnitPrice)) return UpdateOrderResult.Forbidden;
-        var updatedQuantities = request.Details.ToDictionary(d => d.Id, d => d.Quantity);
-        var productIds = details.Values.Select(d => d.ProductId).Distinct().ToArray();
-        if (await db.Products.CountAsync(p => productIds.Contains(p.Id) && p.Status == "ACTIVE") != productIds.Length)
+        var productIds = request.Details.Select(d => d.ProductId ?? (d.Id > 0 ? details[d.Id].ProductId : 0)).Where(x => x > 0).Distinct().ToArray();
+        var products = await db.Products.Where(p => productIds.Contains(p.Id) && p.Status == "ACTIVE").ToDictionaryAsync(p => p.Id);
+        if (products.Count != productIds.Length) return UpdateOrderResult.ProductUnavailable;
+        if (request.Details.Any(d => d.ProductId is null && d.Id == 0)) return UpdateOrderResult.Invalid;
+        if (!canManage && request.Details.Any(d => d.Id > 0 && d.UnitPrice != details[d.Id].UnitPrice)) return UpdateOrderResult.Forbidden;
+        var updatedQuantities = request.Details.Where(d => d.Id > 0).ToDictionary(d => d.Id, d => d.Quantity);
+        if (!canManage) request.Details.ForEach(d => d.UnitPrice = products[d.ProductId ?? details[d.Id].ProductId].ExportPrice);
+        var stockProductIds = details.Values.Select(d => d.ProductId).Concat(productIds).Distinct().ToArray();
+        if (await db.Products.CountAsync(p => stockProductIds.Contains(p.Id) && p.Status == "ACTIVE") != stockProductIds.Length)
             return UpdateOrderResult.ProductUnavailable;
-        var stock = await db.Inventories.Where(i => productIds.Contains(i.ProductId)).ToDictionaryAsync(i => i.ProductId, i => i.Quantity);
-        if (!OrderStockPolicy.FitsAvailableStock(details.Values.Select(d => (d.ProductId, updatedQuantities.GetValueOrDefault(d.Id, d.Quantity))), stock))
+        var stock = await db.Inventories.Where(i => stockProductIds.Contains(i.ProductId)).ToDictionaryAsync(i => i.ProductId, i => i.Quantity);
+        var projected = request.Details.Select(d => (ProductId: d.ProductId ?? (d.Id > 0 ? details[d.Id].ProductId : 0), Quantity: d.Quantity));
+        if (!OrderStockPolicy.FitsAvailableStock(projected, stock))
             return UpdateOrderResult.InsufficientStock;
         order.ExportDate = request.ExportDate!.Value;
         order.Destination = order.Type == "DELIVERY" ? destination : null;
         order.Reason = order.Type == "DELIVERY" ? null : reason;
+        var keepIds = request.Details.Where(d => d.Id > 0).Select(d => d.Id).ToHashSet();
+        foreach (var detail in details.Values.Where(d => !keepIds.Contains(d.Id)).ToList()) db.ExportOrderDetails.Remove(detail);
         foreach (var item in request.Details)
         {
-            details[item.Id].Quantity = item.Quantity;
-            details[item.Id].UnitPrice = item.UnitPrice;
+            var detail = item.Id > 0 ? details[item.Id] : new ExportOrderDetail { ExportOrderId = id, ProductId = item.ProductId!.Value };
+            if (item.Id == 0) db.ExportOrderDetails.Add(detail);
+            detail.ProductId = item.ProductId ?? detail.ProductId;
+            detail.Quantity = item.Quantity;
+            detail.UnitPrice = canManage ? item.UnitPrice : products[detail.ProductId].ExportPrice;
+        }
+        if (request.SubmitAfterSave)
+        {
+            order.Status = OrderStatus.Pending;
+            db.StatusHistories.Add(new StatusHistory { DocumentType = "EXPORT_ORDER", DocumentId = id, OldStatus = OrderStatus.Draft, NewStatus = OrderStatus.Pending, ChangedBy = userId ?? order.CreatedBy, ChangedAt = DateTime.UtcNow });
+            db.AuditLogs.Add(new AuditLog { UserId = userId ?? order.CreatedBy, Action = "SUBMIT", Module = "EXPORT", ReferenceId = id, Metadata = JsonSerializer.Serialize(new { code = order.Code, type = order.Type }) });
         }
         if (userId is > 0)
         {

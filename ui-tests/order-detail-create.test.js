@@ -7,6 +7,21 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
+test('unified draft editor contracts are present and duplicate edit actions are gone', () => {
+    const js = read('WarehouseManagement/wwwroot/js/order-management.js');
+    const importView = read('WarehouseManagement/Views/ImportOrder/Index.cshtml');
+    const exportView = read('WarehouseManagement/Views/ExportOrder/Index.cshtml');
+    const damagedView = read('WarehouseManagement/Views/ExportOrder/Damaged.cshtml');
+    const detailView = read('WarehouseManagement/Views/Shared/_OrderDetailContent.cshtml');
+    assert.match(js, /fetch\('\/' \+ prefix \+ 'Order\/EditData\/'/);
+    assert.match(js, /submitUnifiedDraftForm/);
+    for (const html of [importView, exportView, damagedView]) {
+        assert.doesNotMatch(html, /edit(?:Import|Export|Damaged)Modal/);
+        assert.doesNotMatch(html, /Thêm \/ sửa chi tiết/);
+    }
+    assert.doesNotMatch(detailView, /Thêm \/ sửa chi tiết/);
+});
+
 function makeClassList(initial = []) {
     const classes = new Set(initial);
     return {

@@ -8,7 +8,7 @@
 }
 
 <div id="editExportOrderModal" class="modal-overlay">
-    <div class="modal-container" style="max-width: 920px;">
+    <div class="modal-container draft-order-edit-modal">
         <div class="modal-header">
             <h3>Sửa phiếu nháp <span id="editExportOrderCodeLabel" class="font-mono"></span></h3>
             <button type="button" class="modal-close" onclick="closeDraftModal('editExportOrderModal')">&times;</button>
@@ -16,8 +16,25 @@
         <form id="editExportOrderForm" asp-controller="ExportOrder" asp-action="Update" method="post" data-can-edit-price="@(canEditExportPrice ? "true" : "false")" novalidate onsubmit="return submitUnifiedDraftForm(event, false)">
             @Html.AntiForgeryToken()
             <input type="hidden" id="editExportOrderId" name="id" /><input type="hidden" id="editExportSubmitAfter" name="SubmitAfterSave" value="false" />
-            <div class="form-row"><label>Loại phiếu</label><select id="editExportType" name="Type" class="form-select"><option value="DELIVERY">Giao hàng</option><option value="DAMAGE">Hư hỏng</option><option value="EXPIRED">Hết hạn</option></select><label>Ngày xuất</label><input id="editExportDate" name="ExportDate" type="date" class="form-input" /><label>Nơi nhận</label><input id="editExportDestination" name="Destination" class="form-input" /><label>Lý do</label><input id="editExportReason" name="Reason" class="form-input" /></div>
             <div class="modal-body">
+                <div class="draft-order-meta" aria-label="Thông tin phiếu xuất">
+                    <div class="draft-order-field">
+                        <label for="editExportType" class="form-label">Loại phiếu</label>
+                        <select id="editExportType" name="Type" class="form-select"><option value="DELIVERY">Giao hàng</option><option value="DAMAGE">Hư hỏng</option><option value="EXPIRED">Hết hạn</option></select>
+                    </div>
+                    <div class="draft-order-field">
+                        <label for="editExportDate" class="form-label">Ngày xuất</label>
+                        <input id="editExportDate" name="ExportDate" type="date" class="form-input" />
+                    </div>
+                    <div class="draft-order-field draft-order-field-wide">
+                        <label for="editExportDestination" class="form-label">Nơi nhận</label>
+                        <input id="editExportDestination" name="Destination" class="form-input" />
+                    </div>
+                    <div class="draft-order-field draft-order-field-wide">
+                        <label for="editExportReason" class="form-label">Lý do</label>
+                        <input id="editExportReason" name="Reason" class="form-input" />
+                    </div>
+                </div>
                 <div id="exportDetailsServerError" class="order-server-error text-danger" role="alert"></div>
                 <div id="exportDetailsStockWarning" class="order-stock-warning" role="status" aria-live="polite"></div>
                 <div id="exportDetailsExistingNote" class="order-existing-note"></div>

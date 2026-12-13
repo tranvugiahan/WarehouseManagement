@@ -220,7 +220,7 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
         return View("Index", model);
     }
 
-    [HttpGet("EditData/{id:int}")]
+    [HttpGet("[controller]/EditData/{id:int}")]
     [Authorize(AuthenticationSchemes = "MvcCookie")]
     public async Task<IActionResult> EditData(int id)
     {

@@ -46,12 +46,114 @@
     border: 1px solid #cbd5e1;
 }
 
+/* Shared edit-draft modal: keep the form fields inside the padded content area. */
+.draft-order-edit-modal {
+    display: flex;
+    flex-direction: column;
+    width: min(1180px, calc(100vw - 32px));
+    max-width: 1180px;
+    overflow: hidden;
+}
+
+.draft-order-edit-modal > form {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+}
+
+.draft-order-edit-modal .modal-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.draft-order-meta {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.draft-order-field {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.draft-order-field-wide {
+    grid-column: span 1;
+}
+
+.draft-order-field .form-input,
+.draft-order-field .form-select {
+    width: 100%;
+    min-width: 0;
+}
+
+.draft-order-edit-modal .modal-footer {
+    flex-wrap: wrap;
+}
+
+.draft-order-edit-modal .order-details-table {
+    min-width: 900px;
+}
+
+.draft-order-edit-modal .order-details-table-wrap {
+    max-width: 100%;
+    overscroll-behavior-inline: contain;
+}
+
 .order-details-toolbar {
     display: flex;
     justify-content: space-between;
     align-items: center;
     margin-bottom: 12px;
     gap: 12px;
+}
+
+@media (max-width: 900px) {
+    .draft-order-meta {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .draft-order-edit-modal {
+        width: calc(100vw - 16px);
+        max-height: calc(100vh - 16px);
+    }
+
+    .draft-order-edit-modal .modal-header,
+    .draft-order-edit-modal .modal-body,
+    .draft-order-edit-modal .modal-footer {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+
+    .draft-order-meta {
+        grid-template-columns: 1fr;
+        gap: 12px;
+        margin-bottom: 20px;
+    }
+
+    .draft-order-edit-modal .order-details-toolbar {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .draft-order-edit-modal .order-details-toolbar .btn {
+        align-self: flex-start;
+    }
+
+    .draft-order-edit-modal .modal-footer {
+        justify-content: stretch;
+    }
+
+    .draft-order-edit-modal .modal-footer .btn {
+        flex: 1 1 100%;
+    }
 }
 
 .order-details-table-wrap {

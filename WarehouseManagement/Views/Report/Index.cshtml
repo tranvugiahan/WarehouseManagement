@@ -72,6 +72,10 @@
                    data-total-export-amount="@Model.TotalExportAmount.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)">
                     Tổng nhập: <strong>@Model.TotalImportQuantity.ToString("N0")</strong> (@Model.TotalImportAmount.ToString("N0") ₫) ·
                     Tổng xuất: <strong>@Model.TotalExportQuantity.ToString("N0")</strong> (@Model.TotalExportAmount.ToString("N0") ₫)
+                    <br />
+                    <span class="report-export-breakdown">Giao hàng: <strong>@Model.TotalDeliveryExportQuantity.ToString("N0")</strong> (@Model.TotalDeliveryExportAmount.ToString("N0") ₫) ·
+                    Hủy – Hư hỏng: <strong>@Model.TotalDamageExportQuantity.ToString("N0")</strong> (@Model.TotalDamageExportAmount.ToString("N0") ₫) ·
+                    Hủy – Hết hạn: <strong>@Model.TotalExpiredExportQuantity.ToString("N0")</strong> (@Model.TotalExpiredExportAmount.ToString("N0") ₫)</span>
                 </p>
             </div>
         </div>
@@ -96,7 +100,7 @@
                     {
                         <tr>
                             <td>@row.Date.ToString("dd/MM/yyyy")</td>
-                            <td>@(row.Direction == "IN" ? "Nhập" : "Xuất")</td>
+                            <td>@(row.Direction == "IN" ? "Nhập" : row.Type switch { "DELIVERY" => "Xuất giao hàng", "DAMAGE" => "Xuất hủy – Hư hỏng", "EXPIRED" => "Xuất hủy – Hết hạn", _ => "Xuất" })</td>
                             <td class="font-mono">@row.Reference</td>
                             <td>@(string.IsNullOrWhiteSpace(row.Counterparty) ? "—" : row.Counterparty)</td>
                             <td>@row.Quantity.ToString("N0")</td>

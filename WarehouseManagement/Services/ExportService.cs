@@ -779,7 +779,7 @@ public sealed class ExportService(
         var rows = report.Movement.Select(row => (IReadOnlyList<ExportCellValue>)
         [
             ExportCellValue.Date(row.Date),
-            ExportCellValue.Text(row.Direction == "IN" ? "Nhập" : "Xuất"),
+            ExportCellValue.Text(row.Direction == "IN" ? "Nhập" : row.Type switch { "DELIVERY" => "Xuất giao hàng", "DAMAGE" => "Xuất hủy – Hư hỏng", "EXPIRED" => "Xuất hủy – Hết hạn", _ => "Xuất" }),
             ExportCellValue.Text(row.Reference),
             ExportCellValue.Text(row.Counterparty),
             ExportCellValue.Integer(row.Quantity),
@@ -810,7 +810,10 @@ public sealed class ExportService(
             Summary:
             [
                 new("Tổng nhập", $"{report.TotalImportQuantity:N0} ({report.TotalImportAmount:N0} ₫)"),
-                new("Tổng xuất", $"{report.TotalExportQuantity:N0} ({report.TotalExportAmount:N0} ₫)")
+                new("Tổng xuất", $"{report.TotalExportQuantity:N0} ({report.TotalExportAmount:N0} ₫)"),
+                new("Xuất giao hàng", $"{report.TotalDeliveryExportQuantity:N0} ({report.TotalDeliveryExportAmount:N0} ₫)"),
+                new("Xuất hủy – Hư hỏng", $"{report.TotalDamageExportQuantity:N0} ({report.TotalDamageExportAmount:N0} ₫)"),
+                new("Xuất hủy – Hết hạn", $"{report.TotalExpiredExportQuantity:N0} ({report.TotalExpiredExportAmount:N0} ₫)")
             ],
             Sheets:
             [

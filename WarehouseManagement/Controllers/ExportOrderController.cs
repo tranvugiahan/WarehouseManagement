@@ -166,7 +166,7 @@ public class ExportOrderController(OrderService orders, ProductService products)
         return RedirectToAction(isDamaged ? nameof(Damaged) : nameof(Index));
     }
 
-    [HttpGet("EditData/{id:int}")]
+    [HttpGet("[controller]/EditData/{id:int}")]
     [Authorize(AuthenticationSchemes = "MvcCookie")]
     public async Task<IActionResult> EditData(int id)
     {

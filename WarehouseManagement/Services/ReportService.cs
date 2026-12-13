@@ -62,6 +62,7 @@ public sealed class ReportService(IReportStore store)
             var importRows = imports.Select(row => new ReportMovementRow(
                 row.ImportDate,
                 "IN",
+                "IMPORT",
                 row.Code,
                 row.SupplierName ?? string.Empty,
                 row.TotalQuantity,
@@ -70,6 +71,7 @@ public sealed class ReportService(IReportStore store)
             var exportRows = exports.Select(row => new ReportMovementRow(
                 row.ExportDate,
                 "OUT",
+                row.Type,
                 row.Code,
                 row.Destination ?? string.Empty,
                 row.TotalQuantity,
@@ -86,6 +88,12 @@ public sealed class ReportService(IReportStore store)
             model.TotalImportAmount = imports.Sum(row => row.TotalAmount);
             model.TotalExportQuantity = exports.Sum(row => (long)row.TotalQuantity);
             model.TotalExportAmount = exports.Sum(row => row.TotalAmount);
+            model.TotalDeliveryExportQuantity = exports.Where(row => row.Type == "DELIVERY").Sum(row => (long)row.TotalQuantity);
+            model.TotalDeliveryExportAmount = exports.Where(row => row.Type == "DELIVERY").Sum(row => row.TotalAmount);
+            model.TotalDamageExportQuantity = exports.Where(row => row.Type == "DAMAGE").Sum(row => (long)row.TotalQuantity);
+            model.TotalDamageExportAmount = exports.Where(row => row.Type == "DAMAGE").Sum(row => row.TotalAmount);
+            model.TotalExpiredExportQuantity = exports.Where(row => row.Type == "EXPIRED").Sum(row => (long)row.TotalQuantity);
+            model.TotalExpiredExportAmount = exports.Where(row => row.Type == "EXPIRED").Sum(row => row.TotalAmount);
         }
         else if (effectiveKind == ReportKind.Delivery)
         {

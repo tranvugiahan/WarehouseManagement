@@ -18,6 +18,13 @@ public sealed class ReportViewModel
     public long TotalExportQuantity { get; set; }
     public decimal TotalExportAmount { get; set; }
 
+    public long TotalDeliveryExportQuantity { get; set; }
+    public decimal TotalDeliveryExportAmount { get; set; }
+    public long TotalDamageExportQuantity { get; set; }
+    public decimal TotalDamageExportAmount { get; set; }
+    public long TotalExpiredExportQuantity { get; set; }
+    public decimal TotalExpiredExportAmount { get; set; }
+
     public long TotalDeliveryQuantity { get; set; }
     public decimal TotalDeliveryAmount { get; set; }
 
@@ -28,6 +35,7 @@ public sealed class ReportViewModel
 public sealed record ReportMovementRow(
     DateOnly Date,
     string Direction,
+    string Type,
     string Reference,
     string Counterparty,
     int Quantity,

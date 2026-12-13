@@ -1562,15 +1562,7 @@ function bindOrderDetailContent(host) {
                 if (action === 'add-details') {
                     openAddDetailsModalById(orderId, orderCode, isImport, matchingRow);
                 } else if (action === 'edit-draft') {
-                    if (!matchingRow) return;
-                    const fakeBtn = { closest: () => matchingRow };
-                    if (orderKind === 'import' && typeof openEditImportDraftModal === 'function') {
-                        openEditImportDraftModal(fakeBtn);
-                    } else if (orderKind === 'damaged' && typeof openEditDamagedDraftModal === 'function') {
-                        openEditDamagedDraftModal(fakeBtn);
-                    } else if (typeof openEditExportDraftModal === 'function') {
-                        openEditExportDraftModal(fakeBtn);
-                    }
+                    openEditDraftModalById(orderId, orderKind === 'import');
                 } else if (action === 'delete-draft') {
                     const idInputId = orderKind === 'import' ? 'deleteImportId' : (orderKind === 'damaged' ? 'deleteDamagedId' : 'deleteExportId');
                     const codeLabelId = orderKind === 'import' ? 'deleteImportCodeLabel' : (orderKind === 'damaged' ? 'deleteDamagedCodeLabel' : 'deleteExportCodeLabel');

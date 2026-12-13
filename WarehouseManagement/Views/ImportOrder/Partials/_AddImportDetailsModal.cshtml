@@ -5,7 +5,7 @@
 }
 
 <div id="editImportOrderModal" class="modal-overlay">
-    <div class="modal-container" style="max-width: 920px;">
+    <div class="modal-container draft-order-edit-modal">
         <div class="modal-header">
             <h3>Sửa phiếu nháp <span id="editImportOrderCodeLabel" class="font-mono"></span></h3>
             <button type="button" class="modal-close" onclick="closeDraftModal('editImportOrderModal')">&times;</button>
@@ -14,8 +14,17 @@
             @Html.AntiForgeryToken()
             <input type="hidden" id="editImportOrderId" name="id" />
             <input type="hidden" id="editImportSubmitAfter" name="SubmitAfterSave" value="false" />
-            <div class="form-row"><label>Nhà cung cấp</label><select id="editImportSupplier" name="SupplierId" class="form-select">@foreach (var supplier in Model.ActiveSuppliers) { <option value="@supplier.Id">@supplier.Name</option> }</select><label>Ngày nhập</label><input id="editImportDate" name="ImportDate" type="date" class="form-input" /></div>
             <div class="modal-body">
+                <div class="draft-order-meta" aria-label="Thông tin phiếu nhập">
+                    <div class="draft-order-field">
+                        <label for="editImportSupplier" class="form-label">Nhà cung cấp</label>
+                        <select id="editImportSupplier" name="SupplierId" class="form-select">@foreach (var supplier in Model.ActiveSuppliers) { <option value="@supplier.Id">@supplier.Name</option> }</select>
+                    </div>
+                    <div class="draft-order-field">
+                        <label for="editImportDate" class="form-label">Ngày nhập</label>
+                        <input id="editImportDate" name="ImportDate" type="date" class="form-input" />
+                    </div>
+                </div>
                 <div id="importDetailsServerError" class="text-danger" role="alert"></div>
                 <div class="order-details-toolbar">
                     <span style="font-size: 13px; color: #64748b;">

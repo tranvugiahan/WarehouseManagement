@@ -19,6 +19,7 @@ public sealed class StockTakeListItemViewModel
     public string Code { get; init; } = "";
     public string Status { get; init; } = "";
     public int CreatedBy { get; init; }
+    public bool CanDelete { get; set; }
     public string CreatedByName { get; init; } = "";
     public DateTime CreatedAt { get; init; }
     public int? ApprovedBy { get; init; }
@@ -56,9 +57,42 @@ public sealed class StockTakeSummaryMetrics
     public bool AllCounted => TotalItems > 0 && UncountedItems == 0;
 }
 
+public sealed class StockTakePreviewProductViewModel
+{
+    public int ProductId { get; init; }
+    public string Sku { get; init; } = "";
+    public string ProductName { get; init; } = "";
+    public string CategoryName { get; init; } = "";
+    public int SystemQuantity { get; init; }
+}
+
+public sealed class StockTakeDetailViewModel
+{
+    public StockTake StockTake { get; init; } = null!;
+    public DateTime? ApprovedAt { get; init; }
+    public StockTakeSummaryMetrics Summary { get; init; } = new();
+    public List<StockTakeLineViewModel> Lines { get; init; } = [];
+    public IReadOnlyList<StatusHistory> StatusHistory { get; init; } = [];
+    public IReadOnlyList<StockTakeAdjustmentMovementViewModel> AdjustmentMovements { get; init; } = [];
+    public bool CanApprove { get; init; }
+    public bool CanDelete { get; init; }
+    public string? FeedbackSuccess { get; init; }
+    public string? FeedbackError { get; init; }
+}
+
+public sealed class StockTakeStatusCounts
+{
+    public int All { get; init; }
+    public int Draft { get; init; }
+    public int Pending { get; init; }
+    public int Approved { get; init; }
+    public int Rejected { get; init; }
+}
+
 public sealed class StockTakePageViewModel
 {
     public IReadOnlyList<StockTakeListItemViewModel> StockTakes { get; init; } = [];
+    public StockTakeStatusCounts StatusCounts { get; init; } = new();
     public IReadOnlyList<Category> Categories { get; init; } = [];
     public StockTake? Selected { get; init; }
     public DateTime? SelectedApprovedAt { get; init; }
@@ -66,6 +100,7 @@ public sealed class StockTakePageViewModel
     public List<StockTakeLineViewModel> Lines { get; init; } = [];
     public IReadOnlyList<StatusHistory> StatusHistory { get; init; } = [];
     public IReadOnlyList<StockTakeAdjustmentMovementViewModel> AdjustmentMovements { get; init; } = [];
+    public StockTakeDetailViewModel? SelectedDetail { get; init; }
     public StockTakeFilterRequest Filter { get; init; } = new();
     public string? FilterError { get; init; }
     public bool HasActiveFilters { get; init; }

@@ -57,6 +57,21 @@ public class ExportOrderController(OrderService orders, ProductService products)
     }
 
     [HttpGet]
+    public async Task<IActionResult> Detail(int? id = null)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (HasFilterBindingError("id") || id is null or <= 0)
+            return BadRequest(new { message = "Mã phiếu xuất không hợp lệ." });
+
+        var (result, detail) = await orders.GetOrderDetailAsync(id.Value, User, isImport: false);
+        if (result == OrderDetailResult.Forbidden) return Forbid();
+        if (result == OrderDetailResult.NotFound || detail is null)
+            return NotFound(new { message = "Không tìm thấy phiếu xuất kho." });
+
+        return PartialView("~/Views/Shared/_OrderDetailContent.cshtml", detail);
+    }
+
+    [HttpGet]
     public async Task<IActionResult> StatusHistory(int id, string? source = null)
     {
         Response.Headers.CacheControl = "no-store";
@@ -374,11 +389,46 @@ public class ExportOrderController(OrderService orders, ProductService products)
     [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
     public async Task<IActionResult> Create(CreateExportOrderRequest request)
     {
-        if (!ModelState.IsValid) return BadRequest(ModelState);
+        var isDamaged = !string.Equals(request.Type?.Trim(), "DELIVERY", StringComparison.OrdinalIgnoreCase);
+        if (isDamaged && !User.IsInRole("ADMIN") && !User.IsInRole("MANAGER"))
+            return Forbid();
+
+        if (!ModelState.IsValid)
+            return await ShowCreateErrorAsync(isDamaged, request, "Thông tin phiếu xuất hoặc chi tiết sản phẩm không hợp lệ.");
+
         var result = await orders.CreateExportAsync(request, User);
         if (result == CreateOrderResult.Forbidden) return Forbid();
-        if (result != CreateOrderResult.Created) return BadRequest("Thông tin phiếu xuất không hợp lệ.");
-        TempData["SuccessMessage"] = "Đã tạo phiếu xuất nháp.";
-        return RedirectToAction(request.Type.Trim().Equals("DELIVERY", StringComparison.OrdinalIgnoreCase) ? nameof(Index) : nameof(Damaged));
+        if (result is CreateOrderResult.Created or CreateOrderResult.CreatedAndSubmitted)
+        {
+            TempData["SuccessMessage"] = result == CreateOrderResult.CreatedAndSubmitted
+                ? (isDamaged ? "Đã tạo và gửi duyệt phiếu xuất hủy/hết hạn." : "Đã tạo và gửi duyệt phiếu xuất kho.")
+                : (isDamaged ? "Đã tạo phiếu xuất hủy/hết hạn nháp." : "Đã tạo phiếu xuất nháp.");
+            return RedirectToAction(isDamaged ? nameof(Damaged) : nameof(Index));
+        }
+
+        var errorMessage = result switch
+        {
+            CreateOrderResult.DuplicateCode => "Mã phiếu xuất đã tồn tại.",
+            CreateOrderResult.ProductUnavailable => "Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.",
+            CreateOrderResult.InsufficientStock => "Không đủ tồn kho khả dụng cho tổng số lượng xuất đã nhập.",
+            CreateOrderResult.PriceNotAllowed => "Chỉ Admin hoặc Quản lý kho mới được sửa đơn giá xuất khác giá mặc định.",
+            CreateOrderResult.DetailsRequiredForSubmit => "Phiếu cần ít nhất 1 dòng sản phẩm hợp lệ để tạo và gửi duyệt.",
+            _ => "Thông tin phiếu xuất hoặc chi tiết sản phẩm không hợp lệ."
+        };
+        return await ShowCreateErrorAsync(isDamaged, request, errorMessage);
+    }
+
+    private async Task<IActionResult> ShowCreateErrorAsync(bool isDamaged, CreateExportOrderRequest request, string error)
+    {
+        var model = await BuildPageModelAsync(isDamaged);
+        if (error.Contains("ngừng kinh doanh") && request.Details is { Count: > 0 })
+        {
+            var ids = request.Details.Select(d => d.ProductId).ToHashSet();
+            var names = model.ActiveProducts.Where(p => ids.Contains(p.Id) && p.Status != "ACTIVE").Select(p => p.Name).ToList();
+            if (names.Count > 0) error = string.Join(", ", names) + " đã ngừng kinh doanh. Vui lòng chọn sản phẩm khác.";
+        }
+        model.FailedCreateOrder = request;
+        model.CreateOrderError = error;
+        return View(isDamaged ? "Damaged" : "Index", model);
     }
 }

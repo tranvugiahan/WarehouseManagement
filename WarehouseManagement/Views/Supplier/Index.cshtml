@@ -11,7 +11,6 @@
 <div class="page-header">
     <div>
         <h1 class="page-title">Quản lý Nhà cung cấp</h1>
-        <p class="page-subtitle">Danh sách các đối tác cung ứng hàng hóa cho kho</p>
     </div>
     <button type="button" class="btn btn-primary" onclick="openCreateSupplierModal()">
         <i class="fa-solid fa-plus"></i> Thêm nhà cung cấp
@@ -26,15 +25,15 @@
     <div class="toolbar">
         <div class="search-box">
             <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
-            <input type="text" id="searchSupplierInput" placeholder="Tìm theo mã NCC, tên, số điện thoại, email, địa chỉ..." oninput="onSupplierFilterChange()" />
+            <input type="text" id="searchSupplierInput" aria-label="Tìm nhà cung cấp theo mã, tên, số điện thoại, email hoặc địa chỉ" placeholder="Tìm theo mã NCC, tên, số điện thoại, email, địa chỉ..." oninput="onSupplierFilterChange()" />
         </div>
         <div class="filters">
-            <select id="supplierStatusFilter" onchange="onSupplierFilterChange()" class="form-select">
+            <select id="supplierStatusFilter" aria-label="Trạng thái nhà cung cấp" onchange="onSupplierFilterChange()" class="form-select">
                 <option value="">Tất cả trạng thái</option>
                 <option value="ACTIVE">Đang sử dụng</option>
                 <option value="INACTIVE">Ngừng sử dụng</option>
             </select>
-            <select id="supplierPageSize" onchange="onSupplierFilterChange()" class="form-select">
+            <select id="supplierPageSize" aria-label="Số nhà cung cấp mỗi trang" onchange="onSupplierFilterChange()" class="form-select">
                 <option value="5">5 dòng / trang</option>
                 <option value="10" selected>10 dòng / trang</option>
                 <option value="20">20 dòng / trang</option>

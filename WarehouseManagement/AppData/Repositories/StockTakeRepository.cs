@@ -10,11 +10,11 @@ namespace WarehouseManagement.AppData.Repositories;
 
 public sealed class StockTakeRepository(WarehouseDbContext db) : IStockTakeStore
 {
-    public async Task<List<StockTakeListItemViewModel>> GetListAsync(StockTakeFilterRequest filter)
+    private IQueryable<StockTake> BuildFilteredQuery(StockTakeFilterRequest filter, bool includeStatus)
     {
         var query = db.StockTakes.AsNoTracking();
 
-        if (!string.IsNullOrEmpty(filter.Status))
+        if (includeStatus && !string.IsNullOrEmpty(filter.Status))
         {
             var status = filter.Status;
             query = query.Where(x => x.Status == status);
@@ -44,6 +44,56 @@ public sealed class StockTakeRepository(WarehouseDbContext db) : IStockTakeStore
                     x.ApprovedByNavigation.FullName.ToLower().Contains(keyword) ||
                     x.ApprovedByNavigation.Username.ToLower().Contains(keyword))));
         }
+
+        return query;
+    }
+
+    public async Task<StockTakeStatusCounts> GetStatusCountsAsync(StockTakeFilterRequest filter)
+    {
+        var grouped = await BuildFilteredQuery(filter, includeStatus: false)
+            .GroupBy(x => x.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync();
+
+        var draft = 0;
+        var pending = 0;
+        var approved = 0;
+        var rejected = 0;
+        var total = 0;
+
+        foreach (var item in grouped)
+        {
+            total += item.Count;
+            switch ((item.Status ?? string.Empty).Trim().ToUpperInvariant())
+            {
+                case OrderStatus.Draft:
+                    draft += item.Count;
+                    break;
+                case OrderStatus.Pending:
+                    pending += item.Count;
+                    break;
+                case OrderStatus.Approved:
+                    approved += item.Count;
+                    break;
+                case OrderStatus.Rejected:
+                    rejected += item.Count;
+                    break;
+            }
+        }
+
+        return new StockTakeStatusCounts
+        {
+            All = total,
+            Draft = draft,
+            Pending = pending,
+            Approved = approved,
+            Rejected = rejected
+        };
+    }
+
+    public async Task<List<StockTakeListItemViewModel>> GetListAsync(StockTakeFilterRequest filter)
+    {
+        var query = BuildFilteredQuery(filter, includeStatus: true);
 
         var rows = await query
             .OrderByDescending(x => x.CreatedAt)
@@ -127,6 +177,22 @@ public sealed class StockTakeRepository(WarehouseDbContext db) : IStockTakeStore
         db.Categories.AsNoTracking()
             .AnyAsync(x => x.Id == categoryId && x.Status == "ACTIVE");
 
+    public Task<List<StockTakePreviewProductViewModel>> GetPreviewProductsAsync(int? categoryId) =>
+        db.Products.AsNoTracking()
+            .Where(x => x.Status == "ACTIVE" && (!categoryId.HasValue || x.CategoryId == categoryId.Value))
+            .OrderBy(x => x.Name)
+            .ThenBy(x => x.Sku)
+            .ThenBy(x => x.Id)
+            .Select(x => new StockTakePreviewProductViewModel
+            {
+                ProductId = x.Id,
+                Sku = x.Sku,
+                ProductName = x.Name,
+                CategoryName = x.Category != null ? x.Category.Name : string.Empty,
+                SystemQuantity = x.Inventory == null ? 0 : x.Inventory.Quantity
+            })
+            .ToListAsync();
+
     public Task<StockTake?> GetByIdWithDetailsAsync(int id) =>
         db.StockTakes.AsNoTracking()
             .Include(x => x.CreatedByNavigation)
@@ -185,7 +251,7 @@ public sealed class StockTakeRepository(WarehouseDbContext db) : IStockTakeStore
             })
             .ToListAsync();
 
-    public async Task<StockTake?> CreateAsync(int? categoryId, int userId)
+    public async Task<StockTake?> CreateAsync(int? categoryId, int userId, IReadOnlyDictionary<int, int?>? actualQuantities = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
 
@@ -212,10 +278,15 @@ public sealed class StockTakeRepository(WarehouseDbContext db) : IStockTakeStore
 
         foreach (var product in products)
         {
+            int? actual = null;
+            if (actualQuantities is not null && actualQuantities.TryGetValue(product.Id, out var entered))
+                actual = entered;
+
             take.StockTakeDetails.Add(new StockTakeDetail
             {
                 ProductId = product.Id,
-                SystemQuantity = product.Quantity
+                SystemQuantity = product.Quantity,
+                ActualQuantity = actual
             });
         }
 
@@ -394,6 +465,55 @@ public sealed class StockTakeRepository(WarehouseDbContext db) : IStockTakeStore
         catch (SqlException ex) when (ex.Number is 50050 or 50052)
         {
             return ex.Number == 50050 ? ReopenStockTakeResult.NotFound : ReopenStockTakeResult.NotRejected;
+        }
+    }
+
+    public Task<DeleteStockTakeResult> DeleteDraftAsync(int stockTakeId, int userId) =>
+        DeleteDraftAsync(stockTakeId, userId, manageTransaction: true);
+
+    public async Task<DeleteStockTakeResult> DeleteDraftAsync(int stockTakeId, int userId, bool manageTransaction)
+    {
+        await using var transaction = manageTransaction
+            ? await db.Database.BeginTransactionAsync()
+            : null;
+        try
+        {
+            var take = await db.StockTakes
+                .FromSqlInterpolated($"SELECT * FROM dbo.stock_takes WITH (UPDLOCK, HOLDLOCK) WHERE id = {stockTakeId}")
+                .SingleOrDefaultAsync();
+            if (take is null)
+                return DeleteStockTakeResult.NotFound;
+
+            if (!string.Equals(take.Status, OrderStatus.Draft, StringComparison.OrdinalIgnoreCase))
+                return DeleteStockTakeResult.NotDraft;
+
+            if (take.CreatedBy != userId)
+            {
+                var role = await db.Users.AsNoTracking().Where(x => x.Id == userId).Select(x => x.Role).SingleOrDefaultAsync();
+                if (role is not ("ADMIN" or "MANAGER"))
+                    return DeleteStockTakeResult.Forbidden;
+            }
+
+            await db.StockTakeDetails.Where(x => x.StockTakeId == stockTakeId).ExecuteDeleteAsync();
+            await db.StockTakes.Where(x => x.Id == stockTakeId).ExecuteDeleteAsync();
+            db.ChangeTracker.Clear();
+            db.AuditLogs.Add(new AuditLog
+            {
+                UserId = userId,
+                Action = "DELETE_DRAFT",
+                Module = "STOCKTAKE",
+                ReferenceId = stockTakeId,
+                Metadata = JsonSerializer.Serialize(new { code = take.Code }),
+                CreatedAt = AuditLogPolicy.NowGmt7()
+            });
+            await db.SaveChangesAsync();
+            if (transaction is not null)
+                await transaction.CommitAsync();
+            return DeleteStockTakeResult.Deleted;
+        }
+        catch (SqlException ex) when (ex.Number == 50022)
+        {
+            return DeleteStockTakeResult.NotDraft;
         }
     }
 

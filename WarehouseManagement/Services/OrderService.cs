@@ -5,7 +5,22 @@ using WarehouseManagement.Models.Requests;
 
 namespace WarehouseManagement.Services;
 
-public enum CreateOrderResult { Created, Forbidden, Invalid, SupplierUnavailable, DuplicateCode }
+public enum CreateOrderResult
+{
+    Created,
+    CreatedAndSubmitted,
+    Forbidden,
+    Invalid,
+    SupplierUnavailable,
+    DuplicateCode,
+    ProductUnavailable,
+    ExpiryRequired,
+    InvalidExpiryRange,
+    InsufficientStock,
+    DetailsRequiredForSubmit,
+    PriceNotAllowed
+}
+public enum OrderDetailResult { Found, Forbidden, NotFound }
 public enum SubmitOrderResult { Submitted, Forbidden, NotFound, NotDraft, Empty, InsufficientStock }
 public enum CopyOrderResult { Created, Forbidden, NotFound, SupplierUnavailable, ProductUnavailable, PriceNotAllowed, InsufficientStock }
 public enum DeleteOrderResult { Deleted, Forbidden, NotFound, NotDeletable }
@@ -45,6 +60,7 @@ public enum ExportHistoryResult { Found, Forbidden, InvalidRange }
 public interface IOrderStore
 {
     Task<OrderHistoryHeader?> GetOrderHistoryHeaderAsync(int id, bool isImport);
+    Task<OrderDetailViewModel?> GetOrderDetailAsync(int id, bool isImport);
     Task<List<StatusHistory>> GetStatusHistoryAsync(int id, bool isImport);
     Task<List<VImportOrderTotal>> GetImportTotalsAsync(ImportOrderFilterRequest? filter = null);
     Task<Dictionary<int, ImportOrderDraftInfo>> GetImportDraftInfosAsync(IReadOnlyCollection<int> orderIds);
@@ -57,7 +73,9 @@ public interface IOrderStore
     Task<bool> SupplierIsActiveAsync(int id);
     Task<string?> CreateEntryAsync(OrderEntryRequest request, int userId, bool isImport);
     Task<bool> CreateImportAsync(ImportOrder order);
+    Task<CreateOrderResult> CreateImportWithDetailsAsync(ImportOrder order, List<AddImportDetailRequest> details, bool submitAfterCreate);
     Task<bool> CreateExportAsync(ExportOrder order);
+    Task<CreateOrderResult> CreateExportWithDetailsAsync(ExportOrder order, List<AddExportDetailRequest> details, bool canManage, bool submitAfterCreate);
     Task<CopyOrderResult> CopyAsync(int id, int userId, bool isImport, bool canManage);
     Task<AddDetailsResult> AddImportDetailsAsync(int id, List<AddImportDetailRequest> lines);
     Task<AddDetailsResult> AddExportDetailsAsync(int id, List<AddExportDetailRequest> lines, bool canManage);
@@ -105,6 +123,27 @@ public sealed class OrderService(IOrderStore orders)
         var documentType = isImport ? "IMPORT_ORDER" : "EXPORT_ORDER";
         return (OrderHistoryResult.Found, new OrderStatusHistoryDetails(
             header.OrderId, header.Code, header.Status, header.IsDamaged, documentType, items));
+    }
+
+    public async Task<(OrderDetailResult Result, OrderDetailViewModel? Detail)> GetOrderDetailAsync(
+        int id, ClaimsPrincipal user, bool isImport)
+    {
+        if (!TryGetUser(user, out _)) return (OrderDetailResult.Forbidden, null);
+        if (id <= 0) return (OrderDetailResult.NotFound, null);
+
+        var detail = await orders.GetOrderDetailAsync(id, isImport);
+        if (detail is null) return (OrderDetailResult.NotFound, null);
+
+        var canManage = user.IsInRole("ADMIN") || user.IsInRole("MANAGER");
+        if (detail.IsDamaged && !canManage)
+            return (OrderDetailResult.Forbidden, null);
+
+        detail.CanManage = canManage;
+        detail.CanDelete = OrderStatus.CanDeleteDraft(detail.Status, detail.HasSubmissionHistory);
+        detail.CanReopen = string.Equals(detail.Status, OrderStatus.Rejected, StringComparison.OrdinalIgnoreCase)
+            && (!detail.IsDamaged || canManage);
+        detail.CanCopy = !detail.IsDamaged || canManage;
+        return (OrderDetailResult.Found, detail);
     }
 
     public Task<OrderHistoryHeader?> GetOrderHistoryHeaderAsync(int id, bool isImport) =>
@@ -192,14 +231,37 @@ public sealed class OrderService(IOrderStore orders)
         if (!TryGetUser(user, out var userId)) return CreateOrderResult.Forbidden;
         if (request.SupplierId <= 0 || request.ImportDate is null || request.Code?.Trim().Length > 30 ||
             (request.Code is not null && string.IsNullOrWhiteSpace(request.Code))) return CreateOrderResult.Invalid;
+
+        var details = request.Details ?? [];
+        if (request.SubmitAfterCreate && details.Count == 0)
+            return CreateOrderResult.DetailsRequiredForSubmit;
+        if (details.Count > 0)
+        {
+            if (details.Any(d => d is null || d.ProductId <= 0 || d.Quantity <= 0 ||
+                d.UnitPrice is null || d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m))
+                return CreateOrderResult.Invalid;
+            if (details.Any(d => d.ExpiryDate.HasValue && d.ManufacturingDate.HasValue && d.ExpiryDate <= d.ManufacturingDate))
+                return CreateOrderResult.InvalidExpiryRange;
+        }
+
         if (!await orders.SupplierIsActiveAsync(request.SupplierId)) return CreateOrderResult.SupplierUnavailable;
 
-        var created = await orders.CreateImportAsync(new ImportOrder
+        var order = new ImportOrder
         {
-            Code = request.Code?.Trim() ?? NewCode("PN"), SupplierId = request.SupplierId, ImportDate = request.ImportDate.Value,
-            CreatedBy = userId, Status = OrderStatus.Draft
-        });
-        return created ? CreateOrderResult.Created : CreateOrderResult.DuplicateCode;
+            Code = request.Code?.Trim() ?? NewCode("PN"),
+            SupplierId = request.SupplierId,
+            ImportDate = request.ImportDate.Value,
+            CreatedBy = userId,
+            Status = OrderStatus.Draft
+        };
+
+        if (details.Count == 0 && !request.SubmitAfterCreate)
+        {
+            var created = await orders.CreateImportAsync(order);
+            return created ? CreateOrderResult.Created : CreateOrderResult.DuplicateCode;
+        }
+
+        return await orders.CreateImportWithDetailsAsync(order, details, request.SubmitAfterCreate);
     }
 
     public async Task<CreateOrderResult> CreateExportAsync(CreateExportOrderRequest request, ClaimsPrincipal user)
@@ -208,23 +270,51 @@ public sealed class OrderService(IOrderStore orders)
         var type = request.Type?.Trim().ToUpperInvariant();
         if (type is not ("DELIVERY" or "DAMAGE" or "EXPIRED") || request.ExportDate is null)
             return CreateOrderResult.Invalid;
-        if (type != "DELIVERY" && !user.IsInRole("ADMIN") && !user.IsInRole("MANAGER"))
+        var canManage = user.IsInRole("ADMIN") || user.IsInRole("MANAGER");
+        if (type != "DELIVERY" && !canManage)
             return CreateOrderResult.Forbidden;
+
+        if (request.Code is not null && string.IsNullOrWhiteSpace(request.Code))
+            return CreateOrderResult.Invalid;
+
         var code = request.Code?.Trim();
         var destination = request.Destination?.Trim();
         var reason = request.Reason?.Trim();
-        if ((type == "DELIVERY" && (string.IsNullOrWhiteSpace(code) || code.Length > 30 ||
-                string.IsNullOrWhiteSpace(destination) || destination.Length > 255)) ||
-            (type != "DELIVERY" && (string.IsNullOrWhiteSpace(reason) || reason.Length > 500)))
+        var details = request.Details ?? [];
+        var allowAutoCode = request.AutoGenerateCode || details.Count > 0 || request.SubmitAfterCreate;
+
+        if (code?.Length > 30)
+            return CreateOrderResult.Invalid;
+        if (type == "DELIVERY" && (string.IsNullOrWhiteSpace(destination) || destination.Length > 255 ||
+            (string.IsNullOrEmpty(code) && !allowAutoCode)))
+            return CreateOrderResult.Invalid;
+        if (type != "DELIVERY" && (string.IsNullOrWhiteSpace(reason) || reason.Length > 500))
             return CreateOrderResult.Invalid;
 
-        var created = await orders.CreateExportAsync(new ExportOrder
+        if (request.SubmitAfterCreate && details.Count == 0)
+            return CreateOrderResult.DetailsRequiredForSubmit;
+        if (details.Count > 0 && details.Any(d => d is null || d.ProductId <= 0 || d.Quantity <= 0 ||
+            (d.UnitPrice.HasValue && (d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m))))
+            return CreateOrderResult.Invalid;
+
+        var order = new ExportOrder
         {
-            Code = type == "DELIVERY" ? code! : NewCode("PX"), Type = type, ExportDate = request.ExportDate.Value, CreatedBy = userId,
-            Status = OrderStatus.Draft, Destination = type == "DELIVERY" ? destination : null,
+            Code = !string.IsNullOrEmpty(code) ? code : NewCode("PX"),
+            Type = type,
+            ExportDate = request.ExportDate.Value,
+            CreatedBy = userId,
+            Status = OrderStatus.Draft,
+            Destination = type == "DELIVERY" ? destination : null,
             Reason = type == "DELIVERY" ? null : reason
-        });
-        return created ? CreateOrderResult.Created : CreateOrderResult.DuplicateCode;
+        };
+
+        if (details.Count == 0 && !request.SubmitAfterCreate)
+        {
+            var created = await orders.CreateExportAsync(order);
+            return created ? CreateOrderResult.Created : CreateOrderResult.DuplicateCode;
+        }
+
+        return await orders.CreateExportWithDetailsAsync(order, details, canManage, request.SubmitAfterCreate);
     }
 
     private static string NewCode(string prefix) => $"{prefix}-{Guid.NewGuid():N}"[..30];

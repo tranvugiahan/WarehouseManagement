@@ -8,7 +8,6 @@
 <div class="page-header">
     <div>
         <h1 class="page-title">Báo cáo kho</h1>
-        <p class="page-subtitle">Dữ liệu chỉ gồm các phiếu đã được duyệt · Ngày hiện tại: @Model.TodayGmt7.ToString("dd/MM/yyyy") (GMT+7).</p>
     </div>
 </div>
 
@@ -24,9 +23,9 @@
                 <option value="Delivery" selected="@(Model.Kind == ReportKind.Delivery)">Xuất theo nơi nhận</option>
                 <option value="DamageExpired" selected="@(Model.Kind == ReportKind.DamageExpired)">Hàng hư hỏng / hết hạn</option>
             </select>
-            <label for="fromDate">Từ ngày</label>
+            <label for="fromDate">Từ ngày (GMT+7)</label>
             <input id="fromDate" name="fromDate" type="date" class="form-control" value="@Model.FromDate?.ToString("yyyy-MM-dd")" />
-            <label for="toDate">Đến ngày</label>
+            <label for="toDate">Đến ngày (GMT+7)</label>
             <input id="toDate" name="toDate" type="date" class="form-control" value="@Model.ToDate?.ToString("yyyy-MM-dd")" />
             <button class="btn btn-primary" type="submit"><i class="fa-solid fa-filter"></i> Lọc</button>
             @if (canExportReport)
@@ -65,6 +64,7 @@
         <div class="card-header">
             <div>
                 <h3>Nhập – xuất tổng hợp</h3>
+                <p class="card-description">Chỉ gồm phiếu đã duyệt.</p>
                 <p class="card-description"
                    data-total-import-qty="@Model.TotalImportQuantity"
                    data-total-import-amount="@Model.TotalImportAmount.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
@@ -114,6 +114,7 @@ else if (Model.Kind == ReportKind.Delivery)
         <div class="card-header">
             <div>
                 <h3>Xuất theo nơi nhận / sản phẩm</h3>
+                <p class="card-description">Chỉ gồm phiếu đã duyệt.</p>
                 <p class="card-description"
                    data-total-delivery-qty="@Model.TotalDeliveryQuantity"
                    data-total-delivery-amount="@Model.TotalDeliveryAmount.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)">
@@ -162,6 +163,7 @@ else
         <div class="card-header">
             <div>
                 <h3>Hàng xuất do hư hỏng / hết hạn</h3>
+                <p class="card-description">Theo phiếu xuất đã duyệt.</p>
                 <p class="card-description"
                    data-total-damage-qty="@Model.TotalDamageExpiredQuantity"
                    data-total-damage-amount="@Model.TotalDamageExpiredAmount.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)">

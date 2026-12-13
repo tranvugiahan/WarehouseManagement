@@ -1,0 +1,34 @@
+@model string
+<div id="orderDetailModal"
+     class="modal-overlay"
+     data-detail-url="@Model">
+    <div class="modal-container od-detail-modal">
+        <div class="modal-header od-detail-header">
+            <div class="od-detail-heading">
+                <h3 id="orderDetailModal-title">
+                    Chi tiết phiếu
+                    <span id="orderDetailCode" class="font-mono od-code-pill" hidden></span>
+                </h3>
+                <span id="orderDetailTypeBadge" class="badge od-type-badge" hidden></span>
+                <span id="orderDetailStatusBadge" class="status-badge" hidden></span>
+            </div>
+            <button type="button" class="modal-close" id="orderDetailCloseTop" aria-label="Đóng" data-close-order-detail="true">&times;</button>
+        </div>
+
+        <div id="orderDetailLoading" class="od-detail-state" role="status" hidden>
+            <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+            <span>Đang tải chi tiết phiếu...</span>
+        </div>
+
+        <div id="orderDetailError" class="od-detail-state is-error" role="alert" hidden>
+            <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+            <span id="orderDetailErrorText">Không thể tải chi tiết phiếu.</span>
+            <div class="od-detail-state-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="orderDetailRetryBtn">Thử lại</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-close-order-detail="true">Đóng</button>
+            </div>
+        </div>
+
+        <div id="orderDetailContentHost" class="od-detail-host" hidden></div>
+    </div>
+</div>

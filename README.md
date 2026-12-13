@@ -94,7 +94,7 @@ Phiên cookie dùng bảng refresh_sessions với 5 cột: id, user_id, expires_
 
 ## Đồng bộ database cho thành viên nhóm
 
-Xem hướng dẫn đầy đủ trong [DATABASE.md](DATABASE.md).
+Xem hướng dẫn đầy đủ trong [DATABASE.md](DATABASE.md). Cấu hình sao lưu định kỳ và quy trình kiểm tra khôi phục phi sản xuất nằm trong [docs/DATABASE_BACKUP.md](docs/DATABASE_BACKUP.md).
 
 Mọi thành viên chỉ chạy **warehouse_db_sqlserver.sql**. Script tự nhận diện:
 

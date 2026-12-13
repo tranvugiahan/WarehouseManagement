@@ -69,6 +69,16 @@ Xóa cột hash JWT là thay đổi không thể phục hồi giá trị cũ b�
 Nếu cần quay lại code JWT trước đây, dùng bản sao lưu trước nâng cấp và code tương ứng.
 File backup cục bộ chứa dữ liệu nên không đưa vào Git/Graphify hoặc bộ script chia sẻ này.
 
+## Sao lưu định kỳ và kiểm tra khôi phục (TASK-BL47-03)
+
+Dự án hỗ trợ sao lưu SQL Server định kỳ (`COPY_ONLY`, `CHECKSUM`, `RESTORE VERIFYONLY`, `.sha256`, giữ bản lưu theo chính sách) qua:
+
+- **Windows Task Scheduler (khuyến nghị cho IIS / môi trường triển khai)**: `ops/backup/Invoke-DatabaseBackup.ps1` và `ops/backup/Register-BackupScheduledTask.ps1`.
+- **Hosted Service trong ứng dụng (opt-in)**: `DatabaseBackupHostedService` (mặc định `DatabaseBackup:Enabled = false` trong `appsettings.json`).
+- **Kiểm tra khôi phục phi sản xuất**: `ops/backup/Verify-DatabaseRestore.ps1` hoặc `dotnet run --project tools/WarehouseManagement.DbSetup -- verify-restore <file.bak>` (chỉ khôi phục vào DB tạm tách biệt `warehouse_restore_verify_*`, chạy `DBCC CHECKDB` + kiểm tra 24 bảng/view EF rồi tự dọn sạch).
+
+Xem tài liệu cấu hình đầy đủ, quyền thư mục đích và quy trình kiểm tra khôi phục tại [docs/DATABASE_BACKUP.md](docs/DATABASE_BACKUP.md).
+
 ## Xuất lại snapshot khi schema thay đổi
 
 Chỉ người duy trì DB cần SSMS 21/SMO. Chạy công cụ bằng Windows PowerShell 5.1:

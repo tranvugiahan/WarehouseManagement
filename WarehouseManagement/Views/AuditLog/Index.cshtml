@@ -33,13 +33,12 @@
 
 <div class="page-header">
     <div>
-        <h1 class="page-title">Nhật ký hệ thống (Audit Log)</h1>
-        <p class="page-subtitle">Tra cứu các thao tác quan trọng: đăng nhập, nhập/xuất kho, phê duyệt, điều chỉnh tồn kho và quản lý tài khoản (GMT+7).</p>
+        <h1 class="page-title">Nhật ký hệ thống</h1>
     </div>
     <div class="page-actions">
-        <span class="audit-readonly-pill" title="Dữ liệu Audit Log chỉ cho phép xem và được bảo toàn lịch sử theo BR-17">
+        <span class="audit-readonly-pill">
             <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
-            Chỉ đọc · Bảo toàn lịch sử
+            Chỉ xem
         </span>
     </div>
 </div>
@@ -70,9 +69,9 @@
             </div>
 
             <div class="audit-filter-field">
-                <label class="form-label" for="auditModuleFilter">Module</label>
+                <label class="form-label" for="auditModuleFilter">Loại nghiệp vụ</label>
                 <select id="auditModuleFilter" name="Module" class="form-select">
-                    <option value="">Tất cả module</option>
+                    <option value="">Tất cả nghiệp vụ</option>
                     @foreach (var module in Model.Modules)
                     {
                         <option value="@module.Key" selected="@(string.Equals(Model.Filter.Module, module.Key, StringComparison.OrdinalIgnoreCase))">
@@ -199,7 +198,7 @@
                             </div>
                             <p class="audit-empty-desc">
                                 @(Model.HasActiveFilters
-                                    ? "Thử điều chỉnh người dùng, module hoặc khoảng thời gian GMT+7 để mở rộng phạm vi tra cứu."
+                                    ? "Thử đổi người dùng, loại nghiệp vụ hoặc khoảng thời gian."
                                     : "Các thao tác đăng nhập, nhập/xuất kho, phê duyệt và điều chỉnh tồn kho sẽ tự động xuất hiện tại đây.")
                             </p>
                             @if (Model.HasActiveFilters)
@@ -242,11 +241,9 @@
                             </td>
                             <td>
                                 <span class="audit-module-badge @item.ModuleBadgeClass">@item.ModuleLabel</span>
-                                <div class="audit-subtext font-mono">@item.RawModule</div>
                             </td>
                             <td>
                                 <span class="audit-action-badge @item.ActionBadgeClass">@item.ActionLabel</span>
-                                <div class="audit-subtext font-mono">@item.Action</div>
                             </td>
                             <td class="audit-detail-cell">
                                 @if (!string.IsNullOrEmpty(item.ReferenceSummary))
@@ -276,10 +273,10 @@
                                         }
                                     </ul>
                                 }
-                                @if (string.IsNullOrEmpty(item.ReferenceSummary) && item.MetadataDetails.Count == 0)
-                                {
-                                    <span class="audit-subtext">—</span>
-                                }
+                                <details>
+                                    <summary>Mã sự kiện</summary>
+                                    <span class="audit-subtext font-mono">@item.RawModule / @item.Action</span>
+                                </details>
                             </td>
                         </tr>
                     }

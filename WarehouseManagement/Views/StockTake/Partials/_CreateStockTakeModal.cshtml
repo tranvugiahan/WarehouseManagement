@@ -1,0 +1,62 @@
+@model WarehouseManagement.Models.StockTakePageViewModel
+<div id="createStockTakeModal"
+     class="modal-overlay"
+     data-preview-url="@Url.Action("PreviewProducts", "StockTake")">
+    <div class="modal-container st-create-modal">
+        <div class="modal-header">
+            <h3 id="createStockTakeModal-title">Tạo phiếu kiểm kê mới</h3>
+            <button type="button" class="modal-close" id="createStockTakeCloseTop" aria-label="Đóng">&times;</button>
+        </div>
+        <form asp-action="Create" method="post" id="createStockTakeForm">
+            @Html.AntiForgeryToken()
+            <div class="modal-body st-create-body">
+                <p class="st-create-lead">
+                    Hệ thống sẽ chốt số tồn hiện tại làm mốc đối chiếu cho các sản phẩm thuộc phạm vi bạn chọn.
+                </p>
+
+                <div class="form-group" style="margin-bottom: 14px;">
+                    <label class="form-label" for="createStockTakeCategory">Phạm vi sản phẩm</label>
+                    <select class="form-select" name="CategoryId" id="createStockTakeCategory">
+                        <option value="">Toàn bộ kho</option>
+                        @foreach (var category in Model.Categories)
+                        {
+                            <option value="@category.Id">@category.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="st-preview-box" id="createStockTakePreviewBox">
+                    <div id="createStockTakePreviewLoading" class="st-preview-state" role="status" hidden>
+                        <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+                        <span>Đang kiểm tra danh sách sản phẩm...</span>
+                    </div>
+
+                    <div id="createStockTakePreviewError" class="st-preview-state is-error" role="alert" hidden>
+                        <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                        <span id="createStockTakePreviewErrorText">Không thể tải thông tin phạm vi kiểm kê.</span>
+                        <button type="button" class="btn btn-secondary btn-sm" id="createStockTakePreviewRetryBtn">Thử lại</button>
+                    </div>
+
+                    <div id="createStockTakePreviewEmpty" class="st-preview-state is-warn" role="status" hidden>
+                        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                        <span>Phạm vi này chưa có sản phẩm đang kinh doanh để kiểm kê.</span>
+                    </div>
+
+                    <div id="createStockTakePreviewSummary" class="st-preview-summary" hidden>
+                        <div class="st-preview-count-row">
+                            <i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i>
+                            <span>Sẽ kiểm đếm <strong id="createStockTakeProductCount">0</strong> sản phẩm đang kinh doanh</span>
+                        </div>
+                        <ul class="st-preview-sample-list" id="createStockTakeSampleList"></ul>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="createStockTakeCancelBtn">Hủy</button>
+                <button type="submit" class="btn btn-primary" id="confirmCreateStockTakeBtn">
+                    <i class="fa-solid fa-clipboard-check" aria-hidden="true"></i> Tạo &amp; Bắt đầu kiểm đếm
+                </button>
+            </div>
+        </form>
+    </div>
+</div>

@@ -54,8 +54,12 @@
                     }
                 </template>
 
+                @if (Model.IsDamaged)
+                {
+                    <p id="exportExpiryQuantityHint" class="expiry-reference-notice">Với hàng hết hạn, kiểm tra từng lô tại kho trước khi nhập số lượng xuất hủy.</p>
+                }
                 <div class="order-details-table-wrap">
-                    <table class="order-details-table">
+                    <table class="order-details-table" aria-describedby="@(Model.IsDamaged ? "exportExpiryQuantityHint" : null)">
                         <thead>
                             <tr>
                                 <th style="min-width: 240px;">SẢN PHẨM <span class="required">*</span></th>

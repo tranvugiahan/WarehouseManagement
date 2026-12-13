@@ -1,16 +1,24 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using WarehouseManagement.AppData.Repositories;
 using WarehouseManagement.Models;
 using WarehouseManagement.Services;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews(options => options.Filters.Add<NotificationChangeFilter>());
 builder.Services.AddProblemDetails();
 builder.Services.AddOptions<SessionTimeoutOptions>()
     .Bind(builder.Configuration.GetSection(SessionTimeoutOptions.SectionName))
     .Validate(options => options.IdleMinutes > 0, "SessionTimeout:IdleMinutes must be positive.")
     .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<DatabaseBackupOptions>, DatabaseBackupOptionsValidator>();
+builder.Services.AddOptions<DatabaseBackupOptions>()
+    .Bind(builder.Configuration.GetSection(DatabaseBackupOptions.SectionName))
+    .ValidateOnStart();
+builder.Services.AddSingleton<IDatabaseBackupExecutor, SqlDatabaseBackupExecutor>();
+builder.Services.AddSingleton<DatabaseBackupService>();
+builder.Services.AddHostedService<DatabaseBackupHostedService>();
 builder.Services.AddAuthentication("MvcCookie")
     .AddCookie("MvcCookie", options =>
     {
@@ -32,6 +40,9 @@ builder.Services.Configure<ExpiryAlertOptions>(
     builder.Configuration.GetSection(ExpiryAlertOptions.SectionName));
 builder.Services.AddScoped<IExpiryAlertStore, ExpiryAlertRepository>();
 builder.Services.AddScoped<ExpiryAlertService>();
+builder.Services.AddScoped<INotificationStore, NotificationRepository>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddSingleton<INotificationBroadcaster, NotificationBroadcaster>();
 builder.Services.AddScoped<IInventoryStore, InventoryRepository>();
 builder.Services.AddScoped<InventoryService>();
 builder.Services.AddScoped<IOrderStore, OrderRepository>();

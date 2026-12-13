@@ -4,28 +4,32 @@ using WarehouseManagement.Models.Requests;
 
 namespace WarehouseManagement.Services;
 
-public enum CreateStockTakeResult { Created, Forbidden, InvalidCategory, NoProducts }
+public enum CreateStockTakeResult { Created, Forbidden, InvalidCategory, NoProducts, InvalidQuantity }
 public enum UpdateStockTakeResult { Updated, Forbidden, NotFound, NotDraft, InvalidQuantity }
 public enum SubmitStockTakeResult { Submitted, Forbidden, NotFound, NotDraft, Empty, IncompleteQuantities }
 public enum ApproveStockTakeResult { Approved, Forbidden, NotFound, NotPending, IncompleteQuantities, InsufficientStock, InventoryUnavailable }
 public enum RejectStockTakeResult { Rejected, Forbidden, NotFound, NotPending, InvalidReason }
 public enum ReopenStockTakeResult { Reopened, Forbidden, NotFound, NotRejected }
+public enum DeleteStockTakeResult { Deleted, Forbidden, NotFound, NotDraft }
 
 public interface IStockTakeStore
 {
     Task<List<StockTakeListItemViewModel>> GetListAsync(StockTakeFilterRequest filter);
+    Task<StockTakeStatusCounts> GetStatusCountsAsync(StockTakeFilterRequest filter);
     Task<List<Category>> GetActiveCategoriesAsync();
     Task<bool> CategoryIsActiveAsync(int categoryId);
+    Task<List<StockTakePreviewProductViewModel>> GetPreviewProductsAsync(int? categoryId);
     Task<StockTake?> GetByIdWithDetailsAsync(int id);
     Task<List<StatusHistory>> GetStatusHistoryAsync(int stockTakeId);
     Task<DateTime?> GetApprovedAtAsync(int stockTakeId);
     Task<List<StockTakeAdjustmentMovementViewModel>> GetAdjustmentMovementsAsync(int stockTakeId);
-    Task<StockTake?> CreateAsync(int? categoryId, int userId);
+    Task<StockTake?> CreateAsync(int? categoryId, int userId, IReadOnlyDictionary<int, int?>? actualQuantities = null);
     Task<UpdateStockTakeResult> UpdateActualQuantitiesAsync(int stockTakeId, IReadOnlyDictionary<int, int?> actualQuantities, int userId);
     Task<SubmitStockTakeResult> SubmitAsync(int stockTakeId, int userId);
     Task<ApproveStockTakeResult> ApproveAsync(int stockTakeId, int userId);
     Task<RejectStockTakeResult> RejectAsync(int stockTakeId, int userId, string reason);
     Task<ReopenStockTakeResult> ReopenAsync(int stockTakeId, int userId);
+    Task<DeleteStockTakeResult> DeleteDraftAsync(int stockTakeId, int userId);
 }
 
 public sealed class StockTakeService(IStockTakeStore store)
@@ -81,58 +85,24 @@ public sealed class StockTakeService(IStockTakeStore store)
         var takes = string.IsNullOrWhiteSpace(filterError)
             ? await store.GetListAsync(normalizedFilter)
             : [];
+        foreach (var take in takes)
+            take.CanDelete = CanDelete(user, take.CreatedBy, take.Status);
+        var statusCounts = string.IsNullOrWhiteSpace(filterError)
+            ? await store.GetStatusCountsAsync(normalizedFilter)
+            : new StockTakeStatusCounts();
         var categories = await store.GetActiveCategoriesAsync();
 
-        StockTake? selected = null;
-        var lines = new List<StockTakeLineViewModel>();
-        var statusHistory = new List<StatusHistory>();
-        var adjustmentMovements = new List<StockTakeAdjustmentMovementViewModel>();
-        DateTime? selectedApprovedAt = null;
-        var summary = new StockTakeSummaryMetrics();
+        StockTakeDetailViewModel? selectedDetail = null;
         var pageError = error;
 
         if (id.HasValue)
         {
-            if (id.Value > 0)
-                selected = await store.GetByIdWithDetailsAsync(id.Value);
+            var knownApprovedAt = id.Value > 0
+                ? takes.FirstOrDefault(t => t.Id == id.Value)?.ApprovedAt
+                : null;
+            selectedDetail = await BuildDetailAsync(id.Value, user, knownApprovedAt, success, error);
 
-            if (selected is not null)
-            {
-                lines = selected.StockTakeDetails
-                    .OrderBy(x => x.Product.Name)
-                    .ThenBy(x => x.Product.Sku)
-                    .Select(x => new StockTakeLineViewModel
-                    {
-                        ProductId = x.ProductId,
-                        Sku = x.Product.Sku,
-                        ProductName = x.Product.Name,
-                        CategoryName = x.Product.Category?.Name ?? string.Empty,
-                        SystemQuantity = x.SystemQuantity,
-                        ActualQuantity = x.ActualQuantity
-                    })
-                    .ToList();
-
-                summary = BuildSummary(lines);
-                statusHistory = await store.GetStatusHistoryAsync(selected.Id);
-
-                selectedApprovedAt = statusHistory
-                    .Where(h => string.Equals(h.NewStatus, OrderStatus.Approved, StringComparison.OrdinalIgnoreCase))
-                    .Select(h => (DateTime?)h.ChangedAt)
-                    .LastOrDefault()
-                    ?? takes.FirstOrDefault(t => t.Id == selected.Id)?.ApprovedAt;
-
-                if (selectedApprovedAt is null &&
-                    string.Equals(selected.Status, OrderStatus.Approved, StringComparison.OrdinalIgnoreCase))
-                {
-                    selectedApprovedAt = await store.GetApprovedAtAsync(selected.Id);
-                }
-
-                if (string.Equals(selected.Status, OrderStatus.Approved, StringComparison.OrdinalIgnoreCase))
-                {
-                    adjustmentMovements = await store.GetAdjustmentMovementsAsync(selected.Id);
-                }
-            }
-            else if (string.IsNullOrWhiteSpace(pageError))
+            if (selectedDetail is null && string.IsNullOrWhiteSpace(pageError))
             {
                 pageError = "Không tìm thấy phiếu kiểm kê.";
             }
@@ -141,13 +111,15 @@ public sealed class StockTakeService(IStockTakeStore store)
         return new StockTakePageViewModel
         {
             StockTakes = takes,
+            StatusCounts = statusCounts,
             Categories = categories,
-            Selected = selected,
-            SelectedApprovedAt = selectedApprovedAt,
-            SelectedSummary = summary,
-            Lines = lines,
-            StatusHistory = statusHistory,
-            AdjustmentMovements = adjustmentMovements,
+            Selected = selectedDetail?.StockTake,
+            SelectedApprovedAt = selectedDetail?.ApprovedAt,
+            SelectedSummary = selectedDetail?.Summary ?? new StockTakeSummaryMetrics(),
+            Lines = selectedDetail?.Lines ?? [],
+            StatusHistory = selectedDetail?.StatusHistory ?? [],
+            AdjustmentMovements = selectedDetail?.AdjustmentMovements ?? [],
+            SelectedDetail = selectedDetail,
             Filter = normalizedFilter,
             FilterError = filterError,
             HasActiveFilters = hasActiveFilters,
@@ -155,6 +127,80 @@ public sealed class StockTakeService(IStockTakeStore store)
             Error = pageError,
             Success = success,
             TodayGmt7 = AuditLogPolicy.TodayGmt7()
+        };
+    }
+
+    public async Task<(bool IsValidCategory, List<StockTakePreviewProductViewModel> Products)> GetPreviewProductsAsync(int? categoryId)
+    {
+        if (categoryId.HasValue)
+        {
+            if (categoryId.Value <= 0 || !await store.CategoryIsActiveAsync(categoryId.Value))
+                return (false, []);
+        }
+
+        var products = await store.GetPreviewProductsAsync(categoryId);
+        return (true, products);
+    }
+
+    public async Task<StockTakeDetailViewModel?> BuildDetailAsync(
+        int id,
+        ClaimsPrincipal user,
+        DateTime? knownApprovedAt = null,
+        string? feedbackSuccess = null,
+        string? feedbackError = null)
+    {
+        if (id <= 0)
+            return null;
+
+        var selected = await store.GetByIdWithDetailsAsync(id);
+        if (selected is null)
+            return null;
+
+        var lines = selected.StockTakeDetails
+            .OrderBy(x => x.Product.Name)
+            .ThenBy(x => x.Product.Sku)
+            .Select(x => new StockTakeLineViewModel
+            {
+                ProductId = x.ProductId,
+                Sku = x.Product.Sku,
+                ProductName = x.Product.Name,
+                CategoryName = x.Product.Category?.Name ?? string.Empty,
+                SystemQuantity = x.SystemQuantity,
+                ActualQuantity = x.ActualQuantity
+            })
+            .ToList();
+
+        var summary = BuildSummary(lines);
+        var statusHistory = await store.GetStatusHistoryAsync(selected.Id);
+
+        var approvedAt = statusHistory
+            .Where(h => string.Equals(h.NewStatus, OrderStatus.Approved, StringComparison.OrdinalIgnoreCase))
+            .Select(h => (DateTime?)h.ChangedAt)
+            .LastOrDefault()
+            ?? knownApprovedAt;
+
+        if (approvedAt is null &&
+            string.Equals(selected.Status, OrderStatus.Approved, StringComparison.OrdinalIgnoreCase))
+        {
+            approvedAt = await store.GetApprovedAtAsync(selected.Id);
+        }
+
+        var adjustmentMovements = string.Equals(selected.Status, OrderStatus.Approved, StringComparison.OrdinalIgnoreCase)
+            ? await store.GetAdjustmentMovementsAsync(selected.Id)
+            : [];
+
+        return new StockTakeDetailViewModel
+        {
+            StockTake = selected,
+            ApprovedAt = approvedAt,
+            Summary = summary,
+            Lines = lines,
+            StatusHistory = statusHistory,
+            AdjustmentMovements = adjustmentMovements,
+            CanApprove = CanApprove(user),
+            CanDelete = CanDelete(user, selected.CreatedBy, selected.Status),
+            FeedbackSuccess = feedbackSuccess,
+            FeedbackError = feedbackError
         };
     }
 
@@ -172,7 +218,11 @@ public sealed class StockTakeService(IStockTakeStore store)
                 return (CreateStockTakeResult.InvalidCategory, null);
         }
 
-        var created = await store.CreateAsync(categoryId, userId);
+        var actualQuantities = request?.ActualQuantities;
+        if (actualQuantities is not null && actualQuantities.Values.Any(v => v is < 0))
+            return (CreateStockTakeResult.InvalidQuantity, null);
+
+        var created = await store.CreateAsync(categoryId, userId, actualQuantities);
         return created is null
             ? (CreateStockTakeResult.NoProducts, null)
             : (CreateStockTakeResult.Created, created);
@@ -242,6 +292,20 @@ public sealed class StockTakeService(IStockTakeStore store)
 
         return store.ReopenAsync(id, userId);
     }
+
+    public Task<DeleteStockTakeResult> DeleteDraftAsync(int id, ClaimsPrincipal user)
+    {
+        if (!TryGetUser(user, out var userId))
+            return Task.FromResult(DeleteStockTakeResult.Forbidden);
+        if (id <= 0)
+            return Task.FromResult(DeleteStockTakeResult.NotFound);
+        return store.DeleteDraftAsync(id, userId);
+    }
+
+    public static bool CanDelete(ClaimsPrincipal user, int createdBy, string? status) =>
+        string.Equals(status, OrderStatus.Draft, StringComparison.OrdinalIgnoreCase) &&
+        (user.IsInRole("ADMIN") || user.IsInRole("MANAGER") ||
+         int.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) && userId == createdBy);
 
     private static StockTakeSummaryMetrics BuildSummary(IReadOnlyList<StockTakeLineViewModel> lines)
     {

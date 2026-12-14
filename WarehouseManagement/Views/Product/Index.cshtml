@@ -73,6 +73,8 @@
                     var isActive = product.Status == "ACTIVE";
                     <tr class="product-row" data-id="@product.Id" data-sku="@product.Sku" data-barcode="@product.Barcode"
                         data-name="@product.Name" data-category="@product.CategoryId" data-unit="@product.UnitId"
+                        data-category-name="@categoryNames.GetValueOrDefault(product.CategoryId, "")"
+                        data-unit-name="@unitNames.GetValueOrDefault(product.UnitId, "")"
                         data-cost="@product.CostPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                         data-export="@product.ExportPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                         data-min-stock="@product.MinimumStock" data-has-expiry="@product.HasExpiry.ToString().ToLowerInvariant()"

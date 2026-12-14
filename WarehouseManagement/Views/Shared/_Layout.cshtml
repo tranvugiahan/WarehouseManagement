@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     @await RenderSectionAsync("Styles", required: false)
 </head>
-<body>
+<body data-path-base="@Context.Request.PathBase">
     <partial name="_Sidebar" />
 
     <div class="app-main">

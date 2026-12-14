@@ -389,6 +389,25 @@
   border: 1px solid #cbd5e1;
 }
 
+.dashboard-navigation-link {
+  text-decoration: none;
+}
+
+.dashboard-navigation-link:hover,
+.dashboard-navigation-link:focus-visible,
+.dashboard-pill[href]:hover,
+.dashboard-pill[href]:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dashboard-navigation-link:focus-visible,
+.dashboard-pill[href]:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 .dashboard-card-summary {
   display: flex;
   gap: 8px;

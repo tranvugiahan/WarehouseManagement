@@ -35,7 +35,30 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         return header is null ? (false, false) : (true, header.Restricted);
     }
 
-    public async Task<OrderDetailViewModel?> GetOrderDetailAsync(int id, bool isImport)
+    public Task<OrderDetailViewModel?> GetOrderDetailAsync(int id, bool isImport) =>
+        ReadUnderOrderLockAsync(id, isImport, () => ReadOrderDetailAsync(id, isImport));
+
+    public Task<ImportOrderDraftInfo?> GetImportDraftForEditAsync(int id) =>
+        ReadUnderOrderLockAsync(id, true, async () => (await GetImportDraftInfosAsync([id])).GetValueOrDefault(id));
+
+    public Task<ExportOrderDraftInfo?> GetExportDraftForEditAsync(int id) =>
+        ReadUnderOrderLockAsync(id, false, async () => (await GetExportDraftInfosAsync([id])).GetValueOrDefault(id));
+
+    // Use the same parent lock as every draft writer until the header, lines and
+    // history have all been read. The lock ends before the view is rendered.
+    private async Task<T> ReadUnderOrderLockAsync<T>(int id, bool isImport, Func<Task<T>> read)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        if (isImport)
+            await FindImportOrderForWrite(id).AsNoTracking().SingleOrDefaultAsync();
+        else
+            await FindExportOrderForWrite(id).AsNoTracking().SingleOrDefaultAsync();
+        var result = await read();
+        await transaction.CommitAsync();
+        return result;
+    }
+
+    private async Task<OrderDetailViewModel?> ReadOrderDetailAsync(int id, bool isImport)
     {
         if (isImport)
         {
@@ -78,6 +101,9 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
                 RejectionReason = order.RejectionReason,
                 CancelReason = cancelReason,
                 HasSubmissionHistory = hasSubmissionHistory,
+                DraftVersion = order.Status == OrderStatus.Draft
+                    ? OrderDraftVersion.ForImport(order, order.ImportOrderDetails, history.Select(h => h.Id).DefaultIfEmpty().Max())
+                    : null,
                 Lines = order.ImportOrderDetails
                     .OrderBy(d => d.Id)
                     .Select(d => new OrderDetailLineViewModel
@@ -137,6 +163,9 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
             RejectionReason = export.RejectionReason,
             CancelReason = exportCancelReason,
             HasSubmissionHistory = exportHasSubmissionHistory,
+            DraftVersion = export.Status == OrderStatus.Draft
+                ? OrderDraftVersion.ForExport(export, export.ExportOrderDetails, exportHistory.Select(h => h.Id).DefaultIfEmpty().Max())
+                : null,
             Lines = export.ExportOrderDetails
                 .OrderBy(d => d.Id)
                 .Select(d => new OrderDetailLineViewModel
@@ -168,8 +197,15 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
             .OrderBy(h => h.ChangedAt).ThenBy(h => h.Id).ToListAsync();
 
     public Task<List<VImportOrderTotal>> GetImportTotalsAsync(ImportOrderFilterRequest? filter = null) =>
-        OrderFilterPolicy.ApplyImportFilter(db.VImportOrderTotals.AsNoTracking(), filter)
-            .OrderByDescending(o => o.Id).ToListAsync();
+        OrderImportTotals(db.VImportOrderTotals.AsNoTracking(), db.ImportOrders.AsNoTracking(), filter).ToListAsync();
+
+    public static IQueryable<VImportOrderTotal> OrderImportTotals(IQueryable<VImportOrderTotal> totals, IQueryable<ImportOrder> orders, ImportOrderFilterRequest? filter = null) =>
+        from total in OrderFilterPolicy.ApplyImportFilter(totals, filter)
+         join order in orders on total.Id equals order.Id
+         orderby total.Status == OrderStatus.Draft ? 0 : total.Status == OrderStatus.Pending ? 1 :
+             total.Status == OrderStatus.Approved ? 2 : total.Status == OrderStatus.Rejected ? 3 :
+             total.Status == OrderStatus.Cancelled ? 5 : 4, order.CreatedAt descending, total.Id descending
+         select total;
 
     public async Task<Dictionary<int, ImportOrderDraftInfo>> GetImportDraftInfosAsync(IReadOnlyCollection<int> orderIds)
     {
@@ -178,7 +214,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         var ids = orderIds.Distinct().ToArray();
         var orders = await db.ImportOrders.AsNoTracking()
             .Where(o => ids.Contains(o.Id))
-            .Select(o => new { o.Id, o.Code, o.Status, o.SupplierId, o.ImportDate, o.RejectionReason })
+            .Select(o => new { o.Id, o.CreatedBy, o.Code, o.Status, o.SupplierId, SupplierName = o.Supplier.Name, o.ImportDate, o.RejectionReason })
             .ToListAsync();
 
         var details = await db.ImportOrderDetails.AsNoTracking()
@@ -202,12 +238,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
             })
             .ToListAsync();
 
-        var submittedIds = (await db.StatusHistories.AsNoTracking()
-            .Where(h => h.DocumentType == "IMPORT_ORDER" && ids.Contains(h.DocumentId) &&
-                (h.NewStatus != OrderStatus.Draft || (h.OldStatus != null && h.OldStatus != OrderStatus.Draft)))
-            .Select(h => h.DocumentId)
-            .Distinct()
-            .ToListAsync()).ToHashSet();
+        var historyByOrder = await GetDraftHistoriesAsync(ids, "IMPORT_ORDER");
 
         var detailsByOrder = details
             .GroupBy(x => x.ImportOrderId)
@@ -216,18 +247,19 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         var result = new Dictionary<int, ImportOrderDraftInfo>(orders.Count);
         foreach (var order in orders)
         {
-            var hasHistory = submittedIds.Contains(order.Id);
+            var history = historyByOrder.GetValueOrDefault(order.Id);
             result[order.Id] = new ImportOrderDraftInfo
             {
                 OrderId = order.Id,
+                CreatedBy = order.CreatedBy,
                 Code = order.Code,
                 Status = order.Status,
                 SupplierId = order.SupplierId,
+                SupplierName = order.SupplierName,
                 ImportDate = order.ImportDate,
                 RejectionReason = order.RejectionReason,
-                CanEdit = string.Equals(order.Status, OrderStatus.Draft, StringComparison.OrdinalIgnoreCase),
-                HasSubmissionHistory = hasHistory,
-                CanDelete = OrderStatus.CanDeleteDraft(order.Status, hasHistory),
+                HasSubmissionHistory = history?.HasSubmission ?? false,
+                LastStatusHistoryId = history?.LastId ?? 0,
                 Details = detailsByOrder.TryGetValue(order.Id, out var lines) ? lines : []
             };
         }
@@ -241,7 +273,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         var ids = orderIds.Distinct().ToArray();
         var orders = await db.ExportOrders.AsNoTracking()
             .Where(o => ids.Contains(o.Id))
-            .Select(o => new { o.Id, o.Code, o.Type, o.Status, o.ExportDate, o.Destination, o.Reason, o.RejectionReason })
+            .Select(o => new { o.Id, o.CreatedBy, o.Code, o.Type, o.Status, o.ExportDate, o.Destination, o.Reason, o.RejectionReason })
             .ToListAsync();
 
         var details = await db.ExportOrderDetails.AsNoTracking()
@@ -257,17 +289,13 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
                     ProductSku = d.Product.Sku,
                     ProductName = d.Product.Name,
                     Quantity = d.Quantity,
-                    UnitPrice = d.UnitPrice
+                    UnitPrice = d.UnitPrice,
+                    AvailableStock = d.Product.Inventory == null ? null : d.Product.Inventory.Quantity
                 }
             })
             .ToListAsync();
 
-        var submittedIds = (await db.StatusHistories.AsNoTracking()
-            .Where(h => h.DocumentType == "EXPORT_ORDER" && ids.Contains(h.DocumentId) &&
-                (h.NewStatus != OrderStatus.Draft || (h.OldStatus != null && h.OldStatus != OrderStatus.Draft)))
-            .Select(h => h.DocumentId)
-            .Distinct()
-            .ToListAsync()).ToHashSet();
+        var historyByOrder = await GetDraftHistoriesAsync(ids, "EXPORT_ORDER");
 
         var detailsByOrder = details
             .GroupBy(x => x.ExportOrderId)
@@ -276,10 +304,11 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         var result = new Dictionary<int, ExportOrderDraftInfo>(orders.Count);
         foreach (var order in orders)
         {
-            var hasHistory = submittedIds.Contains(order.Id);
+            var history = historyByOrder.GetValueOrDefault(order.Id);
             result[order.Id] = new ExportOrderDraftInfo
             {
                 OrderId = order.Id,
+                CreatedBy = order.CreatedBy,
                 Code = order.Code,
                 Type = order.Type,
                 Status = order.Status,
@@ -287,14 +316,32 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
                 Destination = order.Destination,
                 Reason = order.Reason,
                 RejectionReason = order.RejectionReason,
-                CanEdit = string.Equals(order.Status, OrderStatus.Draft, StringComparison.OrdinalIgnoreCase),
-                HasSubmissionHistory = hasHistory,
-                CanDelete = OrderStatus.CanDeleteDraft(order.Status, hasHistory),
+                HasSubmissionHistory = history?.HasSubmission ?? false,
+                LastStatusHistoryId = history?.LastId ?? 0,
                 Details = detailsByOrder.TryGetValue(order.Id, out var lines) ? lines : []
             };
         }
         return result;
     }
+
+    private sealed record DraftHistory(long LastId, bool HasSubmission);
+
+    private Task<Dictionary<int, DraftHistory>> GetDraftHistoriesAsync(int[] ids, string documentType) =>
+        db.StatusHistories.AsNoTracking()
+            .Where(h => h.DocumentType == documentType && ids.Contains(h.DocumentId))
+            .GroupBy(h => h.DocumentId)
+            .Select(g => new
+            {
+                DocumentId = g.Key,
+                LastId = g.Max(h => h.Id),
+                HasSubmission = g.Max(h =>
+                    h.NewStatus != OrderStatus.Draft || (h.OldStatus != null && h.OldStatus != OrderStatus.Draft) ? 1 : 0) > 0
+            })
+            .ToDictionaryAsync(h => h.DocumentId, h => new DraftHistory(h.LastId, h.HasSubmission));
+
+    private async Task<long> GetLatestStatusHistoryIdAsync(int id, string documentType) =>
+        await db.StatusHistories.Where(h => h.DocumentType == documentType && h.DocumentId == id)
+            .MaxAsync(h => (long?)h.Id) ?? 0;
 
     public Task<bool> ProductExistsAsync(int productId) =>
         db.Products.AsNoTracking().AnyAsync(p => p.Id == productId);
@@ -335,8 +382,15 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         GetExportTotalsAsync(damaged ? ExportOrderFilterScope.DamagedOnly : ExportOrderFilterScope.DeliveryOnly, filter);
 
     public Task<List<VExportOrderTotal>> GetExportTotalsAsync(ExportOrderFilterScope scope, ExportOrderFilterRequest? filter = null) =>
-        OrderFilterPolicy.ApplyExportFilter(db.VExportOrderTotals.AsNoTracking(), filter, scope)
-            .OrderByDescending(o => o.Id).ToListAsync();
+        OrderExportTotals(db.VExportOrderTotals.AsNoTracking(), db.ExportOrders.AsNoTracking(), scope, filter).ToListAsync();
+
+    public static IQueryable<VExportOrderTotal> OrderExportTotals(IQueryable<VExportOrderTotal> totals, IQueryable<ExportOrder> orders, ExportOrderFilterScope scope, ExportOrderFilterRequest? filter = null) =>
+        from total in OrderFilterPolicy.ApplyExportFilter(totals, filter, scope)
+         join order in orders on total.Id equals order.Id
+         orderby total.Status == OrderStatus.Draft ? 0 : total.Status == OrderStatus.Pending ? 1 :
+             total.Status == OrderStatus.Approved ? 2 : total.Status == OrderStatus.Rejected ? 3 :
+             total.Status == OrderStatus.Cancelled ? 5 : 4, order.CreatedAt descending, total.Id descending
+         select total;
 
     public async Task<List<string>> GetDeliveryDestinationsAsync()
     {
@@ -711,8 +765,12 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
             if (source is null) return CopyOrderResult.NotFound;
             if (!await SupplierIsActiveAsync(source.SupplierId)) return CopyOrderResult.SupplierUnavailable;
             var ids = source.ImportOrderDetails.Select(d => d.ProductId).Distinct().ToArray();
-            if (await db.Products.CountAsync(p => ids.Contains(p.Id) && p.Status == "ACTIVE") != ids.Length)
+            var products = await db.Products.Where(p => ids.Contains(p.Id) && p.Status == "ACTIVE")
+                .ToDictionaryAsync(p => p.Id, p => p.HasExpiry);
+            if (products.Count != ids.Length)
                 return CopyOrderResult.ProductUnavailable;
+            if (source.ImportOrderDetails.Any(d => products[d.ProductId] && d.ExpiryDate is null))
+                return CopyOrderResult.ExpiryRequired;
             copiedImport = new ImportOrder
             {
                 Code = NewCopyCode("PN"), SupplierId = source.SupplierId, CreatedBy = userId,
@@ -769,11 +827,12 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
 
     private static string NewCopyCode(string prefix) => $"{prefix}-{Guid.NewGuid():N}"[..30];
 
-    public async Task<AddDetailsResult> AddImportDetailsAsync(int id, List<AddImportDetailRequest> lines)
+    public async Task<AddDetailsResult> AddImportDetailsAsync(int id, List<AddImportDetailRequest> lines, bool canManage, int userId)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var order = await db.ImportOrders.FromSqlInterpolated($"SELECT * FROM dbo.import_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}").SingleOrDefaultAsync();
+        var order = await FindImportOrderForWrite(id).SingleOrDefaultAsync();
         if (order is null) return AddDetailsResult.NotFound;
+        if (!OrderAccessPolicy.CanModify(order.CreatedBy, userId, canManage)) return AddDetailsResult.Forbidden;
         if (order.Status != "DRAFT") return AddDetailsResult.NotDraft;
         var ids = lines.Select(d => d.ProductId).Distinct().ToArray();
         var products = await db.Products.Where(p => ids.Contains(p.Id) && p.Status == "ACTIVE").ToDictionaryAsync(p => p.Id);
@@ -789,12 +848,13 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         return AddDetailsResult.Added;
     }
 
-    public async Task<AddDetailsResult> AddExportDetailsAsync(int id, List<AddExportDetailRequest> lines, bool canManage)
+    public async Task<AddDetailsResult> AddExportDetailsAsync(int id, List<AddExportDetailRequest> lines, bool canManage, int userId)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var order = await db.ExportOrders.FromSqlInterpolated($"SELECT * FROM dbo.export_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}").SingleOrDefaultAsync();
+        var order = await FindExportOrderForWrite(id).SingleOrDefaultAsync();
         if (order is null) return AddDetailsResult.NotFound;
-        if (order.Type != "DELIVERY" && !canManage) return AddDetailsResult.Forbidden;
+        if (!OrderAccessPolicy.CanModify(order.CreatedBy, userId, canManage, order.Type != "DELIVERY"))
+            return AddDetailsResult.Forbidden;
         if (order.Status != "DRAFT") return AddDetailsResult.NotDraft;
         var ids = lines.Select(d => d.ProductId).Distinct().ToArray();
         var products = await db.Products.Where(p => ids.Contains(p.Id) && p.Status == "ACTIVE").ToDictionaryAsync(p => p.Id);
@@ -818,50 +878,57 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         return AddDetailsResult.Added;
     }
 
-    public async Task<UpdateOrderResult> UpdateImportAsync(int id, UpdateImportOrderRequest request, int? userId = null)
+    public async Task<UpdateOrderResult> UpdateImportAsync(int id, UpdateImportOrderRequest request, bool canManage, int userId)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var order = await db.ImportOrders.FromSqlInterpolated($"SELECT * FROM dbo.import_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}").SingleOrDefaultAsync();
+        var order = await FindImportOrderForWrite(id).SingleOrDefaultAsync();
         if (order is null) return UpdateOrderResult.NotFound;
+        if (!OrderAccessPolicy.CanModify(order.CreatedBy, userId, canManage) ||
+            (request.SubmitAfterSave && !OrderAccessPolicy.CanSubmit(order.CreatedBy, userId, canManage)))
+            return UpdateOrderResult.Forbidden;
         if (order.Status != OrderStatus.Draft) return UpdateOrderResult.NotDraft;
-        if (!await SupplierIsActiveAsync(request.SupplierId)) return UpdateOrderResult.SupplierUnavailable;
-        var details = await db.ImportOrderDetails.Include(d => d.Product).Where(d => d.ImportOrderId == id).ToListAsync();
+        // The parent lock serializes draft writers, including AddDetails.
+        var details = await db.ImportOrderDetails.Where(d => d.ImportOrderId == id).ToListAsync();
+        var lastStatusHistoryId = await GetLatestStatusHistoryIdAsync(id, "IMPORT_ORDER");
+        if (request.Version != OrderDraftVersion.ForImport(order, details, lastStatusHistoryId))
+            return UpdateOrderResult.Conflict;
+        if (request.SupplierId != order.SupplierId && !await SupplierIsActiveAsync(request.SupplierId))
+            return UpdateOrderResult.SupplierUnavailable;
         var byId = details.ToDictionary(d => d.Id);
         if (request.Details.Count == 0 && request.SubmitAfterSave) return UpdateOrderResult.Invalid;
         if (request.Details.Any(d => d.Id > 0 && !byId.ContainsKey(d.Id))) return UpdateOrderResult.Invalid;
         if (request.Details.Any(d => d.Quantity <= 0)) return UpdateOrderResult.InvalidQuantity;
         if (request.Details.Any(d => d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m)) return UpdateOrderResult.InvalidUnitPrice;
-        var productIds = request.Details.Select(d => d.ProductId ?? (d.Id > 0 ? byId[d.Id].ProductId : 0)).Where(x => x > 0).Distinct().ToArray();
-        var products = await db.Products.Where(p => productIds.Contains(p.Id) && p.Status == "ACTIVE").ToDictionaryAsync(p => p.Id);
+        var lines = request.Details.Select(d => (Input: d, Existing: byId.GetValueOrDefault(d.Id)))
+            .Select(line => (line.Input, line.Existing, ProductId: line.Input.ProductId ?? line.Existing?.ProductId ?? 0)).ToList();
+        if (lines.Any(line => line.ProductId <= 0)) return UpdateOrderResult.Invalid;
+        var productIds = lines.Select(line => line.ProductId).Distinct().ToArray();
+        var products = await db.Products.Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
         if (products.Count != productIds.Length) return UpdateOrderResult.ProductUnavailable;
-        if (request.Details.Any(d => (d.ProductId ?? (d.Id > 0 ? byId[d.Id].ProductId : 0)) <= 0)) return UpdateOrderResult.Invalid;
-        if (request.Details.Any(d => products[(d.ProductId ?? (d.Id > 0 ? byId[d.Id].ProductId : 0))].HasExpiry && d.ExpiryDate is null)) return UpdateOrderResult.ExpiryRequired;
+        if (lines.Any(line => line.ProductId != line.Existing?.ProductId && products[line.ProductId].Status != "ACTIVE"))
+            return UpdateOrderResult.ProductUnavailable;
+        if (lines.Any(line => products[line.ProductId].HasExpiry && line.Input.ExpiryDate is null))
+            return UpdateOrderResult.ExpiryRequired;
         if (request.Details.Any(d => d.ExpiryDate.HasValue && d.ManufacturingDate.HasValue && d.ExpiryDate <= d.ManufacturingDate)) return UpdateOrderResult.InvalidExpiryRange;
         order.SupplierId = request.SupplierId;
         order.ImportDate = request.ImportDate!.Value;
         var keepIds = request.Details.Where(d => d.Id > 0).Select(d => d.Id).ToHashSet();
         foreach (var detail in details.Where(d => !keepIds.Contains(d.Id)).ToList()) db.ImportOrderDetails.Remove(detail);
-        foreach (var item in request.Details)
+        foreach (var (item, existing, productId) in lines)
         {
-            var detail = item.Id > 0 ? byId[item.Id] : new ImportOrderDetail { ImportOrderId = id };
-            if (item.Id == 0) db.ImportOrderDetails.Add(detail);
-            detail.ProductId = item.ProductId ?? detail.ProductId;
+            var detail = existing ?? new ImportOrderDetail { ImportOrderId = id };
+            if (existing is null) db.ImportOrderDetails.Add(detail);
+            detail.ProductId = productId;
             detail.Quantity = item.Quantity;
             detail.UnitPrice = item.UnitPrice;
             detail.ManufacturingDate = item.ManufacturingDate;
             detail.ExpiryDate = item.ExpiryDate;
         }
-        if (request.SubmitAfterSave)
-        {
-            order.Status = OrderStatus.Pending;
-            db.StatusHistories.Add(new StatusHistory { DocumentType = "IMPORT_ORDER", DocumentId = id, OldStatus = OrderStatus.Draft, NewStatus = OrderStatus.Pending, ChangedBy = userId ?? order.CreatedBy, ChangedAt = DateTime.UtcNow });
-            db.AuditLogs.Add(new AuditLog { UserId = userId ?? order.CreatedBy, Action = "SUBMIT", Module = "IMPORT", ReferenceId = id, Metadata = JsonSerializer.Serialize(new { code = order.Code }) });
-        }
         if (userId is > 0)
         {
             db.AuditLogs.Add(new AuditLog
             {
-                UserId = userId.Value,
+                UserId = userId,
                 Action = "UPDATE",
                 Module = "IMPORT",
                 ReferenceId = order.Id,
@@ -869,26 +936,39 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
             });
         }
         await db.SaveChangesAsync();
+        if (request.SubmitAfterSave)
+        {
+            var submitted = await SubmitDraftAsync(id, userId, isImport: true);
+            if (submitted != SubmitOrderResult.Submitted) return UpdateAfterSubmitFailure(submitted);
+        }
         await transaction.CommitAsync();
         return UpdateOrderResult.Updated;
     }
 
-    public async Task<UpdateOrderResult> UpdateExportAsync(int id, UpdateExportOrderRequest request, bool canManage, int? userId = null)
+    public async Task<UpdateOrderResult> UpdateExportAsync(int id, UpdateExportOrderRequest request, bool canManage, int userId)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var order = await db.ExportOrders.FromSqlInterpolated($"SELECT * FROM dbo.export_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}").SingleOrDefaultAsync();
+        var order = await FindExportOrderForWrite(id).SingleOrDefaultAsync();
         if (order is null) return UpdateOrderResult.NotFound;
-        if (order.Type != "DELIVERY" && !canManage) return UpdateOrderResult.Forbidden;
+        var isDamaged = order.Type != "DELIVERY";
+        if (!OrderAccessPolicy.CanModify(order.CreatedBy, userId, canManage, isDamaged) ||
+            (request.SubmitAfterSave && !OrderAccessPolicy.CanSubmit(order.CreatedBy, userId, canManage, isDamaged)))
+            return UpdateOrderResult.Forbidden;
         if (order.Status != OrderStatus.Draft) return UpdateOrderResult.NotDraft;
+        var details = await db.ExportOrderDetails.Where(d => d.ExportOrderId == id).ToDictionaryAsync(d => d.Id);
+        var lastStatusHistoryId = await GetLatestStatusHistoryIdAsync(id, "EXPORT_ORDER");
+        if (request.Version != OrderDraftVersion.ForExport(order, details.Values, lastStatusHistoryId))
+            return UpdateOrderResult.Conflict;
+        var orderType = order.Type;
         if (!string.IsNullOrWhiteSpace(request.Type) && !string.Equals(request.Type, order.Type, StringComparison.OrdinalIgnoreCase))
         {
             var newType = request.Type.Trim().ToUpperInvariant();
             if (!canManage || (order.Type == "DELIVERY") != (newType == "DELIVERY") || newType is not ("DELIVERY" or "DAMAGE" or "EXPIRED")) return UpdateOrderResult.Forbidden;
-            order.Type = newType;
+            orderType = newType;
         }
         var destination = request.Destination?.Trim();
         var reason = request.Reason?.Trim();
-        if (order.Type == "DELIVERY")
+        if (orderType == "DELIVERY")
         {
             if (string.IsNullOrWhiteSpace(destination)) return UpdateOrderResult.DestinationRequired;
         }
@@ -896,49 +976,44 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         {
             return UpdateOrderResult.ReasonRequired;
         }
-        var details = await db.ExportOrderDetails.Where(d => d.ExportOrderId == id).ToDictionaryAsync(d => d.Id);
         if (request.Details.Count == 0 && request.SubmitAfterSave) return UpdateOrderResult.Invalid;
         if (request.Details.Any(d => d.Id > 0 && !details.ContainsKey(d.Id))) return UpdateOrderResult.Invalid;
         if (request.Details.Any(d => d.Quantity <= 0)) return UpdateOrderResult.InvalidQuantity;
         if (request.Details.Any(d => d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m)) return UpdateOrderResult.InvalidUnitPrice;
-        var productIds = request.Details.Select(d => d.ProductId ?? (d.Id > 0 ? details[d.Id].ProductId : 0)).Where(x => x > 0).Distinct().ToArray();
-        var products = await db.Products.Where(p => productIds.Contains(p.Id) && p.Status == "ACTIVE").ToDictionaryAsync(p => p.Id);
+        var lines = request.Details.Select(d => (Input: d, Existing: details.GetValueOrDefault(d.Id)))
+            .Select(line => (line.Input, line.Existing, ProductId: line.Input.ProductId ?? line.Existing?.ProductId ?? 0)).ToList();
+        if (lines.Any(line => line.ProductId <= 0)) return UpdateOrderResult.Invalid;
+        var productIds = lines.Select(line => line.ProductId).Distinct().ToArray();
+        var products = await db.Products.Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
         if (products.Count != productIds.Length) return UpdateOrderResult.ProductUnavailable;
-        if (request.Details.Any(d => d.ProductId is null && d.Id == 0)) return UpdateOrderResult.Invalid;
-        if (!canManage && request.Details.Any(d => d.Id > 0 && d.UnitPrice != details[d.Id].UnitPrice)) return UpdateOrderResult.Forbidden;
-        var updatedQuantities = request.Details.Where(d => d.Id > 0).ToDictionary(d => d.Id, d => d.Quantity);
-        if (!canManage) request.Details.ForEach(d => d.UnitPrice = products[d.ProductId ?? details[d.Id].ProductId].ExportPrice);
-        var stockProductIds = details.Values.Select(d => d.ProductId).Concat(productIds).Distinct().ToArray();
-        if (await db.Products.CountAsync(p => stockProductIds.Contains(p.Id) && p.Status == "ACTIVE") != stockProductIds.Length)
+        if (lines.Any(line => line.ProductId != line.Existing?.ProductId && products[line.ProductId].Status != "ACTIVE"))
             return UpdateOrderResult.ProductUnavailable;
-        var stock = await db.Inventories.Where(i => stockProductIds.Contains(i.ProductId)).ToDictionaryAsync(i => i.ProductId, i => i.Quantity);
-        var projected = request.Details.Select(d => (ProductId: d.ProductId ?? (d.Id > 0 ? details[d.Id].ProductId : 0), Quantity: d.Quantity));
-        if (!OrderStockPolicy.FitsAvailableStock(projected, stock))
+        if (!canManage && lines.Any(line => line.Existing is not null &&
+            line.ProductId == line.Existing.ProductId && line.Input.UnitPrice != line.Existing.UnitPrice))
+            return UpdateOrderResult.Forbidden;
+        var stock = await db.Inventories.Where(i => productIds.Contains(i.ProductId)).ToDictionaryAsync(i => i.ProductId, i => i.Quantity);
+        if (!OrderStockPolicy.FitsAvailableStock(lines.Select(line => (line.ProductId, line.Input.Quantity)), stock))
             return UpdateOrderResult.InsufficientStock;
+        order.Type = orderType;
         order.ExportDate = request.ExportDate!.Value;
         order.Destination = order.Type == "DELIVERY" ? destination : null;
         order.Reason = order.Type == "DELIVERY" ? null : reason;
         var keepIds = request.Details.Where(d => d.Id > 0).Select(d => d.Id).ToHashSet();
         foreach (var detail in details.Values.Where(d => !keepIds.Contains(d.Id)).ToList()) db.ExportOrderDetails.Remove(detail);
-        foreach (var item in request.Details)
+        foreach (var (item, existing, productId) in lines)
         {
-            var detail = item.Id > 0 ? details[item.Id] : new ExportOrderDetail { ExportOrderId = id, ProductId = item.ProductId!.Value };
-            if (item.Id == 0) db.ExportOrderDetails.Add(detail);
-            detail.ProductId = item.ProductId ?? detail.ProductId;
+            var detail = existing ?? new ExportOrderDetail { ExportOrderId = id };
+            if (existing is null) db.ExportOrderDetails.Add(detail);
+            detail.UnitPrice = canManage ? item.UnitPrice
+                : existing?.ProductId == productId ? existing.UnitPrice : products[productId].ExportPrice;
+            detail.ProductId = productId;
             detail.Quantity = item.Quantity;
-            detail.UnitPrice = canManage ? item.UnitPrice : products[detail.ProductId].ExportPrice;
-        }
-        if (request.SubmitAfterSave)
-        {
-            order.Status = OrderStatus.Pending;
-            db.StatusHistories.Add(new StatusHistory { DocumentType = "EXPORT_ORDER", DocumentId = id, OldStatus = OrderStatus.Draft, NewStatus = OrderStatus.Pending, ChangedBy = userId ?? order.CreatedBy, ChangedAt = DateTime.UtcNow });
-            db.AuditLogs.Add(new AuditLog { UserId = userId ?? order.CreatedBy, Action = "SUBMIT", Module = "EXPORT", ReferenceId = id, Metadata = JsonSerializer.Serialize(new { code = order.Code, type = order.Type }) });
         }
         if (userId is > 0)
         {
             db.AuditLogs.Add(new AuditLog
             {
-                UserId = userId.Value,
+                UserId = userId,
                 Action = "UPDATE",
                 Module = "EXPORT",
                 ReferenceId = order.Id,
@@ -946,21 +1021,27 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
             });
         }
         await db.SaveChangesAsync();
+        if (request.SubmitAfterSave)
+        {
+            var submitted = await SubmitDraftAsync(id, userId, isImport: false);
+            if (submitted != SubmitOrderResult.Submitted) return UpdateAfterSubmitFailure(submitted);
+        }
         await transaction.CommitAsync();
         return UpdateOrderResult.Updated;
     }
 
-    public async Task<DeleteOrderResult> DeleteDraftAsync(int id, bool isImport, bool canManage, int? userId = null)
+    public async Task<DeleteOrderResult> DeleteDraftAsync(int id, bool isImport, bool canManage, int userId, string? version)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         var import = isImport
-            ? await db.ImportOrders.FromSqlInterpolated($"SELECT * FROM dbo.import_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}").SingleOrDefaultAsync()
+            ? await FindImportOrderForWrite(id).SingleOrDefaultAsync()
             : null;
         var export = !isImport
-            ? await db.ExportOrders.FromSqlInterpolated($"SELECT * FROM dbo.export_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}").SingleOrDefaultAsync()
+            ? await FindExportOrderForWrite(id).SingleOrDefaultAsync()
             : null;
         if (import is null && export is null) return DeleteOrderResult.NotFound;
-        if (export is not null && export.Type != "DELIVERY" && !canManage) return DeleteOrderResult.Forbidden;
+        if (!OrderAccessPolicy.CanModify(import?.CreatedBy ?? export!.CreatedBy, userId, canManage, export is not null && export.Type != "DELIVERY"))
+            return DeleteOrderResult.Forbidden;
         var status = isImport ? import!.Status : export!.Status;
         var orderCode = isImport ? import!.Code : export!.Code;
         var exportType = export?.Type;
@@ -968,23 +1049,28 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         var hasHistory = await db.StatusHistories.AnyAsync(h => h.DocumentType == documentType && h.DocumentId == id &&
             (h.NewStatus != OrderStatus.Draft || (h.OldStatus != null && h.OldStatus != OrderStatus.Draft)));
         if (!OrderStatus.CanDeleteDraft(status, hasHistory)) return DeleteOrderResult.NotDeletable;
+        if (!await MatchesDraftVersionAsync(import, export, version)) return DeleteOrderResult.Conflict;
 
         // Delete details while the parent is still present for the database's draft-only triggers.
         if (isImport)
         {
-            await db.ImportOrderDetails.Where(d => d.ImportOrderId == id).ExecuteDeleteAsync();
+            var details = db.ImportOrderDetails.Where(d => d.ImportOrderId == id);
+            if (db.Database.IsSqlServer()) await details.ExecuteDeleteAsync();
+            else db.ImportOrderDetails.RemoveRange(await details.ToListAsync());
             db.ImportOrders.Remove(import!);
         }
         else
         {
-            await db.ExportOrderDetails.Where(d => d.ExportOrderId == id).ExecuteDeleteAsync();
+            var details = db.ExportOrderDetails.Where(d => d.ExportOrderId == id);
+            if (db.Database.IsSqlServer()) await details.ExecuteDeleteAsync();
+            else db.ExportOrderDetails.RemoveRange(await details.ToListAsync());
             db.ExportOrders.Remove(export!);
         }
         if (userId is > 0)
         {
             db.AuditLogs.Add(new AuditLog
             {
-                UserId = userId.Value,
+                UserId = userId,
                 Action = "DELETE_DRAFT",
                 Module = isImport ? "IMPORT" : "EXPORT",
                 ReferenceId = id,
@@ -998,20 +1084,41 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         return DeleteOrderResult.Deleted;
     }
 
-    public async Task<SubmitOrderResult> SubmitAsync(int id, int userId, bool isImport)
+    public async Task<SubmitOrderResult> SubmitAsync(int id, int userId, bool isImport, bool canManage, string? version)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
+        var import = isImport ? await FindImportOrderForWrite(id).SingleOrDefaultAsync() : null;
+        var export = !isImport ? await FindExportOrderForWrite(id).SingleOrDefaultAsync() : null;
+        if (import is null && export is null) return SubmitOrderResult.NotFound;
+        if (!OrderAccessPolicy.CanSubmit(import?.CreatedBy ?? export!.CreatedBy, userId, canManage, export is not null && export.Type != "DELIVERY"))
+            return SubmitOrderResult.Forbidden;
+        if (!OrderStatus.CanTransition(import?.Status ?? export!.Status, OrderStatus.Pending)) return SubmitOrderResult.NotDraft;
+        if (!await MatchesDraftVersionAsync(import, export, version)) return SubmitOrderResult.Conflict;
+
+        var result = await SubmitDraftAsync(id, userId, isImport);
+        if (result == SubmitOrderResult.Submitted) await transaction.CommitAsync();
+        return result;
+    }
+
+    private async Task<bool> MatchesDraftVersionAsync(ImportOrder? import, ExportOrder? export, string? version)
+    {
+        if (string.IsNullOrEmpty(version)) return false;
+        if (import is not null)
+        {
+            var details = await db.ImportOrderDetails.AsNoTracking().Where(d => d.ImportOrderId == import.Id).ToListAsync();
+            return version == OrderDraftVersion.ForImport(import, details, await GetLatestStatusHistoryIdAsync(import.Id, "IMPORT_ORDER"));
+        }
+
+        var exportDetails = await db.ExportOrderDetails.AsNoTracking().Where(d => d.ExportOrderId == export!.Id).ToListAsync();
+        return version == OrderDraftVersion.ForExport(export!, exportDetails, await GetLatestStatusHistoryIdAsync(export!.Id, "EXPORT_ORDER"));
+    }
+
+    // The caller holds the draft lock. Update must save its details as Draft
+    // before the procedure changes the status and writes history.
+    private async Task<SubmitOrderResult> SubmitDraftAsync(int id, int userId, bool isImport)
+    {
         try
         {
-            var order = isImport
-                ? await db.ImportOrders.FromSqlInterpolated($"SELECT * FROM dbo.import_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}")
-                    .Select(o => new { o.CreatedBy, o.Status }).SingleOrDefaultAsync()
-                : await db.ExportOrders.FromSqlInterpolated($"SELECT * FROM dbo.export_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}")
-                    .Select(o => new { o.CreatedBy, o.Status }).SingleOrDefaultAsync();
-            if (order is null) return SubmitOrderResult.NotFound;
-            if (order.CreatedBy != userId) return SubmitOrderResult.Forbidden;
-            if (!OrderStatus.CanTransition(order.Status, OrderStatus.Pending)) return SubmitOrderResult.NotDraft;
-
             // First stock check: aggregate all lines by product immediately before
             // submission. Submission never reserves or decrements inventory; the
             // approval procedure performs the authoritative second check under lock.
@@ -1038,7 +1145,6 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
             else
                 await db.Database.ExecuteSqlInterpolatedAsync($"EXEC dbo.sp_submit_export_order @id={id}, @user_id={userId}");
 
-            await transaction.CommitAsync();
             return SubmitOrderResult.Submitted;
         }
         catch (SqlException ex) when (ex.Number is 50040 or 50043 or 50041 or 50042 or 50034)
@@ -1052,6 +1158,26 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
             };
         }
     }
+
+    private UpdateOrderResult UpdateAfterSubmitFailure(SubmitOrderResult result)
+    {
+        db.ChangeTracker.Clear();
+        return result switch
+        {
+            SubmitOrderResult.NotFound => UpdateOrderResult.NotFound,
+            SubmitOrderResult.NotDraft => UpdateOrderResult.NotDraft,
+            SubmitOrderResult.InsufficientStock => UpdateOrderResult.InsufficientStock,
+            _ => UpdateOrderResult.Invalid
+        };
+    }
+
+    private IQueryable<ImportOrder> FindImportOrderForWrite(int id) => db.Database.IsSqlServer()
+        ? db.ImportOrders.FromSqlInterpolated($"SELECT * FROM dbo.import_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}")
+        : db.ImportOrders.Where(o => o.Id == id);
+
+    private IQueryable<ExportOrder> FindExportOrderForWrite(int id) => db.Database.IsSqlServer()
+        ? db.ExportOrders.FromSqlInterpolated($"SELECT * FROM dbo.export_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}")
+        : db.ExportOrders.Where(o => o.Id == id);
 
     public async Task<RejectOrderResult> RejectAsync(int id, int userId, bool isImport, string reason)
     {
@@ -1079,12 +1205,13 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         try
         {
             var order = isImport
-                ? await db.ImportOrders.FromSqlInterpolated($"SELECT * FROM dbo.import_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}")
-                    .Select(o => new { o.Code, o.Status, Type = "IMPORT" }).SingleOrDefaultAsync()
-                : await db.ExportOrders.FromSqlInterpolated($"SELECT * FROM dbo.export_orders WITH (UPDLOCK, HOLDLOCK) WHERE id = {id}")
-                    .Select(o => new { o.Code, o.Status, o.Type }).SingleOrDefaultAsync();
+                ? await FindImportOrderForWrite(id)
+                    .Select(o => new { o.CreatedBy, o.Code, o.Status, Type = "IMPORT" }).SingleOrDefaultAsync()
+                : await FindExportOrderForWrite(id)
+                    .Select(o => new { o.CreatedBy, o.Code, o.Status, o.Type }).SingleOrDefaultAsync();
             if (order is null) return ReopenOrderResult.NotFound;
-            if (!isImport && order.Type != "DELIVERY" && !canManage) return ReopenOrderResult.Forbidden;
+            if (!OrderAccessPolicy.CanModify(order.CreatedBy, userId, canManage, !isImport && order.Type != "DELIVERY"))
+                return ReopenOrderResult.Forbidden;
             if (!OrderStatus.CanTransition(order.Status, OrderStatus.Draft)) return ReopenOrderResult.NotRejected;
             var documentType = isImport ? "IMPORT_ORDER" : "EXPORT_ORDER";
             await db.Database.ExecuteSqlInterpolatedAsync($"EXEC dbo.sp_reopen_order @doc={documentType}, @id={id}, @user_id={userId}");

@@ -92,7 +92,9 @@ public sealed record ExportFilePayload(
     string ContentType,
     string FileName,
     ExportFileFormat Format,
-    int RowCount);
+    int RowCount,
+    bool IsTruncated = false,
+    int? TotalMatchingCount = null);
 
 public sealed record ExportOperationResult(
     ExportOperationStatus Status,

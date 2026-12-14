@@ -4,14 +4,30 @@ namespace WarehouseManagement.Models.Requests;
 
 public class CreateProductRequest : IValidatableObject
 {
-    [Required, StringLength(50), RegularExpression(@".*\S.*", ErrorMessage = "SKU không được để trống.")]
-    public string Sku { get; set; } = string.Empty;
+    private string _sku = string.Empty;
+    private string? _barcode;
+    private string _name = string.Empty;
 
-    [StringLength(50)]
-    public string? Barcode { get; set; }
+    [Required, StringLength(50, ErrorMessage = "SKU tối đa {1} ký tự."), RegularExpression(@".*\S.*", ErrorMessage = "SKU không được để trống.")]
+    public string Sku
+    {
+        get => _sku;
+        set => _sku = value?.Trim() ?? string.Empty;
+    }
 
-    [Required, StringLength(200), RegularExpression(@".*\S.*", ErrorMessage = "Tên sản phẩm không được để trống.")]
-    public string Name { get; set; } = string.Empty;
+    [StringLength(50, ErrorMessage = "Barcode tối đa {1} ký tự.")]
+    public string? Barcode
+    {
+        get => _barcode;
+        set => _barcode = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
+    [Required, StringLength(200, ErrorMessage = "Tên sản phẩm tối đa {1} ký tự."), RegularExpression(@".*\S.*", ErrorMessage = "Tên sản phẩm không được để trống.")]
+    public string Name
+    {
+        get => _name;
+        set => _name = value?.Trim() ?? string.Empty;
+    }
 
     [Required, Range(1, int.MaxValue)]
     public int? CategoryId { get; set; }

@@ -16,12 +16,20 @@ public sealed record AuditLogQueryPage(
     int Page,
     int PageSize);
 
+public sealed record AuditLogExportBatch(
+    IReadOnlyList<AuditLog> Items,
+    int TotalMatchingCount,
+    int MaxRows)
+{
+    public bool IsTruncated => TotalMatchingCount > Items.Count;
+}
+
 public sealed record AuditLogReferenceInfo(string Summary, string? Url);
 
 public interface IAuditLogStore
 {
     Task<AuditLogQueryPage> QueryAsync(AuditLogFilterRequest filter);
-    Task<IReadOnlyList<AuditLog>> QueryAllForExportAsync(AuditLogFilterRequest filter, int maxRows = 5000);
+    Task<AuditLogExportBatch> QueryAllForExportAsync(AuditLogFilterRequest filter, int maxRows = AuditLogService.DefaultExportMaxRows);
     Task<IReadOnlyList<AuditLogUserOption>> GetFilterUsersAsync();
     Task<IReadOnlyList<string>> GetDistinctModulesAsync();
     Task<IReadOnlyDictionary<(string CanonicalModule, long ReferenceId), AuditLogReferenceInfo>> ResolveReferencesAsync(
@@ -30,6 +38,7 @@ public interface IAuditLogStore
 
 public sealed class AuditLogService(IAuditLogStore store)
 {
+    public const int DefaultExportMaxRows = 5000;
     public static bool IsAuthorizedAdmin(ClaimsPrincipal? user) =>
         user?.Identity?.IsAuthenticated == true &&
         int.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) &&
@@ -105,30 +114,30 @@ public sealed class AuditLogService(IAuditLogStore store)
         });
     }
 
-    public async Task<(AuditLogQueryResult Result, IReadOnlyList<AuditLogEntryViewModel> Items, AuditLogFilterRequest Filter, IReadOnlyList<AuditLogUserOption> Users, string? Error)>
+    public async Task<(AuditLogQueryResult Result, IReadOnlyList<AuditLogEntryViewModel> Items, AuditLogFilterRequest Filter, IReadOnlyList<AuditLogUserOption> Users, string? Error, int TotalMatchingCount, int AppliedMaxRows)>
         GetExportEntriesAsync(
             ClaimsPrincipal user,
             AuditLogFilterRequest? filter = null,
             bool hasInvalidFilterInput = false,
-            int maxRows = 5000)
+            int maxRows = DefaultExportMaxRows)
     {
         if (!IsAuthorizedAdmin(user))
-            return (AuditLogQueryResult.Forbidden, [], new AuditLogFilterRequest(), [], null);
+            return (AuditLogQueryResult.Forbidden, [], new AuditLogFilterRequest(), [], null, 0, maxRows);
 
         var (normalized, error) = AuditLogPolicy.NormalizeFilter(filter);
         if (hasInvalidFilterInput)
-            return (AuditLogQueryResult.Found, [], normalized, [], AuditLogPolicy.InvalidFilterMessage);
+            return (AuditLogQueryResult.Found, [], normalized, [], AuditLogPolicy.InvalidFilterMessage, 0, maxRows);
 
         if (error is not null)
-            return (AuditLogQueryResult.Found, [], normalized, [], error);
+            return (AuditLogQueryResult.Found, [], normalized, [], error, 0, maxRows);
 
         var users = await store.GetFilterUsersAsync();
-        var logs = await store.QueryAllForExportAsync(normalized, maxRows);
-        var references = await store.ResolveReferencesAsync(logs);
+        var batch = await store.QueryAllForExportAsync(normalized, maxRows);
+        var references = await store.ResolveReferencesAsync(batch.Items);
         var userById = users.ToDictionary(u => u.Id);
-        var items = logs.Select(log => MapEntry(log, userById, references)).ToList();
+        var items = batch.Items.Select(log => MapEntry(log, userById, references)).ToList();
 
-        return (AuditLogQueryResult.Found, items, normalized, users, null);
+        return (AuditLogQueryResult.Found, items, normalized, users, null, batch.TotalMatchingCount, batch.MaxRows);
     }
 
     private static AuditLogEntryViewModel MapEntry(

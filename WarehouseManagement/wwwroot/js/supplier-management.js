@@ -51,8 +51,9 @@ function validateSupplierField(prefix, field) {
             message = 'Tên nhà cung cấp đã tồn tại.';
         }
     } else if (field === 'Phone') {
-        if (value && (value.length > 20 || !/^[0-9+\-\s().]{6,20}$/.test(value))) {
-            message = 'Số điện thoại không hợp lệ (6–20 ký tự số).';
+        const digitCount = (value.match(/[0-9]/g) || []).length;
+        if (value && (value.length > 20 || digitCount < 6 || !/^\+?(?:[0-9]|\([0-9]+\))(?:(?:[ ]+|[.-])?(?:[0-9]|\([0-9]+\)))*$/.test(value))) {
+            message = 'Số điện thoại không hợp lệ. Nhập ít nhất 6 chữ số và tối đa 20 ký tự kể cả dấu phân cách.';
         }
     } else if (field === 'Email') {
         if (value && (value.length > 150 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) {

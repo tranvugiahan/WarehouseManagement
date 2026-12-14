@@ -50,7 +50,7 @@ function formatCurrencyVnd(value) {
 const DETAIL_TABLE_CONFIGS = {
     importDetailsBody: {
         isImport: true,
-        formId: 'addImportDetailsForm',
+        formId: 'editImportOrderForm',
         totalLinesId: null,
         totalQtyId: 'importDetailsTotalQty',
         totalAmountId: 'importDetailsTotalAmount',
@@ -59,7 +59,7 @@ const DETAIL_TABLE_CONFIGS = {
     },
     exportDetailsBody: {
         isImport: false,
-        formId: 'addExportDetailsForm',
+        formId: 'editExportOrderForm',
         totalLinesId: null,
         totalQtyId: 'exportDetailsTotalQty',
         totalAmountId: 'exportDetailsTotalAmount',
@@ -514,9 +514,14 @@ async function openEditDraftModalById(orderId, isImport) {
         const data = await response.json();
         if (!response.ok) throw new Error(data.message || 'Không thể nạp phiếu nháp.');
         document.getElementById('edit' + prefix + 'OrderId').value = data.id;
+        document.getElementById('edit' + prefix + 'OrderVersion').value = data.version;
         document.getElementById('edit' + prefix + 'OrderCodeLabel').textContent = data.code || ('#' + data.id);
+        const submitButton = document.querySelector('#edit' + prefix + 'OrderForm button[name="SubmitAfterSave"]');
+        submitButton.hidden = submitButton.disabled = !data.canSubmit;
         if (isImport) {
-            document.getElementById('editImportSupplier').value = data.supplierId || '';
+            const supplier = document.getElementById('editImportSupplier');
+            supplier.querySelector('option[data-retained]')?.remove();
+            selectDraftOption(supplier, data.supplierId, data.supplierName + ' — Ngừng sử dụng');
             document.getElementById('editImportDate').value = data.orderDate || '';
         } else {
             document.getElementById('editExportType').value = data.type || 'DELIVERY';
@@ -530,7 +535,16 @@ async function openEditDraftModalById(orderId, isImport) {
             addOrderDetailRow(bodyId, isImport);
             const row = body.lastElementChild;
             row.dataset.detailId = item.id || '0';
-            row.querySelector('.detail-product').value = item.productId || '';
+            row.dataset.originalProductId = item.productId;
+            row.dataset.originalUnitPrice = item.unitPrice;
+            const product = row.querySelector('.detail-product');
+            const selected = selectDraftOption(product, item.productId, item.productName + ' (' + item.productSku + ') — Ngừng kinh doanh');
+            if (isImport) selected.dataset.hasExpiry = String(item.hasExpiry);
+            else {
+                selected.dataset.name = item.productName;
+                selected.dataset.hasStock = String(Number.isInteger(item.availableStock));
+                selected.dataset.stock = item.availableStock ?? '';
+            }
             row.querySelector('.detail-qty').value = item.quantity ?? '';
             row.querySelector('.detail-price').value = item.unitPrice ?? '';
             if (isImport) {
@@ -542,27 +556,79 @@ async function openEditDraftModalById(orderId, isImport) {
         if (!body.children.length) addOrderDetailRow(bodyId, isImport);
         recalculateOrderTotals(bodyId);
         if (!isImport) updateExportStockWarnings(bodyId);
-        if (error) error.textContent = '';
+        if (error) { error.textContent = ''; error.classList.remove('show'); }
         openDraftModal(modalId);
     } catch (e) {
         if (error) { error.textContent = e.message; error.classList.add('show'); }
     }
 }
 
-function submitUnifiedDraftForm(event, isImport) {
+// Retain a catalog item only on the draft field that already references it.
+function selectDraftOption(select, id, retainedLabel) {
+    let option = Array.from(select.options).find(option => option.value === String(id) && !option.disabled);
+    if (!option) {
+        option = new Option(retainedLabel, id);
+        option.dataset.retained = 'true';
+        select.add(option);
+    }
+    option.selected = true;
+    return option;
+}
+
+async function submitUnifiedDraftForm(event, isImport) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (form.dataset.saving === 'true') return;
     const bodyId = isImport ? 'importDetailsBody' : 'exportDetailsBody';
     const body = document.getElementById(bodyId);
     const rows = body ? Array.from(body.querySelectorAll('tr.order-detail-row')) : [];
-    const form = event.currentTarget;
-    if (!rows.length) { event.preventDefault(); return false; }
+    const emptyError = document.getElementById(isImport ? 'err-importDetailsRows' : 'err-exportDetailsRows');
+    const emptySubmit = !rows.length && event.submitter?.name === 'SubmitAfterSave';
+    setOrderFieldError(null, emptyError, emptySubmit ? 'Phiếu cần ít nhất một dòng sản phẩm để gửi duyệt.' : '');
+    if (emptySubmit || rows.map(row => validateDetailRow(row, isImport)).includes(false)) return;
     rows.forEach((row, index) => {
         row.querySelector('.detail-product').name = `Details[${index}].ProductId`;
         row.querySelector('.detail-qty').name = `Details[${index}].Quantity`;
         row.querySelector('.detail-price').name = `Details[${index}].UnitPrice`;
-        const id = document.createElement('input'); id.type = 'hidden'; id.name = `Details[${index}].Id`; id.value = row.dataset.detailId || '0'; row.appendChild(id);
+        let id = row.querySelector('.detail-id');
+        if (!id) {
+            id = document.createElement('input');
+            id.type = 'hidden';
+            id.className = 'detail-id';
+            row.firstElementChild.appendChild(id);
+        }
+        id.name = `Details[${index}].Id`;
+        id.value = row.dataset.detailId || '0';
         if (isImport) { row.querySelector('.detail-mfg').name = `Details[${index}].ManufacturingDate`; row.querySelector('.detail-exp').name = `Details[${index}].ExpiryDate`; }
     });
-    return true;
+    const fields = new FormData(form);
+    if (event.submitter?.name) fields.append(event.submitter.name, event.submitter.value);
+    const error = document.getElementById(isImport ? 'importDetailsServerError' : 'exportDetailsServerError');
+    setOrderFieldError(null, error, '');
+    form.dataset.saving = 'true';
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST',
+            redirect: 'manual',
+            headers: { Accept: 'application/json' },
+            body: new URLSearchParams(fields)
+        });
+        if (response.type === 'opaqueredirect') {
+            window.location.assign(form.dataset.returnUrl);
+            return;
+        }
+        if (response.status === 409) {
+            const { message } = await response.json();
+            setOrderFieldError(null, error, message + ' Nội dung đã nhập còn trong biểu mẫu. Hãy sao chép phần cần giữ trước khi đóng và mở lại phiếu.');
+            return;
+        }
+        const message = response.headers.get('content-type')?.startsWith('text/plain') ? await response.text() : '';
+        setOrderFieldError(null, error, message || 'Không thể lưu phiếu. Hãy kiểm tra thông tin hoặc mở lại phiếu trước khi thử lại.');
+    } catch {
+        setOrderFieldError(null, error, 'Không nhận được kết quả lưu. Hãy kiểm tra trạng thái phiếu trước khi thử lại.');
+    } finally {
+        delete form.dataset.saving;
+    }
 }
 
 function openLegacyAddDetailsModal(button, modalId, isImport) {
@@ -751,7 +817,9 @@ function onDetailProductChange(select, isImport) {
     const option = select.options[select.selectedIndex];
     const priceInput = row.querySelector('.detail-price');
     if (option && option.value) {
-        const defaultPrice = isImport ? option.dataset.cost : option.dataset.export;
+        const defaultPrice = !isImport && priceInput.readOnly && option.value === row.dataset.originalProductId
+            ? row.dataset.originalUnitPrice
+            : isImport ? option.dataset.cost : option.dataset.export;
         if (defaultPrice !== undefined && defaultPrice !== '') {
             priceInput.value = defaultPrice;
         }
@@ -1564,14 +1632,8 @@ function bindOrderDetailContent(host) {
                 } else if (action === 'edit-draft') {
                     openEditDraftModalById(orderId, orderKind === 'import');
                 } else if (action === 'delete-draft') {
-                    const idInputId = orderKind === 'import' ? 'deleteImportId' : (orderKind === 'damaged' ? 'deleteDamagedId' : 'deleteExportId');
-                    const codeLabelId = orderKind === 'import' ? 'deleteImportCodeLabel' : (orderKind === 'damaged' ? 'deleteDamagedCodeLabel' : 'deleteExportCodeLabel');
-                    const modalId = orderKind === 'import' ? 'deleteImportDraftModal' : (orderKind === 'damaged' ? 'deleteDamagedDraftModal' : 'deleteExportDraftModal');
-                    const idEl = document.getElementById(idInputId);
-                    const codeEl = document.getElementById(codeLabelId);
-                    if (idEl) idEl.value = orderId;
-                    if (codeEl) codeEl.textContent = orderCode;
-                    openDraftModal(modalId);
+                    const kind = orderKind === 'import' ? 'Import' : (orderKind === 'damaged' ? 'Damaged' : 'Export');
+                    openDeleteOrderDraft(kind, orderId, orderCode, btn.dataset.draftVersion);
                 } else if (action === 'reject') {
                     openOrderReasonModal('reject', orderId, orderCode, '', '');
                 } else if (action === 'cancel') {

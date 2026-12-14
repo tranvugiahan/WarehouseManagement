@@ -68,6 +68,12 @@ public class StockTakeController(StockTakeService stockTakes) : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(CreateStockTakeRequest request)
     {
+        if (!ModelState.IsValid)
+        {
+            TempData["ErrorMessage"] = "Không thể tạo phiếu kiểm kê. Vui lòng kiểm tra nhóm sản phẩm và số lượng thực tế.";
+            return RedirectToAction(nameof(Index));
+        }
+
         var (result, created) = await stockTakes.CreateAsync(request, User);
         switch (result)
         {
@@ -91,6 +97,12 @@ public class StockTakeController(StockTakeService stockTakes) : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Update(UpdateStockTakeRequest request)
     {
+        if (!ModelState.IsValid)
+        {
+            TempData["ErrorMessage"] = "Không thể lưu kiểm kê. Vui lòng kiểm tra mã phiếu và số lượng thực tế.";
+            return RedirectToAction(nameof(Index), new { id = request.StockTakeId > 0 ? (int?)request.StockTakeId : null });
+        }
+
         var result = await stockTakes.UpdateActualQuantitiesAsync(request, User);
         switch (result)
         {

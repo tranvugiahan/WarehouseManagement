@@ -120,12 +120,21 @@
         // Also catch date changes, missed events and updates from other instances.
         timer = setInterval(load, 60000);
         if (window.EventSource) {
-            stream = new EventSource(menu.dataset.stream);
-            stream.addEventListener('notifications-changed', load);
+            const currentStream = new EventSource(menu.dataset.stream);
+            stream = currentStream;
+            currentStream.addEventListener('notifications-changed', load);
             let connected = false;
-            stream.addEventListener('ready', () => {
+            currentStream.addEventListener('ready', () => {
                 if (connected) load();
                 connected = true;
+            });
+            currentStream.addEventListener('error', () => {
+                const closedState = window.EventSource.CLOSED ?? 2;
+                if (stream === currentStream && currentStream.readyState === closedState) {
+                    currentStream.close();
+                    stream = null;
+                    load();
+                }
             });
         }
     }

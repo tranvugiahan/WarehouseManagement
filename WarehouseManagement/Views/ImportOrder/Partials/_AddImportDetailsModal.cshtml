@@ -10,10 +10,11 @@
             <h3>Sửa phiếu nháp <span id="editImportOrderCodeLabel" class="font-mono"></span></h3>
             <button type="button" class="modal-close" onclick="closeDraftModal('editImportOrderModal')">&times;</button>
         </div>
-        <form id="editImportOrderForm" asp-controller="ImportOrder" asp-action="Update" method="post" novalidate onsubmit="return submitUnifiedDraftForm(event, true)">
+        <form id="editImportOrderForm" asp-controller="ImportOrder" asp-action="Update" method="post" data-return-url="@Url.Action("Index", "ImportOrder")" novalidate onsubmit="submitUnifiedDraftForm(event, true)">
             @Html.AntiForgeryToken()
             <input type="hidden" id="editImportOrderId" name="id" />
-            <input type="hidden" id="editImportSubmitAfter" name="SubmitAfterSave" value="false" />
+            <input type="hidden" id="editImportOrderVersion" name="Version" />
+
             <div class="modal-body">
                 <div class="draft-order-meta" aria-label="Thông tin phiếu nhập">
                     <div class="draft-order-field">
@@ -78,8 +79,8 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" onclick="closeDraftModal('editImportOrderModal')">Hủy</button>
-                <button type="submit" class="btn btn-primary" onclick="document.getElementById('editImportSubmitAfter').value='false'"><i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi</button>
-                <button type="submit" class="btn btn-success" onclick="document.getElementById('editImportSubmitAfter').value='true'"><i class="fa-solid fa-paper-plane"></i> Lưu &amp; Gửi duyệt</button>
+                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi</button>
+                <button type="submit" class="btn btn-success" name="SubmitAfterSave" value="true" hidden><i class="fa-solid fa-paper-plane"></i> Lưu &amp; Gửi duyệt</button>
             </div>
         </form>
     </div>

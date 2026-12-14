@@ -10,7 +10,9 @@ public sealed class ProductRepository(WarehouseDbContext context) : IProductStor
     public Task<List<Product>> GetAllAsync() =>
         context.Products.AsNoTracking()
             .Include(product => product.Inventory)
-            .OrderBy(product => product.Id)
+            .OrderBy(product => product.Status != "ACTIVE")
+            .ThenByDescending(product => product.CreatedAt)
+            .ThenByDescending(product => product.Id)
             .ToListAsync();
 
     public Task<List<Product>> GetActiveAsync() =>

@@ -82,12 +82,15 @@ public sealed record DashboardPersonalTaskCounts(
     int MyDraftDeliveryExportCount,
     int MyPendingDeliveryExportCount,
     int MyRejectedDeliveryExportCount,
-    int ActiveDraftStockTakeCount)
+    int MyDraftStockTakeCount,
+    int MyPendingStockTakeCount = 0,
+    int MyRejectedStockTakeCount = 0)
 {
-    public int TotalDraftCount => MyDraftImportCount + MyDraftDeliveryExportCount;
-    public int TotalPendingCount => MyPendingImportCount + MyPendingDeliveryExportCount;
-    public int TotalRejectedCount => MyRejectedImportCount + MyRejectedDeliveryExportCount;
-    public int TotalActionNeededCount => TotalDraftCount + TotalRejectedCount + ActiveDraftStockTakeCount;
+    public int ActiveDraftStockTakeCount => MyDraftStockTakeCount;
+    public int TotalDraftCount => MyDraftImportCount + MyDraftDeliveryExportCount + MyDraftStockTakeCount;
+    public int TotalPendingCount => MyPendingImportCount + MyPendingDeliveryExportCount + MyPendingStockTakeCount;
+    public int TotalRejectedCount => MyRejectedImportCount + MyRejectedDeliveryExportCount + MyRejectedStockTakeCount;
+    public int TotalActionNeededCount => TotalDraftCount + TotalRejectedCount;
 }
 
 public sealed record DashboardAdminSystemStats(

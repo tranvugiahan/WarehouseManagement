@@ -140,7 +140,7 @@ public class ExportOrderController(OrderService orders, ProductService products)
         }
 
         var (filteredOrders, appliedFilter, filterError) = await orders.FilterExportOrdersAsync(isDamaged, filter);
-        var draftOrders = await orders.GetExportDraftInfosAsync(filteredOrders.Select(o => o.Id).ToList());
+        var draftOrders = await orders.GetExportDraftInfosAsync(filteredOrders.Select(o => o.Id).ToList(), User);
         return new ExportOrderPageViewModel
         {
             Orders = filteredOrders,
@@ -167,16 +167,26 @@ public class ExportOrderController(OrderService orders, ProductService products)
     }
 
     [HttpGet("[controller]/EditData/{id:int}")]
-    [Authorize(AuthenticationSchemes = "MvcCookie")]
+    [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
     public async Task<IActionResult> EditData(int id)
     {
-        var data = await orders.GetExportDraftInfosAsync([id]);
-        if (!data.TryGetValue(id, out var draft)) return NotFound(new { message = "Không tìm thấy phiếu xuất." });
-        var restricted = string.Equals(draft.Type, "DAMAGE", StringComparison.OrdinalIgnoreCase) || string.Equals(draft.Type, "EXPIRED", StringComparison.OrdinalIgnoreCase);
-        if (restricted && !User.IsInRole("ADMIN") && !User.IsInRole("MANAGER")) return Forbid();
+        Response.Headers.CacheControl = "no-store";
+        var draft = await orders.GetExportDraftForEditAsync(id, User);
+        if (draft is null) return NotFound(new { message = "Không tìm thấy phiếu xuất." });
+        if (!draft.CanModify) return Forbid();
         if (!string.Equals(draft.Status, OrderStatus.Draft, StringComparison.OrdinalIgnoreCase))
             return BadRequest(new { message = "Chỉ được sửa phiếu Nháp." });
-        return Json(new { id = draft.OrderId, code = draft.Code, type = draft.Type, destination = draft.Destination, reason = draft.Reason, orderDate = draft.ExportDate, details = draft.Details.Select(d => new { d.Id, d.ProductId, d.ProductSku, d.ProductName, hasExpiry = false, d.Quantity, d.UnitPrice, manufacturingDate = (DateOnly?)null, expiryDate = (DateOnly?)null }) });
+        return Json(new
+        {
+            id = draft.OrderId, code = draft.Code, draft.Type, draft.Destination, draft.Reason,
+            draft.CanSubmit, draft.Version,
+            orderDate = draft.ExportDate,
+            details = draft.Details.Select(d => new
+            {
+                d.Id, d.ProductId, d.ProductSku, d.ProductName, hasExpiry = false, d.Quantity, d.UnitPrice,
+                d.AvailableStock, manufacturingDate = (DateOnly?)null, expiryDate = (DateOnly?)null
+            })
+        });
     }
 
     [HttpPost]
@@ -317,6 +327,7 @@ public class ExportOrderController(OrderService orders, ProductService products)
         var result = await orders.UpdateExportAsync(id, request, User);
         if (result == UpdateOrderResult.Forbidden) return Forbid();
         if (result == UpdateOrderResult.NotFound) return NotFound();
+        if (result is UpdateOrderResult.Conflict or UpdateOrderResult.NotDraft) return await ShowDraftConflictAsync(id);
         if (result is UpdateOrderResult.Invalid
             or UpdateOrderResult.InvalidQuantity
             or UpdateOrderResult.InvalidUnitPrice
@@ -337,19 +348,33 @@ public class ExportOrderController(OrderService orders, ProductService products)
             });
         }
         TempData[result == UpdateOrderResult.Updated ? "SuccessMessage" : "ErrorMessage"] =
-            result == UpdateOrderResult.Updated ? "Đã cập nhật phiếu xuất Nháp." : "Chỉ được sửa phiếu Nháp.";
+            result == UpdateOrderResult.Updated
+                ? (request.SubmitAfterSave ? "Đã cập nhật và gửi duyệt phiếu xuất." : "Đã cập nhật phiếu xuất Nháp.")
+                : "Chỉ được sửa phiếu Nháp.";
         return await RedirectToOrderScreenAsync(id);
+    }
+
+    private async Task<IActionResult> ShowDraftConflictAsync(int id)
+    {
+        if (Request.Headers.Accept.ToString().Contains("application/json", StringComparison.OrdinalIgnoreCase))
+            return Conflict(new { message = OrderService.DraftConflictMessage });
+
+        var (isDamaged, _) = await GetOrderScreenInfoAsync(id);
+        Response.StatusCode = StatusCodes.Status409Conflict;
+        TempData["ErrorMessage"] = OrderService.DraftConflictMessage;
+        return View(isDamaged ? nameof(Damaged) : nameof(Index), await BuildPageModelAsync(isDamaged));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
-    public async Task<IActionResult> Delete(int id)
+    public async Task<IActionResult> Delete(int id, [FromForm] string? version)
     {
         var (isDamaged, _) = await GetOrderScreenInfoAsync(id);
-        var result = await orders.DeleteDraftAsync(id, User, false);
+        var result = await orders.DeleteDraftAsync(id, User, false, version);
         if (result == DeleteOrderResult.Forbidden) return Forbid();
         if (result == DeleteOrderResult.NotFound) return NotFound();
+        if (result == DeleteOrderResult.Conflict) return await ShowDraftConflictAsync(id);
         TempData[result == DeleteOrderResult.Deleted ? "SuccessMessage" : "ErrorMessage"] =
             result == DeleteOrderResult.Deleted ? "Đã xóa phiếu xuất Nháp." : "Chỉ được xóa phiếu Nháp chưa từng gửi duyệt.";
         return RedirectToAction(isDamaged ? nameof(Damaged) : nameof(Index));
@@ -376,11 +401,12 @@ public class ExportOrderController(OrderService orders, ProductService products)
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
-    public async Task<IActionResult> Submit(int id)
+    public async Task<IActionResult> Submit(int id, [FromForm] string? version)
     {
-        var result = await orders.SubmitAsync(id, User, false);
+        var result = await orders.SubmitAsync(id, User, false, version);
         if (result == SubmitOrderResult.Forbidden) return Forbid();
         if (result == SubmitOrderResult.NotFound) return NotFound();
+        if (result == SubmitOrderResult.Conflict) return await ShowDraftConflictAsync(id);
         var (isDamaged, code) = await GetOrderScreenInfoAsync(id);
         var orderLabel = string.IsNullOrWhiteSpace(code) ? $"#{id}" : code;
         if (result != SubmitOrderResult.Submitted)

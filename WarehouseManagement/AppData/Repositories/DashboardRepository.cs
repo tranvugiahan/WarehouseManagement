@@ -98,11 +98,16 @@ public sealed class DashboardRepository(WarehouseDbContext context) : IDashboard
             .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToListAsync();
 
-        var activeDraftStockTakes = await context.StockTakes.AsNoTracking()
-            .CountAsync(st => st.Status == OrderStatus.Draft);
+        var myStockTakes = await context.StockTakes.AsNoTracking()
+            .Where(st => st.CreatedBy == userId &&
+                (st.Status == OrderStatus.Draft || st.Status == OrderStatus.Pending || st.Status == OrderStatus.Rejected))
+            .GroupBy(st => st.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync();
 
         var importByStatus = myImports.ToDictionary(x => x.Status, x => x.Count, StringComparer.OrdinalIgnoreCase);
         var exportByStatus = myExports.ToDictionary(x => x.Status, x => x.Count, StringComparer.OrdinalIgnoreCase);
+        var stockTakeByStatus = myStockTakes.ToDictionary(x => x.Status, x => x.Count, StringComparer.OrdinalIgnoreCase);
 
         return new DashboardPersonalTaskCounts(
             importByStatus.GetValueOrDefault(OrderStatus.Draft),
@@ -111,7 +116,9 @@ public sealed class DashboardRepository(WarehouseDbContext context) : IDashboard
             exportByStatus.GetValueOrDefault(OrderStatus.Draft),
             exportByStatus.GetValueOrDefault(OrderStatus.Pending),
             exportByStatus.GetValueOrDefault(OrderStatus.Rejected),
-            activeDraftStockTakes);
+            stockTakeByStatus.GetValueOrDefault(OrderStatus.Draft),
+            stockTakeByStatus.GetValueOrDefault(OrderStatus.Pending),
+            stockTakeByStatus.GetValueOrDefault(OrderStatus.Rejected));
     }
 
     public async Task<DashboardAdminSystemStats> GetAdminSystemStatsAsync(

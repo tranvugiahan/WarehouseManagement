@@ -41,7 +41,7 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
         }
 
         var (filteredOrders, appliedFilter, filterError) = await orders.FilterImportOrdersAsync(filter);
-        var draftOrders = await orders.GetImportDraftInfosAsync(filteredOrders.Select(o => o.Id).ToList());
+        var draftOrders = await orders.GetImportDraftInfosAsync(filteredOrders.Select(o => o.Id).ToList(), User);
         return new ImportOrderPageViewModel
         {
             Orders = filteredOrders,
@@ -221,14 +221,21 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
     }
 
     [HttpGet("[controller]/EditData/{id:int}")]
-    [Authorize(AuthenticationSchemes = "MvcCookie")]
+    [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
     public async Task<IActionResult> EditData(int id)
     {
-        var data = await orders.GetImportDraftInfosAsync([id]);
-        if (!data.TryGetValue(id, out var draft)) return NotFound(new { message = "Không tìm thấy phiếu nhập." });
+        Response.Headers.CacheControl = "no-store";
+        var draft = await orders.GetImportDraftForEditAsync(id, User);
+        if (draft is null) return NotFound(new { message = "Không tìm thấy phiếu nhập." });
+        if (!draft.CanModify) return Forbid();
         if (!string.Equals(draft.Status, OrderStatus.Draft, StringComparison.OrdinalIgnoreCase))
             return BadRequest(new { message = "Chỉ được sửa phiếu Nháp." });
-        return Json(new { id = draft.OrderId, code = draft.Code, supplierId = draft.SupplierId, orderDate = draft.ImportDate, details = draft.Details });
+        return Json(new
+        {
+            id = draft.OrderId, code = draft.Code, draft.SupplierId, draft.SupplierName,
+            draft.CanSubmit, draft.Version,
+            orderDate = draft.ImportDate, details = draft.Details
+        });
     }
 
     [HttpPost]
@@ -360,8 +367,10 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
         var result = await orders.UpdateImportAsync(id, request, User);
         if (result == UpdateOrderResult.Forbidden) return Forbid();
         if (result == UpdateOrderResult.NotFound) return NotFound();
+        if (result is UpdateOrderResult.Conflict or UpdateOrderResult.NotDraft) return await ShowDraftConflictAsync();
         if (result is UpdateOrderResult.Invalid
             or UpdateOrderResult.SupplierUnavailable
+            or UpdateOrderResult.ProductUnavailable
             or UpdateOrderResult.InvalidQuantity
             or UpdateOrderResult.InvalidUnitPrice
             or UpdateOrderResult.ExpiryRequired
@@ -370,6 +379,7 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
             return BadRequest(result switch
             {
                 UpdateOrderResult.SupplierUnavailable => "Nhà cung cấp không tồn tại hoặc đã ngừng sử dụng.",
+                UpdateOrderResult.ProductUnavailable => "Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.",
                 UpdateOrderResult.InvalidQuantity => "Số lượng nhập phải lớn hơn 0.",
                 UpdateOrderResult.InvalidUnitPrice => "Đơn giá nhập không được âm.",
                 UpdateOrderResult.ExpiryRequired => "Sản phẩm quản lý hạn sử dụng bắt buộc nhập hạn sử dụng (HSD).",
@@ -378,18 +388,31 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
             });
         }
         TempData[result == UpdateOrderResult.Updated ? "SuccessMessage" : "ErrorMessage"] =
-            result == UpdateOrderResult.Updated ? "Đã cập nhật phiếu nhập Nháp." : "Chỉ được sửa phiếu Nháp.";
+            result == UpdateOrderResult.Updated
+                ? (request.SubmitAfterSave ? "Đã cập nhật và gửi duyệt phiếu nhập." : "Đã cập nhật phiếu nhập Nháp.")
+                : "Chỉ được sửa phiếu Nháp.";
         return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<IActionResult> ShowDraftConflictAsync()
+    {
+        if (Request.Headers.Accept.ToString().Contains("application/json", StringComparison.OrdinalIgnoreCase))
+            return Conflict(new { message = OrderService.DraftConflictMessage });
+
+        Response.StatusCode = StatusCodes.Status409Conflict;
+        TempData["ErrorMessage"] = OrderService.DraftConflictMessage;
+        return View(nameof(Index), await BuildPageModelAsync());
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
-    public async Task<IActionResult> Delete(int id)
+    public async Task<IActionResult> Delete(int id, [FromForm] string? version)
     {
-        var result = await orders.DeleteDraftAsync(id, User, true);
+        var result = await orders.DeleteDraftAsync(id, User, true, version);
         if (result == DeleteOrderResult.Forbidden) return Forbid();
         if (result == DeleteOrderResult.NotFound) return NotFound();
+        if (result == DeleteOrderResult.Conflict) return await ShowDraftConflictAsync();
         TempData[result == DeleteOrderResult.Deleted ? "SuccessMessage" : "ErrorMessage"] =
             result == DeleteOrderResult.Deleted ? "Đã xóa phiếu nhập Nháp." : "Chỉ được xóa phiếu Nháp chưa từng gửi duyệt.";
         return RedirectToAction(nameof(Index));
@@ -407,6 +430,7 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
         {
             CopyOrderResult.Created => "Đã sao chép phiếu nhập thành phiếu Nháp mới.",
             CopyOrderResult.SupplierUnavailable => "Nhà cung cấp đã ngừng sử dụng hoặc không tồn tại.",
+            CopyOrderResult.ExpiryRequired => "Phiếu nguồn có sản phẩm hiện yêu cầu hạn sử dụng nhưng chưa có HSD. Hãy tạo phiếu mới và nhập HSD.",
             _ => "Phiếu có sản phẩm đã ngừng kinh doanh hoặc không tồn tại."
         };
         return RedirectToAction(nameof(Index));
@@ -415,11 +439,12 @@ public class ImportOrderController(OrderService orders, SupplierService supplier
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "ADMIN,MANAGER,EMPLOYEE")]
-    public async Task<IActionResult> Submit(int id)
+    public async Task<IActionResult> Submit(int id, [FromForm] string? version)
     {
-        var result = await orders.SubmitAsync(id, User, true);
+        var result = await orders.SubmitAsync(id, User, true, version);
         if (result == SubmitOrderResult.Forbidden) return Forbid();
         if (result == SubmitOrderResult.NotFound) return NotFound();
+        if (result == SubmitOrderResult.Conflict) return await ShowDraftConflictAsync();
         if (result != SubmitOrderResult.Submitted)
         {
             TempData["ErrorMessage"] = result == SubmitOrderResult.Empty

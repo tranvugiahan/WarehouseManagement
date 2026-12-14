@@ -323,7 +323,7 @@
                                             </div>
                                         </div>
                                     }
-                                    else if (isDraft)
+                                    else if (isDraft && take.CanManage)
                                     {
                                         <a class="btn-row-action is-primary"
                                            asp-action="Index"
@@ -337,38 +337,35 @@
                                             <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
                                             <span>Kiểm đếm</span>
                                         </a>
-                                        @if (canQuickSubmit || take.CanDelete)
-                                        {
-                                            <div class="row-action-dropdown" data-row-action-dropdown>
-                                                <button type="button"
-                                                        class="row-action-more"
-                                                        aria-haspopup="menu"
-                                                        aria-expanded="false"
-                                                        aria-label="Thao tác khác cho phiếu @take.Code"
-                                                        title="Thao tác khác">
-                                                    <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
-                                                </button>
-                                                <div class="row-action-menu" role="menu" hidden>
+                                        <div class="row-action-dropdown" data-row-action-dropdown>
+                                            <button type="button"
+                                                    class="row-action-more"
+                                                    aria-haspopup="menu"
+                                                    aria-expanded="false"
+                                                    aria-label="Thao tác khác cho phiếu @take.Code"
+                                                    title="Thao tác khác">
+                                                <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
+                                            </button>
+                                            <div class="row-action-menu" role="menu" hidden>
+                                                @if (canQuickSubmit)
+                                                {
                                                     <form asp-action="Submit" asp-route-id="@take.Id" method="post" class="row-action-form">
                                                         @Html.AntiForgeryToken()
                                                         <button type="submit" role="menuitem" class="row-action-item is-success">
                                                             <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Gửi duyệt ngay
                                                         </button>
                                                     </form>
-                                                    @if (take.CanDelete)
-                                                    {
-                                                        <form asp-action="Delete" asp-route-id="@take.Id" method="post" class="row-action-form" onsubmit="return confirm('Bạn có chắc chắn muốn xóa phiếu kiểm kê Nháp @take.Code không? Thao tác này không thể hoàn tác.');">
-                                                            @Html.AntiForgeryToken()
-                                                            <button type="submit" role="menuitem" class="row-action-item is-danger" aria-label="Xóa phiếu nháp @take.Code">
-                                                                <i class="fa-solid fa-trash-can" aria-hidden="true"></i> Xóa phiếu nháp
-                                                            </button>
-                                                        </form>
-                                                    }
-                                                </div>
+                                                }
+                                                <form asp-action="Delete" asp-route-id="@take.Id" method="post" class="row-action-form" onsubmit="return confirm('Bạn có chắc chắn muốn xóa phiếu kiểm kê Nháp @take.Code không? Thao tác này không thể hoàn tác.');">
+                                                    @Html.AntiForgeryToken()
+                                                    <button type="submit" role="menuitem" class="row-action-item is-danger" aria-label="Xóa phiếu nháp @take.Code">
+                                                        <i class="fa-solid fa-trash-can" aria-hidden="true"></i> Xóa phiếu nháp
+                                                    </button>
+                                                </form>
                                             </div>
-                                        }
+                                        </div>
                                     }
-                                    else if (isRejected)
+                                    else if (isRejected && take.CanManage)
                                     {
                                         <form asp-action="Reopen" asp-route-id="@take.Id" method="post" class="inline-action-form">
                                             @Html.AntiForgeryToken()

@@ -51,7 +51,7 @@ public sealed class DashboardService(
         var lowStockRows = await store.GetLowStockAlertsAsync();
         var (totalLowStock, outOfStockCount, lowStockOnlyCount, lowStockPreview) = BuildLowStockAlerts(lowStockRows);
 
-        var expirySummary = await expiryAlerts.GetSummaryAsync();
+        var expirySummary = await expiryAlerts.GetSummaryForWindowAsync(30, 7);
         var expiredLineCount = expirySummary.Alerts.Count(a => a.Status == ExpiryAlertStatus.Expired);
         var urgentExpiringLineCount = expirySummary.Alerts.Count(a => a.Status is ExpiryAlertStatus.Today or ExpiryAlertStatus.Urgent);
         var soonExpiringLineCount = expirySummary.Alerts.Count(a => a.Status == ExpiryAlertStatus.Soon);

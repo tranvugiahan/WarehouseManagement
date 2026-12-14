@@ -1,6 +1,19 @@
 @model WarehouseManagement.Models.CategoryPageViewModel
 @{
     ViewData["Title"] = "Nhóm hàng & Đơn vị tính";
+    var isUnitsTab = string.Equals(Model.ActiveTab, "units", StringComparison.OrdinalIgnoreCase);
+    var createUnitNameError = Model.ActiveModal == "createUnitModal"
+        ? ViewData.ModelState["Create.Name"]?.Errors.FirstOrDefault()?.ErrorMessage
+        : null;
+    var createUnitStatusError = Model.ActiveModal == "createUnitModal"
+        ? ViewData.ModelState["Create.Status"]?.Errors.FirstOrDefault()?.ErrorMessage
+        : null;
+    var editUnitNameError = Model.ActiveModal == "editUnitModal"
+        ? ViewData.ModelState["Edit.Name"]?.Errors.FirstOrDefault()?.ErrorMessage
+        : null;
+    var editUnitStatusError = Model.ActiveModal == "editUnitModal"
+        ? ViewData.ModelState["Edit.Status"]?.Errors.FirstOrDefault()?.ErrorMessage
+        : null;
 }
 
 @section Styles {
@@ -12,10 +25,10 @@
         <h1 class="page-title">Nhóm hàng & Đơn vị tính</h1>
     </div>
     <div id="actionBtnContainer">
-        <button id="btnAddCategory" type="button" class="btn btn-primary" onclick="openCreateCategoryModal()">
+        <button id="btnAddCategory" type="button" class="btn btn-primary" style="@(isUnitsTab ? "display: none;" : null)" onclick="openCreateCategoryModal()">
             <i class="fa-solid fa-plus"></i> Thêm nhóm hàng
         </button>
-        <button id="btnAddUnit" type="button" class="btn btn-primary" style="display: none;" onclick="openModal('createUnitModal')">
+        <button id="btnAddUnit" type="button" class="btn btn-primary" style="@(isUnitsTab ? null : "display: none;")" onclick="openCreateUnitModal()">
             <i class="fa-solid fa-plus"></i> Thêm đơn vị tính
         </button>
     </div>
@@ -26,12 +39,12 @@
 
 <!-- THANH CHUYỂN TAB -->
 <div class="tab-container" role="group" aria-label="Danh mục kho">
-    <button type="button" class="tab-btn active" aria-controls="tabCategories" aria-pressed="true" onclick="switchTab('categories')"><i class="fa-solid fa-folder" aria-hidden="true"></i> Nhóm hàng (@Model.Categories.Count)</button>
-    <button type="button" class="tab-btn" aria-controls="tabUnits" aria-pressed="false" onclick="switchTab('units')"><i class="fa-solid fa-ruler-combined" aria-hidden="true"></i> Đơn vị tính (@Model.Units.Count)</button>
+    <button type="button" class="tab-btn @(isUnitsTab ? "" : "active")" aria-controls="tabCategories" aria-pressed="@(isUnitsTab ? "false" : "true")" onclick="switchTab('categories')"><i class="fa-solid fa-folder" aria-hidden="true"></i> Nhóm hàng (@Model.Categories.Count)</button>
+    <button type="button" class="tab-btn @(isUnitsTab ? "active" : "")" aria-controls="tabUnits" aria-pressed="@(isUnitsTab ? "true" : "false")" onclick="switchTab('units')"><i class="fa-solid fa-ruler-combined" aria-hidden="true"></i> Đơn vị tính (@Model.Units.Count)</button>
 </div>
 
 <!-- TAB 1: DANH MỤC HÀNG HÓA -->
-<div id="tabCategories" class="tab-pane active">
+<div id="tabCategories" class="tab-pane @(isUnitsTab ? "" : "active")">
     <div class="card toolbar-card">
         <div class="toolbar">
             <div class="search-box">
@@ -62,10 +75,10 @@
                         <th>MÃ NHÓM</th>
                         <th>TÊN NHÓM HÀNG</th>
                         <th>TRẠNG THÁI SỬ DỤNG</th>
-                        <th class="text-right">THAO TÁC</th>
+                        <th class="col-actions">THAO TÁC</th>
                     </tr>
                 </thead>
-                <tbody id="categoryTableBody" data-open-modal="@Model.ActiveModal">
+                <tbody id="categoryTableBody" data-open-modal="@Model.ActiveModal" data-active-tab="@(isUnitsTab ? "units" : "categories")">
                     @foreach (var category in Model.Categories)
                     {
                         var isActive = category.Status == "ACTIVE";
@@ -82,7 +95,7 @@
                                     @(isActive ? "Đang sử dụng" : "Ngừng sử dụng")
                                 </span>
                             </td>
-                            <td class="text-right action-cell">
+                            <td class="col-actions">
                                 <button type="button" class="btn-action edit" title="Chỉnh sửa nhóm hàng" aria-label="Chỉnh sửa @category.Name" onclick="openEditCategoryModal(this)">
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
@@ -112,7 +125,7 @@
 </div>
 
 <!-- TAB 2: ĐƠN VỊ TÍNH -->
-<div id="tabUnits" class="tab-pane">
+<div id="tabUnits" class="tab-pane @(isUnitsTab ? "active" : "")">
     <div class="card table-card">
         <div class="table-responsive">
             <table class="data-table">
@@ -120,37 +133,38 @@
                     <tr>
                         <th>TÊN ĐƠN VỊ TÍNH</th>
                         <th>TRẠNG THÁI</th>
-                        <th class="text-right">THAO TÁC</th>
+                        <th class="col-actions">THAO TÁC</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="unitTableBody">
                     @if (Model.Units.Count == 0)
                     {
                         <tr>
-                            <td colspan="3" class="text-center">Chưa có đơn vị tính nào.</td>
+                            <td colspan="3" class="empty-state-cell">Chưa có đơn vị tính nào.</td>
                         </tr>
                     }
                     else
                     {
                         foreach (var unit in Model.Units)
                         {
-                            <tr data-id="@unit.Id"
+                            <tr class="unit-row"
+                                data-id="@unit.Id"
                                 data-name="@unit.Name"
                                 data-status="@unit.Status">
-                                <td class="font-medium">@unit.Name</td>
+                                <td class="font-medium col-name">@unit.Name</td>
                                 <td>
                                     <span class="status-badge @(unit.Status == "ACTIVE" ? "status-active" : "status-inactive")">
                                         @(unit.Status == "ACTIVE" ? "Đang sử dụng" : "Ngừng sử dụng")
                                     </span>
                                 </td>
-                                <td class="text-right">
-                                    <button type="button" class="btn-action edit" title="Sửa đơn vị tính" aria-label="Sửa đơn vị tính" onclick="openEditUnitModal(this)">
+                                <td class="col-actions">
+                                    <button type="button" class="btn-action edit" title="Sửa đơn vị tính" aria-label="Sửa @unit.Name" onclick="openEditUnitModal(this)">
                                         <i class="fa-solid fa-pen-to-square"></i>
                                     </button>
                                     @if (unit.Status == "ACTIVE")
                                     {
                                         <form asp-controller="Unit" asp-action="Deactivate" asp-route-id="@unit.Id" method="post" style="display:inline" onsubmit="return confirm('Ngừng sử dụng đơn vị tính này?')">
-                                            <button type="submit" class="btn-action delete" title="Ngừng sử dụng" aria-label="Ngừng sử dụng">
+                                            <button type="submit" class="btn-action delete" title="Ngừng sử dụng" aria-label="Ngừng sử dụng @unit.Name">
                                                 <i class="fa-solid fa-ban"></i>
                                             </button>
                                         </form>
@@ -176,19 +190,26 @@
             <h3>Thêm đơn vị tính mới</h3>
             <button type="button" class="modal-close" onclick="closeModal('createUnitModal')">&times;</button>
         </div>
-        <form asp-controller="Unit" asp-action="Create" method="post">
+        <form id="createUnitForm" asp-controller="Unit" asp-action="Create" method="post" novalidate onsubmit="return validateCreateUnitForm()">
             @Html.AntiForgeryToken()
             <div class="modal-body">
+                @if (Model.ActiveModal == "createUnitModal")
+                {
+                    <div asp-validation-summary="ModelOnly" role="alert" class="validation-error show" style="margin-bottom: 12px;"></div>
+                }
                 <div class="form-group">
                     <label class="form-label" for="createUnitName">Tên đơn vị tính <span class="required">*</span></label>
-                    <input id="createUnitName" name="Create.Name" class="form-input" maxlength="50" placeholder="Nhập tên đơn vị tính..." required />
+                    <input id="createUnitName" name="Create.Name" value="@Model.CreateUnit.Name" class="form-input @(string.IsNullOrEmpty(createUnitNameError) ? "" : "is-invalid")" placeholder="Nhập tên đơn vị tính..." oninput="validateCreateUnitName()" required />
+                    <span class="validation-error @(string.IsNullOrEmpty(createUnitNameError) ? "" : "show")" id="err-createUnitName">@createUnitNameError</span>
                 </div>
                 <div class="form-group">
                     <label class="form-label" for="createUnitStatus">Trạng thái <span class="required">*</span></label>
-                    <select id="createUnitStatus" name="Create.Status" class="form-select" required>
-                        <option value="ACTIVE">Đang sử dụng</option>
-                        <option value="INACTIVE">Ngừng sử dụng</option>
+                    <select id="createUnitStatus" name="Create.Status" class="form-select @(string.IsNullOrEmpty(createUnitStatusError) ? "" : "is-invalid")" onchange="validateCreateUnitStatus()" required>
+                        <option value="" disabled selected="@(createUnitStatusError is not null ? "selected" : null)">Chọn trạng thái</option>
+                        <option value="ACTIVE" selected="@(Model.CreateUnit.Status == "ACTIVE" ? "selected" : null)">Đang sử dụng</option>
+                        <option value="INACTIVE" selected="@(Model.CreateUnit.Status == "INACTIVE" ? "selected" : null)">Ngừng sử dụng</option>
                     </select>
+                    <span class="validation-error @(string.IsNullOrEmpty(createUnitStatusError) ? "" : "show")" id="err-createUnitStatus">@createUnitStatusError</span>
                 </div>
             </div>
             <div class="modal-footer">
@@ -207,22 +228,29 @@
             <button type="button" class="modal-close" onclick="closeModal('editUnitModal')">&times;</button>
         </div>
 
-        <form id="editUnitForm" asp-controller="Unit" asp-action="Update" method="post">
+        <form id="editUnitForm" asp-controller="Unit" asp-action="Update" method="post" novalidate onsubmit="return validateEditUnitForm()">
             @Html.AntiForgeryToken()
-            <input type="hidden" id="editUnitId" name="id" />
+            <input type="hidden" id="editUnitId" name="id" value="@Model.EditingUnitId" />
 
             <div class="modal-body">
+                @if (Model.ActiveModal == "editUnitModal")
+                {
+                    <div asp-validation-summary="ModelOnly" role="alert" class="validation-error show" style="margin-bottom: 12px;"></div>
+                }
                 <div class="form-group">
-                    <label for="editUnitName">Tên đơn vị tính</label>
-                    <input id="editUnitName" name="Edit.Name" class="form-input" maxlength="50" required />
+                    <label class="form-label" for="editUnitName">Tên đơn vị tính <span class="required">*</span></label>
+                    <input id="editUnitName" name="Edit.Name" value="@Model.EditUnit.Name" class="form-input @(string.IsNullOrEmpty(editUnitNameError) ? "" : "is-invalid")" oninput="validateEditUnitField('editUnitName')" required />
+                    <span class="validation-error @(string.IsNullOrEmpty(editUnitNameError) ? "" : "show")" id="err-editUnitName">@editUnitNameError</span>
                 </div>
 
                 <div class="form-group">
-                    <label for="editUnitStatus">Trạng thái</label>
-                    <select id="editUnitStatus" name="Edit.Status" class="form-select" required>
-                        <option value="ACTIVE">Đang sử dụng</option>
-                        <option value="INACTIVE">Ngừng sử dụng</option>
+                    <label class="form-label" for="editUnitStatus">Trạng thái <span class="required">*</span></label>
+                    <select id="editUnitStatus" name="Edit.Status" class="form-select @(string.IsNullOrEmpty(editUnitStatusError) ? "" : "is-invalid")" onchange="validateEditUnitField('editUnitStatus')" required>
+                        <option value="" disabled selected="@(editUnitStatusError is not null ? "selected" : null)">Chọn trạng thái</option>
+                        <option value="ACTIVE" selected="@(Model.EditUnit.Status == "ACTIVE" ? "selected" : null)">Đang sử dụng</option>
+                        <option value="INACTIVE" selected="@(Model.EditUnit.Status == "INACTIVE" ? "selected" : null)">Ngừng sử dụng</option>
                     </select>
+                    <span class="validation-error @(string.IsNullOrEmpty(editUnitStatusError) ? "" : "show")" id="err-editUnitStatus">@editUnitStatusError</span>
                 </div>
             </div>
 
@@ -236,13 +264,4 @@
 
 @section Scripts {
     <script src="~/js/category-management.js" asp-append-version="true"></script>
-    <script>
-        function openEditUnitModal(button) {
-            const row = button.closest('tr');
-            document.getElementById('editUnitId').value = row.dataset.id;
-            document.getElementById('editUnitName').value = row.dataset.name;
-            document.getElementById('editUnitStatus').value = row.dataset.status;
-            openModal('editUnitModal');
-        }
-    </script>
 }

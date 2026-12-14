@@ -40,6 +40,7 @@ public sealed class InventoryPageViewModel
     public int UrgentThresholdDays { get; init; } = ExpiryAlertOptions.DefaultUrgentThresholdDays;
     public int ExpiredProductCount { get; init; }
     public int ExpiringProductCount { get; init; }
+    public int ExpiryAlertProductCount { get; init; }
     public int ExpiredAlertCount { get; init; }
     public int ExpiringAlertCount { get; init; }
     public IReadOnlyList<ExpiryAlertItem> Alerts { get; init; } = [];
@@ -47,10 +48,15 @@ public sealed class InventoryPageViewModel
     public IReadOnlyList<ExpiryAlertItem> ExpiringSoonAlerts => Alerts.Where(item => !item.IsExpired).ToList();
     public bool HasSoonBucket => WarningThresholdDays > UrgentThresholdDays;
     public IReadOnlyList<LowStockAlertItem> LowStockAlerts { get; init; } = [];
-    public int LowStockAlertCount => LowStockAlerts.Count;
-    public int OutOfStockAlertCount => LowStockAlerts.Count(item => item.IsOutOfStock);
-    public int BelowMinimumAlertCount => LowStockAlerts.Count(item => item.IsBelowMinimum);
-    public int AtMinimumAlertCount => LowStockAlerts.Count(item => item.IsAtMinimum);
+    public string LowStockLevelFilter { get; init; } = "all";
+    public int? LowStockSummaryCount { get; init; }
+    public int? OutOfStockSummaryCount { get; init; }
+    public int? BelowMinimumSummaryCount { get; init; }
+    public int? AtMinimumSummaryCount { get; init; }
+    public int LowStockAlertCount => LowStockSummaryCount ?? LowStockAlerts.Count;
+    public int OutOfStockAlertCount => OutOfStockSummaryCount ?? LowStockAlerts.Count(item => item.IsOutOfStock);
+    public int BelowMinimumAlertCount => BelowMinimumSummaryCount ?? LowStockAlerts.Count(item => item.IsBelowMinimum);
+    public int AtMinimumAlertCount => AtMinimumSummaryCount ?? LowStockAlerts.Count(item => item.IsAtMinimum);
     public InventoryFilterRequest InventoryFilter { get; init; } = new();
     public string? InventoryFilterError { get; set; }
     public IReadOnlyList<VInventoryStatus> Items { get; init; } = [];

@@ -57,10 +57,7 @@ public sealed class ProductService(IProductStore products)
 
     public async Task<CreateProductResult> CreateAsync(CreateProductRequest request)
     {
-        var sku = request.Sku.Trim();
-        var barcode = string.IsNullOrWhiteSpace(request.Barcode) ? null : request.Barcode.Trim();
-
-        if (await products.SkuOrBarcodeExistsAsync(sku, barcode))
+        if (await products.SkuOrBarcodeExistsAsync(request.Sku, request.Barcode))
             return new(null, CreateProductError.DuplicateSkuOrBarcode);
 
         if (!await products.CategoryIsActiveAsync(request.CategoryId!.Value))
@@ -70,7 +67,7 @@ public sealed class ProductService(IProductStore products)
             return new(null, CreateProductError.UnitUnavailable);
 
         var product = new Product { Status = "ACTIVE" };
-        ApplyRequest(product, request, sku, barcode);
+        ApplyRequest(product, request);
 
         return await products.TryCreateAsync(product)
             ? new(product, CreateProductError.None)
@@ -85,17 +82,16 @@ public sealed class ProductService(IProductStore products)
         if (product.Status != "ACTIVE")
             return UpdateProductResult.Inactive;
 
-        var sku = request.Sku.Trim();
-        var barcode = string.IsNullOrWhiteSpace(request.Barcode) ? null : request.Barcode.Trim();
-
-        if (await products.SkuOrBarcodeExistsAsync(sku, barcode, id))
+        if (await products.SkuOrBarcodeExistsAsync(request.Sku, request.Barcode, id))
             return UpdateProductResult.DuplicateSkuOrBarcode;
-        if (!await products.CategoryIsActiveAsync(request.CategoryId!.Value))
+        if (request.CategoryId!.Value != product.CategoryId &&
+            !await products.CategoryIsActiveAsync(request.CategoryId.Value))
             return UpdateProductResult.CategoryUnavailable;
-        if (!await products.UnitIsActiveAsync(request.UnitId!.Value))
+        if (request.UnitId!.Value != product.UnitId &&
+            !await products.UnitIsActiveAsync(request.UnitId.Value))
             return UpdateProductResult.UnitUnavailable;
 
-        ApplyRequest(product, request, sku, barcode);
+        ApplyRequest(product, request);
         try
         {
             return await products.TrySaveChangesAsync()
@@ -108,11 +104,11 @@ public sealed class ProductService(IProductStore products)
         }
     }
 
-    private static void ApplyRequest(Product product, CreateProductRequest request, string sku, string? barcode)
+    private static void ApplyRequest(Product product, CreateProductRequest request)
     {
-        product.Sku = sku;
-        product.Barcode = barcode;
-        product.Name = request.Name.Trim();
+        product.Sku = request.Sku;
+        product.Barcode = request.Barcode;
+        product.Name = request.Name;
         product.CategoryId = request.CategoryId!.Value;
         product.UnitId = request.UnitId!.Value;
         product.CostPrice = request.CostPrice!.Value;

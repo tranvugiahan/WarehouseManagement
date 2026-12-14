@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace WarehouseManagement.Models.Requests;
 
-public sealed class ChangePasswordRequest
+public class ChangePasswordRequest
 {
     [Required]
     public string CurrentPassword { get; set; } = string.Empty;

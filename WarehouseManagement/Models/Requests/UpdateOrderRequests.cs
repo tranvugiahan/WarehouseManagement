@@ -12,12 +12,15 @@ public sealed class UpdateImportOrderRequest
 
     public bool SubmitAfterSave { get; set; }
 
+    [StringLength(64)]
+    public string? Version { get; set; }
+
     public List<UpdateImportOrderDetailRequest> Details { get; set; } = [];
 }
 
 public sealed class UpdateImportOrderDetailRequest
 {
-    [Range(1, int.MaxValue, ErrorMessage = "Mã dòng chi tiết không hợp lệ.")]
+    [Range(0, int.MaxValue, ErrorMessage = "Mã dòng chi tiết không hợp lệ.")]
     public int Id { get; set; }
 
     public int? ProductId { get; set; }
@@ -46,12 +49,15 @@ public sealed class UpdateExportOrderRequest
     public string? Type { get; set; }
     public bool SubmitAfterSave { get; set; }
 
+    [StringLength(64)]
+    public string? Version { get; set; }
+
     public List<UpdateExportOrderDetailRequest> Details { get; set; } = [];
 }
 
 public sealed class UpdateExportOrderDetailRequest
 {
-    [Range(1, int.MaxValue, ErrorMessage = "Mã dòng chi tiết không hợp lệ.")]
+    [Range(0, int.MaxValue, ErrorMessage = "Mã dòng chi tiết không hợp lệ.")]
     public int Id { get; set; }
 
     public int? ProductId { get; set; }

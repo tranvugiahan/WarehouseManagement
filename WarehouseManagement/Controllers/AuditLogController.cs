@@ -58,6 +58,13 @@ public class AuditLogController(AuditLogService auditLogs) : Controller
             return View("Index", model);
         }
 
+        if (result.File.IsTruncated)
+        {
+            Response.Headers["X-Export-Truncated"] = "true";
+            if (result.File.TotalMatchingCount.HasValue)
+                Response.Headers["X-Export-Total-Count"] = result.File.TotalMatchingCount.Value.ToString();
+        }
+
         return File(result.File.Content, result.File.ContentType, result.File.FileName);
     }
 }

@@ -8,7 +8,7 @@ namespace WarehouseManagement.AppData.Repositories;
 public sealed class UnitRepository(WarehouseDbContext db) : IUnitStore
 {
     public Task<List<Unit>> GetAllAsync() =>
-        db.Units.AsNoTracking().OrderBy(unit => unit.Id).ToListAsync();
+        db.Units.AsNoTracking().OrderBy(unit => unit.Status != "ACTIVE").ThenByDescending(unit => unit.Id).ToListAsync();
 
     public Task<Unit?> GetByIdAsync(int id) =>
         db.Units.SingleOrDefaultAsync(unit => unit.Id == id);

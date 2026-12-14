@@ -166,6 +166,10 @@
         else
         {
             <span>Đang hiển thị <strong>@startItem–@endItem</strong> trong tổng số <strong>@Model.TotalCount.ToString("N0")</strong> bản ghi Audit Log.</span>
+            @if (Model.TotalCount > WarehouseManagement.Services.AuditLogService.DefaultExportMaxRows)
+            {
+                <span class="audit-subtext"> (Xuất Excel/PDF lấy tối đa @WarehouseManagement.Services.AuditLogService.DefaultExportMaxRows.ToString("N0") bản ghi mới nhất; thu hẹp bộ lọc để xuất đầy đủ.)</span>
+            }
         }
     </div>
     <div class="audit-timezone-note">

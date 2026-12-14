@@ -1,10 +1,11 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using WarehouseManagement.Models;
+using WarehouseManagement.Services;
 
 namespace WarehouseManagement.AppData.Repositories;
 
-public class CategoryRepository
+public class CategoryRepository : ICategoryStore
 {
     private readonly WarehouseDbContext _context;
 
@@ -14,7 +15,7 @@ public class CategoryRepository
     }
 
     public Task<List<Category>> GetAllAsync() =>
-        _context.Categories.AsNoTracking().OrderBy(category => category.Id).ToListAsync();
+        _context.Categories.AsNoTracking().OrderBy(category => category.Status != "ACTIVE").ThenByDescending(category => category.Id).ToListAsync();
 
     public Task<Category?> GetByIdAsync(int id) =>
         _context.Categories.AsNoTracking().SingleOrDefaultAsync(category => category.Id == id);

@@ -8,29 +8,48 @@ namespace WarehouseManagement.AppData.Repositories;
 public sealed class UserStore(WarehouseDbContext db) : IUserStore
 {
     public async Task<IReadOnlyList<User>> ListAsync() =>
-        await db.Users.AsNoTracking().OrderBy(user => user.Id).ToListAsync();
+        await db.Users.AsNoTracking().OrderBy(user => user.Status != "ACTIVE").ThenByDescending(user => user.CreatedAt).ThenByDescending(user => user.Id).ToListAsync();
 
     public async Task<User?> FindAsync(string identifier) =>
-        await db.Users.FirstOrDefaultAsync(user => user.Username == identifier)
-        ?? await db.Users.FirstOrDefaultAsync(user => user.Email == identifier);
+        await db.Users.AsNoTracking().FirstOrDefaultAsync(user => user.Username == identifier)
+        ?? await db.Users.AsNoTracking().FirstOrDefaultAsync(user => user.Email == identifier);
 
     public Task<User?> FindActiveByIdAsync(int userId) =>
-        db.Users.SingleOrDefaultAsync(user => user.Id == userId && user.Status == "ACTIVE");
+        db.Users.AsNoTracking().SingleOrDefaultAsync(user => user.Id == userId && user.Status == "ACTIVE");
 
     public Task<User?> FindByIdAsync(int userId) =>
         db.Users.SingleOrDefaultAsync(user => user.Id == userId);
 
-    public async Task RecordLoginAsync(User user)
+    public async Task<User?> TryRecordLoginAsync(int userId, string expectedPasswordHash)
     {
-        user.LastLoginAt = AuditLogPolicy.NowGmt7();
-        db.AuditLogs.Add(new AuditLog { UserId = user.Id, Action = "LOGIN", Module = "AUTH" });
+        var updated = await db.Users
+            .Where(user => user.Id == userId && user.Status == "ACTIVE" &&
+                user.PasswordHash == expectedPasswordHash &&
+                (user.Role == "ADMIN" || user.Role == "MANAGER" || user.Role == "EMPLOYEE"))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(user => user.LastLoginAt, AuditLogPolicy.NowGmt7()));
+        if (updated != 1)
+            return null;
+
+        db.AuditLogs.Add(new AuditLog { UserId = userId, Action = "LOGIN", Module = "AUTH" });
         await db.SaveChangesAsync();
+        return await db.Users.AsNoTracking().SingleOrDefaultAsync(user => user.Id == userId && user.Status == "ACTIVE");
     }
 
-    public async Task UpdatePasswordAsync(User user)
+    public async Task<User?> TryUpdatePasswordAsync(int userId, string expectedPasswordHash, string newPasswordHash)
     {
-        db.AuditLogs.Add(new AuditLog { UserId = user.Id, Action = "CHANGE_PASSWORD", Module = "AUTH" });
+        var updated = await db.Users
+            .Where(user => user.Id == userId && user.Status == "ACTIVE" &&
+                user.PasswordHash == expectedPasswordHash &&
+                (user.Role == "ADMIN" || user.Role == "MANAGER" || user.Role == "EMPLOYEE"))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(user => user.PasswordHash, newPasswordHash)
+                .SetProperty(user => user.UpdatedAt, AuditLogPolicy.NowGmt7()));
+        if (updated != 1)
+            return null;
+
+        db.AuditLogs.Add(new AuditLog { UserId = userId, Action = "CHANGE_PASSWORD", Module = "AUTH" });
         await db.SaveChangesAsync();
+        return await db.Users.AsNoTracking().SingleOrDefaultAsync(user => user.Id == userId && user.Status == "ACTIVE");
     }
 
     public async Task<bool> CreateAsync(User user, int createdBy)
@@ -58,7 +77,7 @@ public sealed class UserStore(WarehouseDbContext db) : IUserStore
         return true;
     }
 
-    public async Task<bool> UpdateAccountAsync(User user, int updatedBy, bool passwordChanged)
+    public async Task<bool> UpdateAccountAsync(User user, int updatedBy, bool passwordChanged, bool revokeSessions = false)
     {
         if (await db.Users.AnyAsync(existing => existing.Id != user.Id &&
             (existing.Username == user.Username || existing.Email == user.Email)))
@@ -84,7 +103,7 @@ public sealed class UserStore(WarehouseDbContext db) : IUserStore
             return false;
         }
 
-        if (passwordChanged)
+        if (passwordChanged || revokeSessions)
             await db.RefreshSessions
                 .Where(session => session.UserId == user.Id && session.RevokedAt == null)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedAt, DateTime.UtcNow));

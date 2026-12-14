@@ -18,13 +18,18 @@ public sealed class ImportOrderDraftDetailItem
 public sealed class ImportOrderDraftInfo
 {
     public int OrderId { get; set; }
+    public int CreatedBy { get; set; }
     public string Code { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
     public int SupplierId { get; set; }
+    public string SupplierName { get; set; } = string.Empty;
     public DateOnly ImportDate { get; set; }
     public string? RejectionReason { get; set; }
-    public bool CanEdit { get; set; }
+    public bool CanModify { get; set; }
+    public bool CanSubmit { get; set; }
     public bool HasSubmissionHistory { get; set; }
+    internal long LastStatusHistoryId { get; set; }
+    public string Version => OrderDraftVersion.ForImport(this);
     public bool CanDelete { get; set; }
     public List<ImportOrderDraftDetailItem> Details { get; set; } = [];
 }

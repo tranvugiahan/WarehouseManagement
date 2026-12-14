@@ -10,12 +10,14 @@
         ? "Hết hạn hôm nay"
         : $"Hết hạn hôm nay – {Model.UrgentThresholdDays} ngày";
     var canExportReport = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
-    var expiryTotalProducts = Model.ExpiredProductCount + Model.ExpiringProductCount;
+    var expiryTotalProducts = Model.ExpiryAlertProductCount;
 
     var requestedTab = Context.Request.Query["tab"].ToString().Trim().ToLowerInvariant();
     var activeTab = requestedTab is "inventory" or "low-stock-alerts" or "expiry-alerts" or "category-inventory-summary"
         ? requestedTab
-        : !string.Equals(Model.Filter, "all", StringComparison.OrdinalIgnoreCase)
+        : Model.LowStockLevelFilter != "all"
+            ? "low-stock-alerts"
+            : !string.Equals(Model.Filter, "all", StringComparison.OrdinalIgnoreCase)
             ? "expiry-alerts"
             : "inventory";
 }
@@ -239,18 +241,18 @@
          data-low-stock-count="@Model.LowStockAlertCount">
     <div class="card-header">
         <div class="low-stock-summary-bar" style="margin-top: 0;">
-            <span class="low-stock-summary-pill is-total" data-low-stock-total="@Model.LowStockAlertCount">
+            <a class="low-stock-summary-pill is-total" asp-controller="Inventory" asp-action="Index" asp-route-tab="low-stock-alerts" aria-current="@(Model.LowStockLevelFilter == "all" ? "true" : null)" data-low-stock-total="@Model.LowStockAlertCount">
                 Tổng: <strong>@Model.LowStockAlertCount</strong>
-            </span>
-            <span class="low-stock-summary-pill is-out-of-stock" data-out-of-stock-count="@Model.OutOfStockAlertCount">
+            </a>
+            <a class="low-stock-summary-pill is-out-of-stock" asp-controller="Inventory" asp-action="Index" asp-route-tab="low-stock-alerts" asp-route-lowStockLevel="out-of-stock" aria-current="@(Model.LowStockLevelFilter == "out-of-stock" ? "true" : null)" data-out-of-stock-count="@Model.OutOfStockAlertCount">
                 Hết hàng: <strong>@Model.OutOfStockAlertCount</strong>
-            </span>
-            <span class="low-stock-summary-pill is-below-minimum" data-below-minimum-count="@Model.BelowMinimumAlertCount">
+            </a>
+            <a class="low-stock-summary-pill is-below-minimum" asp-controller="Inventory" asp-action="Index" asp-route-tab="low-stock-alerts" asp-route-lowStockLevel="below-minimum" aria-current="@(Model.LowStockLevelFilter == "below-minimum" ? "true" : null)" data-below-minimum-count="@Model.BelowMinimumAlertCount">
                 Dưới ngưỡng: <strong>@Model.BelowMinimumAlertCount</strong>
-            </span>
-            <span class="low-stock-summary-pill is-at-minimum" data-at-minimum-count="@Model.AtMinimumAlertCount">
+            </a>
+            <a class="low-stock-summary-pill is-at-minimum" asp-controller="Inventory" asp-action="Index" asp-route-tab="low-stock-alerts" asp-route-lowStockLevel="at-minimum" aria-current="@(Model.LowStockLevelFilter == "at-minimum" ? "true" : null)" data-at-minimum-count="@Model.AtMinimumAlertCount">
                 Bằng ngưỡng: <strong>@Model.AtMinimumAlertCount</strong>
-            </span>
+            </a>
         </div>
     </div>
     <div class="table-responsive">
@@ -360,13 +362,17 @@
                     Ngưỡng: @Model.WarningThresholdDays ngày
                 </span>
                 <a class="expiry-summary-pill is-expired @(Model.Filter == "expired" ? "is-active" : "")"
-                   asp-controller="Inventory" asp-action="Index" asp-route-filter="expired" asp-route-tab="expiry-alerts" asp-fragment="expiry-alerts"
+                   asp-controller="Inventory" asp-action="Index" asp-route-filter="expired" asp-route-tab="expiry-alerts"
+                   asp-route-CategoryId="@Model.InventoryFilter.CategoryId" asp-route-ProductId="@Model.InventoryFilter.ProductId" asp-route-Keyword="@Model.InventoryFilter.Keyword"
+                   asp-fragment="expiry-alerts"
                    aria-current="@(Model.Filter == "expired" ? "true" : null)"
                    data-expired-count="@Model.ExpiredProductCount">
                     Đã quá HSD: <strong>@Model.ExpiredProductCount</strong> SP (@Model.ExpiredAlertCount lô)
                 </a>
                 <a class="expiry-summary-pill is-expiring @(Model.Filter == "expiring" ? "is-active" : "")"
-                   asp-controller="Inventory" asp-action="Index" asp-route-filter="expiring" asp-route-tab="expiry-alerts" asp-fragment="expiry-alerts"
+                   asp-controller="Inventory" asp-action="Index" asp-route-filter="expiring" asp-route-tab="expiry-alerts"
+                   asp-route-CategoryId="@Model.InventoryFilter.CategoryId" asp-route-ProductId="@Model.InventoryFilter.ProductId" asp-route-Keyword="@Model.InventoryFilter.Keyword"
+                   asp-fragment="expiry-alerts"
                    aria-current="@(Model.Filter == "expiring" ? "true" : null)"
                    data-expiring-count="@Model.ExpiringProductCount">
                     Sắp hết hạn (@expiringWindowLabel): <strong>@Model.ExpiringProductCount</strong> SP (@Model.ExpiringAlertCount lô)
@@ -391,6 +397,9 @@
                     <option value="expired" selected="@(Model.Filter == "expired")">Đã quá HSD</option>
                     <option value="expiring" selected="@(Model.Filter == "expiring")">Sắp hết hạn (@expiringWindowLabel)</option>
                     <option value="urgent" selected="@(Model.Filter == "urgent")">@urgentWindowLabel</option>
+                    <option value="next30" selected="@(Model.Filter == "next30")">Còn 0–30 ngày</option>
+                    <option value="next7" selected="@(Model.Filter == "next7")">Còn 0–7 ngày</option>
+                    <option value="next8to30" selected="@(Model.Filter == "next8to30")">Còn 8–30 ngày</option>
                     @if (Model.HasSoonBucket)
                     {
                         <option value="soon" selected="@(Model.Filter == "soon")">@(Model.UrgentThresholdDays + 1)–@Model.WarningThresholdDays ngày</option>

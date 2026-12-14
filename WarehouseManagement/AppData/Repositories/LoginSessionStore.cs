@@ -33,6 +33,16 @@ public sealed class LoginSessionStore(WarehouseDbContext db) : ILoginSessionStor
         }
     }
 
+    public Task RevokeSilentAsync(string sessionId, int userId) =>
+        db.RefreshSessions
+            .Where(session => session.Id == sessionId && session.UserId == userId && session.RevokedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedAt, DateTime.UtcNow));
+
+    public Task RevokeAllForUserAsync(int userId) =>
+        db.RefreshSessions
+            .Where(session => session.UserId == userId && session.RevokedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedAt, DateTime.UtcNow));
+
     public Task<bool> IsActiveAsync(string sessionId, int userId, string? role) =>
         db.RefreshSessions.AnyAsync(session => session.Id == sessionId && session.UserId == userId &&
             session.RevokedAt == null && session.ExpiresAt > DateTime.UtcNow &&

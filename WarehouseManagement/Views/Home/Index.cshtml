@@ -3,15 +3,9 @@
 @using WarehouseManagement.Services
 @{
     ViewData["Title"] = "Dashboard";
-    var expiringWindowLabel = Model.WarningThresholdDays == 0
-        ? "hôm nay"
-        : $"0–{Model.WarningThresholdDays} ngày";
-    var urgentWindowLabel = Model.UrgentThresholdDays == 0
-        ? "hôm nay"
-        : $"0–{Model.UrgentThresholdDays} ngày";
-    var soonWindowLabel = Model.WarningThresholdDays > Model.UrgentThresholdDays
-        ? $"{Model.UrgentThresholdDays + 1}–{Model.WarningThresholdDays} ngày"
-        : urgentWindowLabel;
+    var expiringWindowLabel = "0–30 ngày";
+    var urgentWindowLabel = "0–7 ngày";
+    var soonWindowLabel = "8–30 ngày";
     var damaged = Model.CanViewDamagedExports ? Model.DamagedExportOverview : null;
     var columns = new List<(string Label, string Class, long Quantity)>
     {
@@ -134,7 +128,7 @@
                     <span>·</span>
                     <span>Từ chối: @Model.PersonalTasks.TotalRejectedCount</span>
                     <span>·</span>
-                    <span>Kiểm kê nháp: @Model.PersonalTasks.ActiveDraftStockTakeCount</span>
+                    <span>Chờ duyệt: @Model.PersonalTasks.TotalPendingCount</span>
                 </span>
             </div>
         </div>
@@ -143,17 +137,17 @@
     <div class="kpi-card dashboard-kpi-card">
         <svg class="kpi-icon amber" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20Z M12 9v5 M12 17h.01" /></svg>
         <div class="kpi-info">
-            <span class="kpi-value dashboard-numeric" data-low-stock-count="@Model.TotalLowStockCount">
+            <a class="kpi-value dashboard-numeric dashboard-navigation-link" asp-controller="Inventory" asp-action="Index" asp-route-tab="low-stock-alerts" data-low-stock-count="@Model.TotalLowStockCount" aria-label="Xem @Model.TotalLowStockCount sản phẩm tồn thấp">
                 @Model.TotalLowStockCount.ToString("N0")
-            </span>
-            <span class="kpi-label">Sản phẩm tồn thấp</span>
+            </a>
+            <a class="kpi-label dashboard-navigation-link" asp-controller="Inventory" asp-action="Index" asp-route-tab="low-stock-alerts">Sản phẩm tồn thấp</a>
             <span class="dashboard-kpi-sub">
-                <span class="dashboard-pill dashboard-pill-danger" data-out-of-stock-count="@Model.OutOfStockCount">
+                <a class="dashboard-pill dashboard-pill-danger" asp-controller="Inventory" asp-action="Index" asp-route-tab="low-stock-alerts" asp-route-lowStockLevel="out-of-stock" data-out-of-stock-count="@Model.OutOfStockCount" aria-label="Lọc @Model.OutOfStockCount sản phẩm hết hàng">
                     Hết hàng: @Model.OutOfStockCount
-                </span>
-                <span class="dashboard-pill dashboard-pill-warning" data-low-stock-only-count="@Model.LowStockOnlyCount">
+                </a>
+                <a class="dashboard-pill dashboard-pill-warning" asp-controller="Inventory" asp-action="Index" asp-route-tab="low-stock-alerts" asp-route-lowStockLevel="in-stock-low" data-low-stock-only-count="@Model.LowStockOnlyCount" aria-label="Lọc @Model.LowStockOnlyCount sản phẩm sắp hết">
                     Sắp hết: @Model.LowStockOnlyCount
-                </span>
+                </a>
             </span>
         </div>
     </div>
@@ -161,19 +155,19 @@
     <div class="kpi-card dashboard-kpi-card">
         <svg class="kpi-icon rose" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v16H3Z M7 3v4 M17 3v4 M3 10h18 M10 14l4 4 M14 14l-4 4" /></svg>
         <div class="kpi-info">
-            <span class="kpi-value dashboard-numeric" data-expiring-count="@Model.ExpiringProductCount">
+            <a class="kpi-value dashboard-numeric dashboard-navigation-link" asp-controller="Inventory" asp-action="Index" asp-route-filter="next30" asp-route-tab="expiry-alerts" asp-fragment="expiry-alerts" data-expiring-count="@Model.ExpiringProductCount" aria-label="Xem @Model.ExpiringProductCount sản phẩm sắp hết hạn trong @expiringWindowLabel">
                 @Model.ExpiringProductCount.ToString("N0")
-            </span>
-            <span class="kpi-label">Sắp hết hạn (@expiringWindowLabel)</span>
+            </a>
+            <a class="kpi-label dashboard-navigation-link" asp-controller="Inventory" asp-action="Index" asp-route-filter="next30" asp-route-tab="expiry-alerts" asp-fragment="expiry-alerts">Sắp hết hạn (@expiringWindowLabel)</a>
             <span class="dashboard-kpi-sub" data-warning-threshold-days="@Model.WarningThresholdDays">
-                <span class="dashboard-pill dashboard-pill-danger" data-expired-count="@Model.ExpiredProductCount">
+                <a class="dashboard-pill dashboard-pill-danger" asp-controller="Inventory" asp-action="Index" asp-route-filter="expired" asp-route-tab="expiry-alerts" asp-fragment="expiry-alerts" data-expired-count="@Model.ExpiredProductCount" aria-label="Xem @Model.ExpiredProductCount sản phẩm đã quá hạn">
                     Đã quá HSD: @Model.ExpiredProductCount SP
-                </span>
+                </a>
                 @if (Model.UrgentExpiringLineCount > 0)
                 {
-                    <span class="dashboard-pill dashboard-pill-warning">
+                    <a class="dashboard-pill dashboard-pill-warning" asp-controller="Inventory" asp-action="Index" asp-route-filter="next7" asp-route-tab="expiry-alerts" asp-fragment="expiry-alerts" aria-label="Xem các lô sắp hết hạn trong @urgentWindowLabel">
                         @urgentWindowLabel: @Model.UrgentExpiringLineCount dòng
-                    </span>
+                    </a>
                 }
                 else
                 {
@@ -264,8 +258,8 @@
                         <span>@tasks.MyDraftDeliveryExportCount / @tasks.MyPendingDeliveryExportCount / @tasks.MyRejectedDeliveryExportCount</span>
                     </div>
                     <div class="dashboard-chart-label">
-                        <a class="card-link" asp-controller="StockTake" asp-action="Index">Kiểm kê nháp</a>
-                        <span>@tasks.ActiveDraftStockTakeCount phiếu</span>
+                        <a class="card-link" asp-controller="StockTake" asp-action="Index">Phiếu kiểm kê</a>
+                        <span>@tasks.MyDraftStockTakeCount / @tasks.MyPendingStockTakeCount / @tasks.MyRejectedStockTakeCount</span>
                     </div>
                 </div>
             }
@@ -388,9 +382,9 @@
             </a>
         </div>
         <div class="dashboard-card-summary">
-            <span class="dashboard-pill dashboard-pill-danger">Hết hàng: @Model.OutOfStockCount</span>
-            <span class="dashboard-pill dashboard-pill-warning">Sắp hết: @Model.LowStockOnlyCount</span>
-            <span class="dashboard-pill dashboard-pill-neutral">Tổng cảnh báo: @Model.TotalLowStockCount</span>
+            <a class="dashboard-pill dashboard-pill-danger" asp-controller="Inventory" asp-action="Index" asp-route-tab="low-stock-alerts" asp-route-lowStockLevel="out-of-stock">Hết hàng: @Model.OutOfStockCount</a>
+            <a class="dashboard-pill dashboard-pill-warning" asp-controller="Inventory" asp-action="Index" asp-route-tab="low-stock-alerts" asp-route-lowStockLevel="in-stock-low">Sắp hết: @Model.LowStockOnlyCount</a>
+            <a class="dashboard-pill dashboard-pill-neutral" asp-controller="Inventory" asp-action="Index" asp-route-tab="low-stock-alerts">Tổng cảnh báo: @Model.TotalLowStockCount</a>
         </div>
         <div class="table-responsive">
             <table class="data-table dashboard-table-compact">
@@ -431,11 +425,11 @@
                                 <td>
                                     @if (item.IsOutOfStock)
                                     {
-                                        <span class="dashboard-pill dashboard-pill-danger">Hết hàng</span>
+                                        <a class="dashboard-pill dashboard-pill-danger" asp-controller="Inventory" asp-action="Index" asp-route-tab="low-stock-alerts" asp-route-lowStockLevel="out-of-stock" aria-label="Lọc sản phẩm hết hàng">Hết hàng</a>
                                     }
                                     else
                                     {
-                                        <span class="dashboard-pill dashboard-pill-warning">Sắp hết</span>
+                                        <a class="dashboard-pill dashboard-pill-warning" asp-controller="Inventory" asp-action="Index" asp-route-tab="low-stock-alerts" asp-route-lowStockLevel="in-stock-low" aria-label="Lọc sản phẩm sắp hết">Sắp hết</a>
                                     }
                                 </td>
                             </tr>
@@ -456,18 +450,18 @@
                     <i class="fa-solid fa-calendar-xmark" style="margin-right:8px; color:#e11d48;" aria-hidden="true"></i>
                     Cảnh báo hạn sử dụng
                 </h2>
-                <p class="card-description">Ngưỡng cảnh báo hiện tại: ≤ @Model.WarningThresholdDays ngày · Chỉ xét dòng nhập đã duyệt của sản phẩm có quản lý HSD và còn tồn (&gt; 0).</p>
+                <p class="card-description">Phạm vi: hạn từ hôm nay đến 30 ngày tới · Chỉ xét dòng nhập đã duyệt của sản phẩm có quản lý HSD và còn tồn (&gt; 0).</p>
             </div>
-            <a class="card-link" asp-controller="Inventory" asp-action="Index" asp-fragment="expiry-alerts">
+            <a class="card-link" asp-controller="Inventory" asp-action="Index" asp-route-filter="next30" asp-route-tab="expiry-alerts" asp-fragment="expiry-alerts">
                 Xem tất cả <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
             </a>
         </div>
         <div class="dashboard-card-summary">
-            <span class="dashboard-pill dashboard-pill-danger">Đã quá HSD: @Model.ExpiredLineCount dòng</span>
-            <span class="dashboard-pill dashboard-pill-danger">Khẩn cấp (@urgentWindowLabel): @Model.UrgentExpiringLineCount dòng</span>
+            <a class="dashboard-pill dashboard-pill-danger" asp-controller="Inventory" asp-action="Index" asp-route-filter="expired" asp-route-tab="expiry-alerts" asp-fragment="expiry-alerts">Đã quá HSD: @Model.ExpiredLineCount dòng</a>
+            <a class="dashboard-pill dashboard-pill-danger" asp-controller="Inventory" asp-action="Index" asp-route-filter="next7" asp-route-tab="expiry-alerts" asp-fragment="expiry-alerts">Khẩn cấp (@urgentWindowLabel): @Model.UrgentExpiringLineCount dòng</a>
             @if (Model.WarningThresholdDays > Model.UrgentThresholdDays)
             {
-                <span class="dashboard-pill dashboard-pill-warning">Sắp hết hạn (@soonWindowLabel): @Model.SoonExpiringLineCount dòng</span>
+                <a class="dashboard-pill dashboard-pill-warning" asp-controller="Inventory" asp-action="Index" asp-route-filter="next8to30" asp-route-tab="expiry-alerts" asp-fragment="expiry-alerts">Sắp hết hạn (@soonWindowLabel): @Model.SoonExpiringLineCount dòng</a>
             }
         </div>
         <div class="table-responsive">
@@ -518,15 +512,15 @@
                                 <td>
                                     @if (alert.IsExpired)
                                     {
-                                        <span class="expiry-level-badge is-expired">Đã quá HSD</span>
+                                        <a class="expiry-level-badge is-expired dashboard-navigation-link" asp-controller="Inventory" asp-action="Index" asp-route-filter="expired" asp-route-tab="expiry-alerts" asp-fragment="expiry-alerts">Đã quá HSD</a>
                                     }
                                     else
                                     {
-                                        <span class="expiry-level-badge is-expiring">Sắp hết hạn</span>
+                                        <a class="expiry-level-badge is-expiring dashboard-navigation-link" asp-controller="Inventory" asp-action="Index" asp-route-filter="@(alert.Status == ExpiryAlertStatus.Soon ? "next8to30" : "next7")" asp-route-tab="expiry-alerts" asp-fragment="expiry-alerts">Sắp hết hạn</a>
                                     }
                                 </td>
                                 <td>
-                                    <span class="expiry-countdown @countdownClass" data-expiry-date="@item.ExpiryDate?.ToString("yyyy-MM-dd")">@label</span>
+                                    <a class="expiry-countdown @countdownClass dashboard-navigation-link" asp-controller="Inventory" asp-action="Index" asp-route-filter="@(alert.IsExpired ? "expired" : alert.Status == ExpiryAlertStatus.Soon ? "next8to30" : "next7")" asp-route-tab="expiry-alerts" asp-fragment="expiry-alerts" data-expiry-date="@item.ExpiryDate?.ToString("yyyy-MM-dd")">@label</a>
                                 </td>
                                 <td class="dashboard-numeric"><strong>@item.CurrentStock.ToString("N0")</strong></td>
                             </tr>

@@ -1,5 +1,6 @@
 using System.Text;
 using ClosedXML.Excel;
+using ClosedXML.Graphics;
 using QuestPDF.Drawing;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -56,6 +57,7 @@ public sealed class ExportFileBuilder
             titleRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#0F172A");
             titleRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
             titleRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+            titleRange.Style.Alignment.WrapText = true;
             ws.Row(row).Height = 26;
             row++;
 
@@ -68,6 +70,7 @@ public sealed class ExportFileBuilder
             subtitleRange.Style.Font.FontName = "Arial";
             subtitleRange.Style.Font.FontColor = XLColor.FromHtml("#334155");
             subtitleRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#F1F5F9");
+            subtitleRange.Style.Alignment.WrapText = true;
             ws.Row(row).Height = 20;
             row++;
 
@@ -137,6 +140,7 @@ public sealed class ExportFileBuilder
                 emptyRange.Style.Font.FontColor = XLColor.FromHtml("#64748B");
                 emptyRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
                 emptyRange.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+                emptyRange.Style.Alignment.WrapText = true;
                 ApplyThinBorder(emptyRange.Style);
                 ws.Row(row).Height = 22;
                 row++;
@@ -185,6 +189,7 @@ public sealed class ExportFileBuilder
                     cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#DBEAFE");
                     cell.Style.Alignment.Horizontal = ToExcelAlignment(col.Alignment);
                     cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+                    cell.Style.Alignment.WrapText = true;
                     ApplyThinBorder(cell.Style);
                     cell.Style.Border.TopBorder = XLBorderStyleValues.Medium;
                     cell.Style.Border.TopBorderColor = XLColor.FromHtml("#1E3A8A");
@@ -195,11 +200,41 @@ public sealed class ExportFileBuilder
                 ws.Row(row).Height = 22;
             }
 
-            // Deterministic column widths (no external font metric dependency)
-            for (var c = 0; c < sheetSpec.Columns.Count; c++)
+            // Keep columns compact, then allow wrapped rows to grow within those widths.
+            const double dpi = 96;
+            IXLGraphicEngine graphics = DefaultGraphicEngine.Instance.Value;
+            var digitWidth = graphics.GetMaxDigitWidth(workbook.Style.Font, dpi);
+            var columnWidths = new double[colCount];
+            for (var c = 0; c < colCount; c++)
             {
                 var width = Math.Clamp(maxLengths[c] + 5, 13, 44);
                 ws.Column(c + 1).Width = width;
+                columnWidths[c] = width * digitWidth;
+            }
+
+            var sheetWidth = columnWidths.Sum();
+            for (var r = 1; r < headerRowIndex - 1; r++)
+            {
+                var metadataRow = ws.Row(r);
+                metadataRow.Height = Math.Max(metadataRow.Height, WrappedExcelHeight(metadataRow.Cell(1), sheetWidth, graphics, dpi));
+            }
+
+            var lastRow = sheetSpec.TotalRow is null ? row - 1 : row;
+            for (var r = headerRowIndex; r <= lastRow; r++)
+            {
+                var tableRow = ws.Row(r);
+                var height = tableRow.Height;
+                if (sheetSpec.Rows.Count == 0 && r == headerRowIndex + 1)
+                {
+                    height = Math.Max(height, WrappedExcelHeight(tableRow.Cell(1), sheetWidth, graphics, dpi));
+                }
+                else
+                {
+                    for (var c = 0; c < sheetSpec.Columns.Count; c++)
+                        height = Math.Max(height, WrappedExcelHeight(tableRow.Cell(c + 1), columnWidths[c], graphics, dpi));
+                }
+                if (height > tableRow.Height)
+                    tableRow.Height = height;
             }
 
             ws.SheetView.FreezeRows(headerRowIndex);
@@ -210,6 +245,47 @@ public sealed class ExportFileBuilder
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
         return stream.ToArray();
+    }
+
+    private static double WrappedExcelHeight(IXLCell cell, double width, IXLGraphicEngine graphics, double dpi)
+    {
+        if (cell.DataType != XLDataType.Text)
+            return 0;
+
+        var font = cell.Style.Font;
+        // Leave space for cell padding and small width differences between Excel fonts.
+        var availableWidth = Math.Max(1, width * 0.95 - 5);
+        var lines = 0d;
+        foreach (var paragraph in cell.GetString().Split('\n'))
+        {
+            lines++;
+            var text = paragraph.TrimEnd('\r');
+            if (graphics.GetTextWidth(text, font, dpi) <= availableWidth)
+                continue;
+
+            var spaceWidth = graphics.GetTextWidth(" ", font, dpi);
+            var lineWidth = 0d;
+            foreach (var word in text.Split(' '))
+            {
+                var wordWidth = graphics.GetTextWidth(word, font, dpi);
+                if (lineWidth > 0)
+                {
+                    lineWidth += spaceWidth;
+                    if (lineWidth + wordWidth > availableWidth)
+                    {
+                        lines++;
+                        lineWidth = 0;
+                    }
+                }
+
+                // Excel wraps a long word even when there is no space to break at.
+                var extraLines = Math.Max(0, Math.Ceiling(wordWidth / availableWidth) - 1);
+                lines += extraLines;
+                lineWidth += wordWidth - extraLines * availableWidth;
+            }
+        }
+
+        return lines <= 1 ? 0 : Math.Min(409, lines * font.FontSize * 1.4 + 5);
     }
 
     public byte[] BuildPdf(ExportDocumentSpec spec)

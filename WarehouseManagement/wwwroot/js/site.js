@@ -1,11 +1,30 @@
 ﻿// Please see documentation at https://learn.microsoft.com/aspnet/core/client-side/bundling-and-minification
 // for details on configuring this project to bundle and minify static web assets.
 
+let sessionRedirectStarted = false;
+let sessionRedirectReason = null;
+
+function resolvePathBase() {
+    const raw = document.body?.dataset?.pathBase
+        || document.getElementById('notificationMenu')?.dataset?.base
+        || '';
+    return raw.replace(/\/+$/, '');
+}
+
 function handleSessionResponse(status, expiredReason) {
     if (status !== 401) return;
-    const loginUrl = new URL('/Auth/Login', window.location.origin);
-    if (expiredReason === 'idle') loginUrl.searchParams.set('reason', 'idle');
-    window.location.assign(loginUrl.href);
+    const normalizedReason = expiredReason === 'idle' || expiredReason === 'invalid' ? expiredReason : null;
+    if (sessionRedirectStarted && (sessionRedirectReason !== null || normalizedReason === null)) return;
+    const base = resolvePathBase();
+    const loginPath = `${base}/Auth/Login`;
+    if (window.location.pathname.replace(/\/+$/, '').toLowerCase() === loginPath.toLowerCase()) return;
+    sessionRedirectStarted = true;
+    sessionRedirectReason = normalizedReason;
+    const loginUrl = new URL(loginPath, window.location.origin);
+    if (normalizedReason) {
+        loginUrl.searchParams.set('reason', normalizedReason);
+    }
+    window.location.replace(loginUrl.href);
 }
 
 if (typeof window.fetch === 'function') {

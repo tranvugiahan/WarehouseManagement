@@ -32,6 +32,8 @@ public sealed record ExpiryAlertSummary(
     public int ExpiredAlertCount => Alerts.Count(item => item.IsExpired);
 
     public int ExpiringAlertCount => Alerts.Count(item => !item.IsExpired);
+
+    public int TotalAlertProductCount => Alerts.Select(item => item.Source.ProductId).Distinct().Count();
 }
 
 public interface IExpiryAlertStore
@@ -68,14 +70,21 @@ public sealed class ExpiryAlertService
 
     public async Task<InventoryPageViewModel> GetPageAsync(string? filter)
     {
-        var normalized = filter is "expired" or "expiring" or "urgent" or "soon" ? filter : "all";
-        var summary = await GetSummaryAsync();
+        var normalized = filter is "expired" or "expiring" or "urgent" or "soon" or "next30" or "next7" or "next8to30"
+            ? filter
+            : "all";
+        var summary = normalized is "next30" or "next7" or "next8to30"
+            ? await GetSummaryForWindowAsync(30, 7)
+            : await GetSummaryAsync();
         var alerts = summary.Alerts.Where(item => normalized switch
         {
             "expired" => item.IsExpired,
             "expiring" => !item.IsExpired,
             "urgent" => item.Status is ExpiryAlertStatus.Today or ExpiryAlertStatus.Urgent,
             "soon" => item.Status == ExpiryAlertStatus.Soon,
+            "next30" => !item.IsExpired,
+            "next7" => item.Status is ExpiryAlertStatus.Today or ExpiryAlertStatus.Urgent,
+            "next8to30" => item.Status == ExpiryAlertStatus.Soon,
             _ => true
         }).ToList();
 
@@ -86,6 +95,7 @@ public sealed class ExpiryAlertService
             UrgentThresholdDays = summary.UrgentThresholdDays,
             ExpiredProductCount = summary.ExpiredProductCount,
             ExpiringProductCount = summary.ExpiringProductCount,
+            ExpiryAlertProductCount = summary.TotalAlertProductCount,
             ExpiredAlertCount = summary.ExpiredAlertCount,
             ExpiringAlertCount = summary.ExpiringAlertCount,
             Alerts = alerts
@@ -97,7 +107,13 @@ public sealed class ExpiryAlertService
         var options = _getOptions() ?? new ExpiryAlertOptions();
         var warningThresholdDays = options.GetEffectiveWarningThresholdDays();
         var urgentThresholdDays = options.GetEffectiveUrgentThresholdDays();
+        return await GetSummaryForWindowAsync(warningThresholdDays, urgentThresholdDays);
+    }
 
+    public async Task<ExpiryAlertSummary> GetSummaryForWindowAsync(int warningThresholdDays, int urgentThresholdDays)
+    {
+        warningThresholdDays = Math.Max(0, warningThresholdDays);
+        urgentThresholdDays = Math.Clamp(urgentThresholdDays, 0, warningThresholdDays);
         var rows = await _store.GetAlertsAsync(warningThresholdDays);
         var alerts = rows
             .Where(row => row.CurrentStock > 0

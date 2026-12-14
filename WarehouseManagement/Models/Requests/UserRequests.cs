@@ -44,6 +44,15 @@ public sealed class UpdateUserRequest
     public string? NewPassword { get; set; }
 }
 
+public sealed class UpdateProfileRequest
+{
+    [Required, StringLength(100)]
+    public string FullName { get; set; } = string.Empty;
+
+    [Required, EmailAddress, StringLength(150)]
+    public string Email { get; set; } = string.Empty;
+}
+
 public sealed class ResetUserPasswordRequest
 {
     [Required, MinLength(6), StringLength(128), RegularExpression(@".*\S.*", ErrorMessage = "Mật khẩu không thể chỉ có khoảng trắng.")]

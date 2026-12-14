@@ -25,6 +25,9 @@ builder.Services.AddAuthentication("MvcCookie")
         options.LoginPath = "/Auth/Login";
         options.ExpireTimeSpan = LoginSessionService.Lifetime;
         options.SlidingExpiration = false;
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.IsEssential = true;
         options.EventsType = typeof(MvcCookieEvents);
     });
 builder.Services.AddAuthorization();
@@ -33,6 +36,7 @@ builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UserAccountService>();
 builder.Services.AddScoped<CategoryRepository>();
+builder.Services.AddScoped<ICategoryStore>(sp => sp.GetRequiredService<CategoryRepository>());
 builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped<IProductStore, ProductRepository>();
 builder.Services.AddScoped<ProductService>();
@@ -82,6 +86,7 @@ if (!app.Environment.IsDevelopment())
 app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
+app.UseSecurityResponseHeaders();
 app.UseAuthorization();
 app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
 app.Run();

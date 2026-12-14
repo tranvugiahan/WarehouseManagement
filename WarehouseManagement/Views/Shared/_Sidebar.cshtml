@@ -1,7 +1,5 @@
 ﻿@{
-    var userRole = (User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value
-                    ?? Context.Request.Cookies["UserRole"]
-                    ?? "EMPLOYEE").ToUpperInvariant();
+    var userRole = (User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? string.Empty).ToUpperInvariant();
     var isAdmin = userRole == "ADMIN";
     var isAdminOrManager = userRole == "ADMIN" || userRole == "MANAGER";
 }

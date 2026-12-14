@@ -14,7 +14,8 @@ public class InventoryController(ExpiryAlertService alerts, InventoryService inv
 
     public async Task<IActionResult> Index(
         string? filter = null,
-        [FromQuery] InventoryFilterRequest? inventoryFilter = null)
+        [FromQuery] InventoryFilterRequest? inventoryFilter = null,
+        string? lowStockLevel = null)
     {
         Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
         var expiryPage = await alerts.GetPageAsync(filter);
@@ -28,7 +29,8 @@ public class InventoryController(ExpiryAlertService alerts, InventoryService inv
             expiryPage,
             inventoryFilter,
             hasInvalidInventoryFilter,
-            canViewFinancialMetrics);
+            canViewFinancialMetrics,
+            lowStockLevel);
         return View(model);
     }
 
@@ -93,7 +95,8 @@ public class InventoryController(ExpiryAlertService alerts, InventoryService inv
         [FromServices] ExportService exports,
         string? format = null,
         string? filter = null,
-        [FromQuery] InventoryFilterRequest? inventoryFilter = null)
+        [FromQuery] InventoryFilterRequest? inventoryFilter = null,
+        string? lowStockLevel = null)
     {
         Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
         var hasInvalidInventoryFilter = HasFilterBindingError(
@@ -115,7 +118,8 @@ public class InventoryController(ExpiryAlertService alerts, InventoryService inv
                 expiryPage,
                 inventoryFilter,
                 hasInvalidInventoryFilter,
-                canViewFinancialMetrics);
+                canViewFinancialMetrics,
+                lowStockLevel);
             model.InventoryFilterError = result.ErrorMessage ?? InventoryService.InvalidFilterMessage;
             return View("Index", model);
         }

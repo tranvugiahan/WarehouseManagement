@@ -3,7 +3,6 @@
     ViewData["Title"] = "Quản lý Phiếu nhập kho";
     var canExportReport = User.IsInRole("ADMIN") || User.IsInRole("MANAGER");
     var canManageOrders = canExportReport;
-    var canReopenOrders = canManageOrders || User.IsInRole("EMPLOYEE");
     var hasInvalidDateRange = Model.Filter.FromDate.HasValue && Model.Filter.ToDate.HasValue && Model.Filter.FromDate.Value > Model.Filter.ToDate.Value;
     Dictionary<string, string?> BuildImportExportRoute(string format)
     {
@@ -146,9 +145,17 @@
                 @foreach (var order in Model.Orders)
                 {
                     var status = order.Status.ToUpperInvariant();
-                    var lineCount = order.LineCount ?? 0;
                     var draftInfo = Model.GetDraftInfo(order.Id);
-                    var canDelete = draftInfo?.CanDelete ?? false;
+                    var canModify = draftInfo?.CanModify == true;
+                    var draft = status == "DRAFT" && draftInfo?.Status == "DRAFT" ? draftInfo : null;
+                    var draftVersion = canModify ? draft?.Version : null;
+                    var canDelete = draft?.CanDelete == true;
+                    var lineCount = draft?.Details.Count ?? order.LineCount ?? 0;
+                    var totalQuantity = draft?.Details.Sum(line => (long)line.Quantity) ?? order.TotalQuantity;
+                    var totalAmount = draft?.Details.Sum(line => line.Quantity * line.UnitPrice) ?? order.TotalAmount;
+                    var orderDate = draft?.ImportDate ?? order.ImportDate;
+                    var supplierName = draft?.SupplierName ?? order.SupplierName;
+                    var supplierId = draft?.SupplierId ?? order.SupplierId;
                     var hasSubmissionHistory = draftInfo?.HasSubmissionHistory ?? false;
                     var (statusClass, statusText) = status switch
                     {
@@ -163,11 +170,12 @@
                         data-id="@order.Id"
                         data-code="@order.Code"
                         data-status="@status.ToLowerInvariant()"
-                        data-supplier="@order.SupplierName"
-                        data-supplier-id="@order.SupplierId"
-                        data-import-date="@order.ImportDate.ToString("yyyy-MM-dd")"
+                        data-supplier="@supplierName"
+                        data-supplier-id="@supplierId"
+                        data-import-date="@orderDate.ToString("yyyy-MM-dd")"
                         data-line-count="@lineCount"
                         data-can-delete="@(canDelete ? "true" : "false")"
+                        data-draft-version="@draftVersion"
                         data-has-submission-history="@(hasSubmissionHistory ? "true" : "false")"
                         data-rejection-reason="@(draftInfo?.RejectionReason ?? string.Empty)">
                         <td class="font-mono">
@@ -183,26 +191,27 @@
                                 <strong>@order.Code</strong>
                             </button>
                         </td>
-                        <td class="font-medium">@order.SupplierName</td>
-                        <td style="color:#64748b;">@order.ImportDate.ToString("dd/MM/yyyy")</td>
+                        <td class="font-medium">@supplierName</td>
+                        <td style="color:#64748b;">@orderDate.ToString("dd/MM/yyyy")</td>
                         <td>@lineCount dòng</td>
-                        <td><strong>@order.TotalQuantity.ToString("N0")</strong></td>
-                        <td><strong>@order.TotalAmount.ToString("N0") ₫</strong></td>
+                        <td><strong>@totalQuantity.ToString("N0")</strong></td>
+                        <td><strong>@totalAmount.ToString("N0") ₫</strong></td>
                         <td>
                             <span class="status-badge @statusClass" title="@(status == "REJECTED" && !string.IsNullOrWhiteSpace(draftInfo?.RejectionReason) ? $"Lý do từ chối: {draftInfo.RejectionReason}" : null)">@statusText</span>
                         </td>
                         <td class="col-actions">
                             <div class="row-actions">
-                                @if (status == "DRAFT")
+                                @if (status == "DRAFT" && canModify)
                                 {
-                                    @if (lineCount == 0)
+                                    @if (lineCount == 0 || draft?.CanSubmit != true)
                                     {
                                         <button type="button" class="btn-row-action is-primary" title="Sửa phiếu nháp" aria-label="Sửa phiếu nháp @order.Code" onclick="openEditDraftModalById(@order.Id, true)">Sửa nháp</button>
                                     }
                                     else
                                     {
-                                        <form asp-controller="ImportOrder" asp-action="Submit" asp-route-id="@order.Id" method="post" class="inline-action-form" onsubmit="return confirmSubmitOrder('@order.Code', @lineCount)">
+                                        <form asp-controller="ImportOrder" asp-action="Submit" asp-route-id="@order.Id" method="post" class="inline-action-form" data-code="@order.Code" data-line-count="@lineCount" onsubmit="return confirmSubmitOrder(this.dataset.code, Number(this.dataset.lineCount))">
                                             @Html.AntiForgeryToken()
+                                            <input type="hidden" name="Version" value="@draftVersion" />
                                             <button type="submit" class="btn-row-action is-success" title="Gửi duyệt" aria-label="Gửi duyệt @order.Code">Gửi duyệt</button>
                                         </form>
                                     }
@@ -214,7 +223,7 @@
                                         <button type="submit" class="btn-row-action is-success approve" title="Duyệt phiếu nhập" aria-label="Duyệt phiếu @order.Code">Duyệt</button>
                                     </form>
                                 }
-                                else if (status == "REJECTED" && canReopenOrders)
+                                else if (status == "REJECTED" && canModify)
                                 {
                                     <form asp-controller="ImportOrder" asp-action="Reopen" asp-route-id="@order.Id" method="post" class="inline-action-form" data-code="@order.Code" onsubmit="return confirmReopenOrder(this.dataset.code)">
                                         @Html.AntiForgeryToken()
@@ -240,7 +249,7 @@
                                         <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
                                     </button>
                                     <div class="row-action-menu" role="menu" hidden>
-                                        @if (status == "DRAFT" || (status == "PENDING" && canManageOrders) || (status == "REJECTED" && canReopenOrders))
+                                        @if ((status == "DRAFT" && canModify) || (status == "PENDING" && canManageOrders) || (status == "REJECTED" && canModify))
                                         {
                                             <button type="button"
                                                     role="menuitem"
@@ -256,23 +265,11 @@
                                             </button>
                                             <div class="row-action-divider" role="separator"></div>
                                         }
-                                        @if (status == "DRAFT")
+                                        @if (status == "DRAFT" && canModify)
                                         {
-                                            @if (lineCount == 0)
-                                            {
-                                                <form asp-controller="ImportOrder" asp-action="Submit" asp-route-id="@order.Id" method="post" class="row-action-form" onsubmit="return confirmSubmitOrder('@order.Code', @lineCount)">
-                                                    @Html.AntiForgeryToken()
-                                                    <button type="submit" role="menuitem" class="row-action-item is-success" aria-label="Gửi duyệt @order.Code">
-                                                        <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Gửi duyệt
-                                                    </button>
-                                                </form>
-                                            }
-                                            else
-                                            {
-                                                <button type="button" role="menuitem" class="row-action-item edit" onclick="openEditDraftModalById(@order.Id, true)">
-                                                    <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Sửa phiếu nháp
-                                                </button>
-                                            }
+                                            <button type="button" role="menuitem" class="row-action-item edit" onclick="openEditDraftModalById(@order.Id, true)">
+                                                <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Sửa phiếu nháp
+                                            </button>
                                             @if (canDelete)
                                             {
                                                 <button type="button" role="menuitem" class="row-action-item is-danger delete" onclick="openDeleteImportDraftModal(this)">
@@ -294,7 +291,7 @@
                                                 <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Lịch sử trạng thái
                                             </a>
                                         }
-                                        else if (status == "REJECTED" && canReopenOrders)
+                                        else if (status == "REJECTED" && canModify)
                                         {
                                             <a asp-controller="ImportOrder" asp-action="StatusHistory" asp-route-id="@order.Id" role="menuitem" class="row-action-item" aria-label="Lịch sử trạng thái @order.Code">
                                                 <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Lịch sử trạng thái
@@ -316,7 +313,7 @@
                                                 <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Lịch sử trạng thái
                                             </a>
                                         }
-                                        <form asp-controller="ImportOrder" asp-action="Copy" asp-route-id="@order.Id" method="post" class="row-action-form" onsubmit="return confirm('Sao chép phiếu @order.Code thành phiếu Nháp mới?')">
+                                        <form asp-controller="ImportOrder" asp-action="Copy" asp-route-id="@order.Id" method="post" class="row-action-form" data-code="@order.Code" onsubmit="return confirm('Sao chép phiếu ' + this.dataset.code + ' thành phiếu Nháp mới?')">
                                             @Html.AntiForgeryToken()
                                             <button type="submit" role="menuitem" class="row-action-item" aria-label="Sao chép @order.Code">
                                                 <i class="fa-regular fa-copy" aria-hidden="true"></i> Sao chép thành Nháp
@@ -555,6 +552,7 @@
         <form id="deleteImportDraftForm" method="post" asp-controller="ImportOrder" asp-action="Delete">
             @Html.AntiForgeryToken()
             <input type="hidden" id="deleteImportId" name="id" value="" />
+            <input type="hidden" name="Version" value="" />
             <div class="modal-body">
                 <p>Bạn có chắc chắn muốn xóa phiếu nhập nháp <strong id="deleteImportCodeLabel"></strong> không? Thao tác này không thể hoàn tác.</p>
             </div>

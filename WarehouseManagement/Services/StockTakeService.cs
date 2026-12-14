@@ -12,6 +12,11 @@ public enum RejectStockTakeResult { Rejected, Forbidden, NotFound, NotPending, I
 public enum ReopenStockTakeResult { Reopened, Forbidden, NotFound, NotRejected }
 public enum DeleteStockTakeResult { Deleted, Forbidden, NotFound, NotDraft }
 
+public readonly record struct StockTakeActor(int UserId, bool CanManageOthers)
+{
+    public bool CanManage(int createdBy) => CanManageOthers || UserId == createdBy;
+}
+
 public interface IStockTakeStore
 {
     Task<List<StockTakeListItemViewModel>> GetListAsync(StockTakeFilterRequest filter);
@@ -24,11 +29,11 @@ public interface IStockTakeStore
     Task<DateTime?> GetApprovedAtAsync(int stockTakeId);
     Task<List<StockTakeAdjustmentMovementViewModel>> GetAdjustmentMovementsAsync(int stockTakeId);
     Task<StockTake?> CreateAsync(int? categoryId, int userId, IReadOnlyDictionary<int, int?>? actualQuantities = null);
-    Task<UpdateStockTakeResult> UpdateActualQuantitiesAsync(int stockTakeId, IReadOnlyDictionary<int, int?> actualQuantities, int userId);
-    Task<SubmitStockTakeResult> SubmitAsync(int stockTakeId, int userId);
+    Task<UpdateStockTakeResult> UpdateActualQuantitiesAsync(int stockTakeId, IReadOnlyDictionary<int, int?> actualQuantities, StockTakeActor actor);
+    Task<SubmitStockTakeResult> SubmitAsync(int stockTakeId, StockTakeActor actor);
     Task<ApproveStockTakeResult> ApproveAsync(int stockTakeId, int userId);
     Task<RejectStockTakeResult> RejectAsync(int stockTakeId, int userId, string reason);
-    Task<ReopenStockTakeResult> ReopenAsync(int stockTakeId, int userId);
+    Task<ReopenStockTakeResult> ReopenAsync(int stockTakeId, StockTakeActor actor);
     Task<DeleteStockTakeResult> DeleteDraftAsync(int stockTakeId, int userId);
 }
 
@@ -86,7 +91,7 @@ public sealed class StockTakeService(IStockTakeStore store)
             ? await store.GetListAsync(normalizedFilter)
             : [];
         foreach (var take in takes)
-            take.CanDelete = CanDelete(user, take.CreatedBy, take.Status);
+            take.CanManage = CanManage(user, take.CreatedBy);
         var statusCounts = string.IsNullOrWhiteSpace(filterError)
             ? await store.GetStatusCountsAsync(normalizedFilter)
             : new StockTakeStatusCounts();
@@ -198,7 +203,7 @@ public sealed class StockTakeService(IStockTakeStore store)
             StatusHistory = statusHistory,
             AdjustmentMovements = adjustmentMovements,
             CanApprove = CanApprove(user),
-            CanDelete = CanDelete(user, selected.CreatedBy, selected.Status),
+            CanManage = CanManage(user, selected.CreatedBy),
             FeedbackSuccess = feedbackSuccess,
             FeedbackError = feedbackError
         };
@@ -242,7 +247,7 @@ public sealed class StockTakeService(IStockTakeStore store)
         if (quantities.Values.Any(v => v is < 0))
             return UpdateStockTakeResult.InvalidQuantity;
 
-        return await store.UpdateActualQuantitiesAsync(request.StockTakeId, quantities, userId);
+        return await store.UpdateActualQuantitiesAsync(request.StockTakeId, quantities, new StockTakeActor(userId, CanApprove(user)));
     }
 
     public Task<SubmitStockTakeResult> SubmitAsync(int id, ClaimsPrincipal user)
@@ -253,7 +258,7 @@ public sealed class StockTakeService(IStockTakeStore store)
         if (id <= 0)
             return Task.FromResult(SubmitStockTakeResult.NotFound);
 
-        return store.SubmitAsync(id, userId);
+        return store.SubmitAsync(id, new StockTakeActor(userId, CanApprove(user)));
     }
 
     public Task<ApproveStockTakeResult> ApproveAsync(int id, ClaimsPrincipal user)
@@ -290,7 +295,7 @@ public sealed class StockTakeService(IStockTakeStore store)
         if (id <= 0)
             return Task.FromResult(ReopenStockTakeResult.NotFound);
 
-        return store.ReopenAsync(id, userId);
+        return store.ReopenAsync(id, new StockTakeActor(userId, CanApprove(user)));
     }
 
     public Task<DeleteStockTakeResult> DeleteDraftAsync(int id, ClaimsPrincipal user)
@@ -302,10 +307,8 @@ public sealed class StockTakeService(IStockTakeStore store)
         return store.DeleteDraftAsync(id, userId);
     }
 
-    public static bool CanDelete(ClaimsPrincipal user, int createdBy, string? status) =>
-        string.Equals(status, OrderStatus.Draft, StringComparison.OrdinalIgnoreCase) &&
-        (user.IsInRole("ADMIN") || user.IsInRole("MANAGER") ||
-         int.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) && userId == createdBy);
+    private static bool CanManage(ClaimsPrincipal user, int createdBy) =>
+        TryGetUser(user, out var userId) && new StockTakeActor(userId, CanApprove(user)).CanManage(createdBy);
 
     private static StockTakeSummaryMetrics BuildSummary(IReadOnlyList<StockTakeLineViewModel> lines)
     {

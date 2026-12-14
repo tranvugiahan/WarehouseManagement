@@ -936,6 +936,10 @@ body {
   font-weight: 500;
   border: 1px solid transparent;
 }
+.low-stock-summary-pill[href] { text-decoration: none; }
+.low-stock-summary-pill[href]:hover,
+.low-stock-summary-pill[href]:focus-visible { text-decoration: underline; text-underline-offset: 2px; }
+.low-stock-summary-pill[href]:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
 .low-stock-summary-pill.is-total { background-color: #f1f5f9; color: #334155; border-color: #cbd5e1; }
 .low-stock-summary-pill.is-out-of-stock { background-color: #fef2f2; color: #b91c1c; border-color: #fecaca; }
 .low-stock-summary-pill.is-below-minimum { background-color: #fff7ed; color: #c2410c; border-color: #fed7aa; }

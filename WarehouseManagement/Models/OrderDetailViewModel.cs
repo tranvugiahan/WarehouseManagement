@@ -37,6 +37,9 @@ public sealed class OrderDetailViewModel
     public string? CancelReason { get; set; }
     public bool HasSubmissionHistory { get; set; }
     public bool CanManage { get; set; }
+    public bool CanModify { get; set; }
+    public bool CanSubmit { get; set; }
+    public string? DraftVersion { get; set; }
     public bool CanDelete { get; set; }
     public bool CanReopen { get; set; }
     public bool CanCopy { get; set; }

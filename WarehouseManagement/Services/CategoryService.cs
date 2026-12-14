@@ -1,7 +1,17 @@
-using WarehouseManagement.AppData.Repositories;
 using WarehouseManagement.Models;
 
 namespace WarehouseManagement.Services;
+
+public interface ICategoryStore
+{
+    Task<List<Category>> GetAllAsync();
+    Task<Category?> GetByIdAsync(int id);
+    Task<Category?> GetForUpdateAsync(int id);
+    Task<bool> NameExistsAsync(string name, int? exceptId = null);
+    Task<bool> TryCreateAsync(Category category);
+    Task<bool> TrySaveChangesAsync();
+    Task SaveChangesAsync();
+}
 
 public enum CategoryWriteResult
 {
@@ -12,9 +22,9 @@ public enum CategoryWriteResult
 
 public class CategoryService
 {
-    private readonly CategoryRepository _repository;
+    private readonly ICategoryStore _repository;
 
-    public CategoryService(CategoryRepository repository)
+    public CategoryService(ICategoryStore repository)
     {
         _repository = repository;
     }

@@ -286,7 +286,7 @@
         </div>
 
         <div class="od-detail-footer-actions">
-            @if (isDraft)
+            @if (isDraft && Model.CanModify)
             {
                 <button type="button"
                         class="btn btn-secondary"
@@ -309,13 +309,14 @@
                     <button type="button"
                             class="btn btn-danger-outline"
                             data-detail-action="delete-draft"
+                            data-draft-version="@Model.DraftVersion"
                             data-order-id="@Model.Id"
                             data-order-code="@Model.Code"
                             data-order-kind="@Model.OrderKind">
                         <i class="fa-solid fa-trash-can" aria-hidden="true"></i> Xóa phiếu nháp
                     </button>
                 }
-                @if (Model.LineCount > 0)
+                @if (Model.LineCount > 0 && Model.CanSubmit)
                 {
                     <form asp-controller="@Model.ControllerName"
                           asp-action="Submit"
@@ -326,6 +327,7 @@
                           data-line-count="@Model.LineCount"
                           onsubmit="return confirmSubmitOrder(this.dataset.code, Number(this.dataset.lineCount))">
                         @Html.AntiForgeryToken()
+                        <input type="hidden" name="Version" value="@Model.DraftVersion" />
                         <button type="submit" class="btn btn-success">
                             <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Gửi duyệt
                         </button>
@@ -398,7 +400,7 @@
                     </form>
                 }
             }
-            else if (Model.CanCopy)
+            else if (!isDraft && Model.CanCopy)
             {
                 <form asp-controller="@Model.ControllerName"
                       asp-action="Copy"

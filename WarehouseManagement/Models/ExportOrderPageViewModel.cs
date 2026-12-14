@@ -10,11 +10,13 @@ public sealed class ExportOrderDraftDetailItem
     public string ProductName { get; set; } = string.Empty;
     public int Quantity { get; set; }
     public decimal UnitPrice { get; set; }
+    public int? AvailableStock { get; set; }
 }
 
 public sealed class ExportOrderDraftInfo
 {
     public int OrderId { get; set; }
+    public int CreatedBy { get; set; }
     public string Code { get; set; } = string.Empty;
     public string Type { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
@@ -22,8 +24,11 @@ public sealed class ExportOrderDraftInfo
     public string? Destination { get; set; }
     public string? Reason { get; set; }
     public string? RejectionReason { get; set; }
-    public bool CanEdit { get; set; }
+    public bool CanModify { get; set; }
+    public bool CanSubmit { get; set; }
     public bool HasSubmissionHistory { get; set; }
+    internal long LastStatusHistoryId { get; set; }
+    public string Version => OrderDraftVersion.ForExport(this);
     public bool CanDelete { get; set; }
     public List<ExportOrderDraftDetailItem> Details { get; set; } = [];
 }

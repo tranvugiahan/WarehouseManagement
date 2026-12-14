@@ -3,13 +3,45 @@ let currentProductPage = 1;
 function openModal(id) { document.getElementById(id).classList.add('show'); }
 function closeModal(id) { document.getElementById(id).classList.remove('show'); }
 function openCreateProductModal() { openModal('createProductModal'); }
-function validateProductField(id) { document.getElementById(id).reportValidity(); }
+function updateProductLengthValidity(input) {
+    const maxLength = Number(input.dataset.valLengthMax);
+    if (maxLength > 0) {
+        // Use the same Unicode whitespace as .NET Trim and count UTF-16 units.
+        const value = input.value.replace(/^\p{White_Space}+|(?<!\p{White_Space})\p{White_Space}+$/gu, '');
+        input.setCustomValidity(value.length > maxLength ? input.dataset.valLength : '');
+    }
+}
+function validateProductField(id) {
+    const input = document.getElementById(id);
+    updateProductLengthValidity(input);
+    input.reportValidity();
+}
+function syncInactiveOption(selectId, value, label) {
+    const select = document.getElementById(selectId);
+    if (!select) return;
+    select.querySelectorAll('option[data-inactive-current="true"]').forEach(opt => opt.remove());
+    if (!value) return;
+    const exists = Array.from(select.options).some(opt => opt.value === String(value));
+    if (!exists) {
+        const option = document.createElement('option');
+        option.value = String(value);
+        option.dataset.inactiveCurrent = 'true';
+        option.textContent = (label || ('#' + value)) + ' (Ngừng sử dụng)';
+        select.appendChild(option);
+    }
+}
 function openEditProductModal(button) {
     const data = button.closest('tr').dataset;
     document.getElementById('editProductId').value = data.id;
+    syncInactiveOption('editCategoryId', data.category, data.categoryName);
+    syncInactiveOption('editUnitId', data.unit, data.unitName);
     const fields = { Sku: 'sku', Barcode: 'barcode', Name: 'name', CategoryId: 'category',
         UnitId: 'unit', CostPrice: 'cost', ExportPrice: 'export', MinimumStock: 'minStock' };
-    Object.entries(fields).forEach(([field, key]) => document.getElementById('edit' + field).value = data[key] || '');
+    Object.entries(fields).forEach(([field, key]) => {
+        const input = document.getElementById('edit' + field);
+        input.value = data[key] || '';
+        updateProductLengthValidity(input);
+    });
     document.getElementById('editHasExpiry').checked = data.hasExpiry === 'true';
     openModal('editProductModal');
 }
@@ -103,5 +135,11 @@ function renderProductPagination(totalPages, totalItems) {
 }
 
 renderProductTable();
+document.querySelectorAll('#createProductForm [data-val-length-max], #editProductForm [data-val-length-max]')
+    .forEach(input => {
+        // Razor also emits maxlength, which can truncate pasted text before validation.
+        input.removeAttribute('maxlength');
+        updateProductLengthValidity(input);
+    });
 const productModal = document.getElementById('productTableBody')?.dataset.openModal;
 if (productModal) openModal(productModal);

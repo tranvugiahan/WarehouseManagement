@@ -136,6 +136,80 @@ function openDeactivateCategoryModal(button) {
     openModal('deactivateCategoryModal');
 }
 
+function isUnitNameDuplicate(name, excludeId) {
+    const normalized = name.trim().toLowerCase();
+    return Array.from(document.querySelectorAll('#unitTableBody tr.unit-row')).some(row => {
+        if (excludeId && row.dataset.id === String(excludeId)) return false;
+        return row.dataset.name.trim().toLowerCase() === normalized;
+    });
+}
+
+function validateUnitNameInput(id, excludeId) {
+    const value = document.getElementById(id).value.trim();
+    let message = '';
+    if (!value) {
+        message = 'Tên đơn vị tính không được để trống.';
+    } else if (value.length > 50) {
+        message = 'Tên đơn vị tính tối đa 50 ký tự.';
+    } else if (isUnitNameDuplicate(value, excludeId)) {
+        message = 'Tên đơn vị tính đã tồn tại.';
+    }
+    setFieldError(id, message);
+    return !message;
+}
+
+function validateCreateUnitName() {
+    return validateUnitNameInput('createUnitName', null);
+}
+
+function validateCreateUnitStatus() {
+    return validateCategoryStatusSelect('createUnitStatus');
+}
+
+function validateCreateUnitForm() {
+    const validName = validateCreateUnitName();
+    const validStatus = validateCreateUnitStatus();
+    return validName && validStatus;
+}
+
+function validateEditUnitField(id) {
+    if (id === 'editUnitName') {
+        const excludeId = document.getElementById('editUnitId').value || null;
+        return validateUnitNameInput('editUnitName', excludeId);
+    }
+    if (id === 'editUnitStatus') {
+        return validateCategoryStatusSelect('editUnitStatus');
+    }
+    return true;
+}
+
+function validateEditUnitForm() {
+    const validName = validateEditUnitField('editUnitName');
+    const validStatus = validateEditUnitField('editUnitStatus');
+    return validName && validStatus;
+}
+
+function openCreateUnitModal() {
+    document.getElementById('createUnitForm').reset();
+    document.getElementById('createUnitName').value = '';
+    document.getElementById('createUnitStatus').value = 'ACTIVE';
+    clearFormValidation(['createUnitName', 'createUnitStatus']);
+    clearModalSummaryError('createUnitForm');
+    openModal('createUnitModal');
+    document.getElementById('createUnitName').focus();
+}
+
+function openEditUnitModal(button) {
+    const row = button.closest('tr');
+    clearFormValidation(['editUnitName', 'editUnitStatus']);
+    clearModalSummaryError('editUnitForm');
+    document.getElementById('editUnitId').value = row.dataset.id;
+    document.getElementById('editUnitName').value = row.dataset.name;
+    document.getElementById('editUnitStatus').value = row.dataset.status;
+    openModal('editUnitModal');
+    document.getElementById('editUnitName').focus();
+}
+
 function onCategoryFilterChange() {
     currentCategoryPage = 1;
     renderCategoryTable();
@@ -217,6 +291,9 @@ function renderCategoryPagination(totalPages, totalItems) {
 
 document.addEventListener('DOMContentLoaded', () => {
     renderCategoryTable();
-    const activeModal = document.getElementById('categoryTableBody')?.dataset.openModal;
+    const tableBody = document.getElementById('categoryTableBody');
+    const activeTab = tableBody?.dataset.activeTab;
+    if (activeTab === 'units') switchTab('units');
+    const activeModal = tableBody?.dataset.openModal;
     if (activeModal) openModal(activeModal);
 });

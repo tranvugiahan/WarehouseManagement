@@ -3,7 +3,7 @@
 @{
     var selected = Model.StockTake;
     var selectedStatus = selected.Status?.ToUpperInvariant() ?? string.Empty;
-    var canEdit = selectedStatus == OrderStatus.Draft;
+    var canEdit = Model.CanManage && selectedStatus == OrderStatus.Draft;
     var isPending = selectedStatus == OrderStatus.Pending;
     var isApproved = selectedStatus == OrderStatus.Approved;
     var isRejected = selectedStatus == OrderStatus.Rejected;
@@ -220,72 +220,85 @@
         </div>
 
         <div class="st-modal-panel" data-st-panel="lines">
-            <form asp-action="Update" method="post" id="stockTakeUpdateForm">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="StockTakeId" value="@selected.Id" />
-                <div class="table-responsive st-detail-table-wrap">
-                    <table class="data-table is-compact st-detail-table">
-                        <thead>
-                            <tr>
-                                <th>SKU</th>
-                                <th>Sản phẩm</th>
-                                <th class="col-num">Tồn hệ thống</th>
-                                <th class="col-num">Tồn thực tế</th>
-                                <th class="col-num">Chênh lệch</th>
-                                <th>Ghi chú</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var line in Model.Lines)
-                            {
-                                var diffText = line.Difference.HasValue
-                                    ? FormatSignedDiff(line.Difference.Value)
-                                    : "—";
-                                var hasDiscrepancy = line.Difference.HasValue && line.Difference.Value != 0;
-                                <tr data-product-id="@line.ProductId" class="@(hasDiscrepancy ? "st-row-discrepancy" : null)">
-                                    <td class="font-mono col-nowrap">@line.Sku</td>
-                                    <td>
-                                        <div class="st-product-cell">
-                                            <span class="font-medium">@line.ProductName</span>
-                                            @if (!string.IsNullOrWhiteSpace(line.CategoryName))
-                                            {
-                                                <span class="st-cell-sub">@line.CategoryName</span>
-                                            }
-                                        </div>
-                                    </td>
-                                    <td class="col-num" data-system-qty="@line.SystemQuantity">@line.SystemQuantity</td>
-                                    <td class="col-num">
-                                        @if (canEdit)
-                                        {
-                                            <input class="form-input st-qty-input"
-                                                   type="number"
-                                                   min="0"
-                                                   step="1"
-                                                   data-actual-input="true"
-                                                   name="ActualQuantities[@line.ProductId]"
-                                                   value="@line.ActualQuantity"
-                                                   placeholder="—"
-                                                   aria-label="Số thực tế cho @line.ProductName" />
-                                        }
-                                        else
-                                        {
-                                            <strong data-actual-value="@(line.ActualQuantity?.ToString() ?? "")">
-                                                @(line.ActualQuantity.HasValue ? line.ActualQuantity.Value.ToString() : "—")
-                                            </strong>
-                                        }
-                                    </td>
-                                    <td class="col-num @DiffCssClass(line.Difference)" data-difference="@(line.Difference?.ToString() ?? "")">
-                                        @diffText
-                                    </td>
-                                    <td class="col-nowrap st-line-note @DiffCssClass(line.Difference)" data-line-note>
-                                        @LineNoteText(line.Difference)
-                                    </td>
+            @{
+                void RenderLines()
+                {
+                    <div class="table-responsive st-detail-table-wrap">
+                        <table class="data-table is-compact st-detail-table">
+                            <thead>
+                                <tr>
+                                    <th>SKU</th>
+                                    <th>Sản phẩm</th>
+                                    <th class="col-num">Tồn hệ thống</th>
+                                    <th class="col-num">Tồn thực tế</th>
+                                    <th class="col-num">Chênh lệch</th>
+                                    <th>Ghi chú</th>
                                 </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            </form>
+                            </thead>
+                            <tbody>
+                                @foreach (var line in Model.Lines)
+                                {
+                                    var diffText = line.Difference.HasValue
+                                        ? FormatSignedDiff(line.Difference.Value)
+                                        : "—";
+                                    var hasDiscrepancy = line.Difference.HasValue && line.Difference.Value != 0;
+                                    <tr data-product-id="@line.ProductId" class="@(hasDiscrepancy ? "st-row-discrepancy" : null)">
+                                        <td class="font-mono col-nowrap">@line.Sku</td>
+                                        <td>
+                                            <div class="st-product-cell">
+                                                <span class="font-medium">@line.ProductName</span>
+                                                @if (!string.IsNullOrWhiteSpace(line.CategoryName))
+                                                {
+                                                    <span class="st-cell-sub">@line.CategoryName</span>
+                                                }
+                                            </div>
+                                        </td>
+                                        <td class="col-num" data-system-qty="@line.SystemQuantity">@line.SystemQuantity</td>
+                                        <td class="col-num">
+                                            @if (canEdit)
+                                            {
+                                                <input class="form-input st-qty-input"
+                                                       type="number"
+                                                       min="0"
+                                                       step="1"
+                                                       data-actual-input="true"
+                                                       name="ActualQuantities[@line.ProductId]"
+                                                       value="@line.ActualQuantity"
+                                                       placeholder="—"
+                                                       aria-label="Số thực tế cho @line.ProductName" />
+                                            }
+                                            else
+                                            {
+                                                <strong data-actual-value="@(line.ActualQuantity?.ToString() ?? "")">
+                                                    @(line.ActualQuantity.HasValue ? line.ActualQuantity.Value.ToString() : "—")
+                                                </strong>
+                                            }
+                                        </td>
+                                        <td class="col-num @DiffCssClass(line.Difference)" data-difference="@(line.Difference?.ToString() ?? "")">
+                                            @diffText
+                                        </td>
+                                        <td class="col-nowrap st-line-note @DiffCssClass(line.Difference)" data-line-note>
+                                            @LineNoteText(line.Difference)
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
+            @if (canEdit)
+            {
+                <form asp-action="Update" method="post" id="stockTakeUpdateForm">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="StockTakeId" value="@selected.Id" />
+                    @{ RenderLines(); }
+                </form>
+            }
+            else
+            {
+                RenderLines();
+            }
         </div>
 
         @if (isApproved)
@@ -411,11 +424,11 @@
             {
                 <span>Đang chờ Admin / Quản lý kho phê duyệt.</span>
             }
-            else if (isRejected)
+            else if (isRejected && Model.CanManage)
             {
                 <span>Mở lại về Nháp để nhập lại số thực tế và gửi duyệt lại.</span>
             }
-            else
+            else if (isApproved)
             {
                 <span>Phiếu đã chốt ở trạng thái Đã duyệt (chỉ xem).</span>
             }
@@ -440,15 +453,12 @@
                         <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Gửi duyệt
                     </button>
                 </form>
-                @if (Model.CanDelete)
-                {
-                    <form asp-action="Delete" asp-route-id="@selected.Id" method="post" id="stockTakeDeleteForm" class="st-inline-footer-form" onsubmit="return confirm('Bạn có chắc chắn muốn xóa phiếu kiểm kê Nháp @selected.Code không? Thao tác này không thể hoàn tác.');">
-                        @Html.AntiForgeryToken()
-                        <button type="submit" class="btn btn-danger" id="deleteStockTakeBtn">
-                            <i class="fa-solid fa-trash-can" aria-hidden="true"></i> Xóa phiếu nháp
-                        </button>
-                    </form>
-                }
+                <form asp-action="Delete" asp-route-id="@selected.Id" method="post" id="stockTakeDeleteForm" class="st-inline-footer-form" onsubmit="return confirm('Bạn có chắc chắn muốn xóa phiếu kiểm kê Nháp @selected.Code không? Thao tác này không thể hoàn tác.');">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-danger" id="deleteStockTakeBtn">
+                        <i class="fa-solid fa-trash-can" aria-hidden="true"></i> Xóa phiếu nháp
+                    </button>
+                </form>
             }
             else if (canApprove)
             {
@@ -459,7 +469,7 @@
                     <i class="fa-solid fa-check-double" aria-hidden="true"></i> Duyệt phiếu
                 </button>
             }
-            else if (isRejected)
+            else if (isRejected && Model.CanManage)
             {
                 <form asp-action="Reopen" asp-route-id="@selected.Id" method="post" id="stockTakeReopenForm" class="st-inline-footer-form">
                     @Html.AntiForgeryToken()

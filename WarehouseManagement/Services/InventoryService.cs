@@ -201,11 +201,32 @@ public sealed class InventoryService(IInventoryStore store)
         InventoryPageViewModel expiryPage,
         InventoryFilterRequest? filter = null,
         bool hasInvalidFilterInput = false,
-        bool canViewFinancialMetrics = false)
+        bool canViewFinancialMetrics = false,
+        string? lowStockLevel = null)
     {
         var categories = await store.GetFilterCategoriesAsync();
         var products = await store.GetFilterProductsAsync();
-        var lowStockAlerts = await GetLowStockAlertsAsync();
+        var normalizedLowStockLevel = lowStockLevel is "out-of-stock" or "below-minimum" or "at-minimum" or "in-stock-low"
+            ? lowStockLevel
+            : "all";
+        var allLowStockAlerts = await GetLowStockAlertsAsync();
+        var lowStockSummaryCount = allLowStockAlerts.Count;
+        var outOfStockSummaryCount = allLowStockAlerts.Count(item => item.IsOutOfStock);
+        var belowMinimumSummaryCount = allLowStockAlerts.Count(item => item.IsBelowMinimum);
+        var atMinimumSummaryCount = allLowStockAlerts.Count(item => item.IsAtMinimum);
+        var lowStockAlerts = allLowStockAlerts;
+        if (normalizedLowStockLevel != "all")
+        {
+            var requestedLevel = normalizedLowStockLevel switch
+            {
+                "out-of-stock" => LowStockAlertLevel.OutOfStock,
+                "below-minimum" => LowStockAlertLevel.BelowMinimum,
+                _ => LowStockAlertLevel.AtMinimum
+            };
+            lowStockAlerts = lowStockAlerts.Where(item => normalizedLowStockLevel == "in-stock-low"
+                ? item.Quantity > 0
+                : item.Level == requestedLevel).ToList();
+        }
         var normalized = NormalizeFilter(filter);
 
         if (hasInvalidFilterInput)
@@ -217,10 +238,16 @@ public sealed class InventoryService(IInventoryStore store)
                 UrgentThresholdDays = expiryPage.UrgentThresholdDays,
                 ExpiredProductCount = expiryPage.ExpiredProductCount,
                 ExpiringProductCount = expiryPage.ExpiringProductCount,
+                ExpiryAlertProductCount = expiryPage.ExpiryAlertProductCount,
                 ExpiredAlertCount = expiryPage.ExpiredAlertCount,
                 ExpiringAlertCount = expiryPage.ExpiringAlertCount,
                 Alerts = expiryPage.Alerts,
                 LowStockAlerts = lowStockAlerts,
+                LowStockLevelFilter = normalizedLowStockLevel,
+                LowStockSummaryCount = lowStockSummaryCount,
+                OutOfStockSummaryCount = outOfStockSummaryCount,
+                BelowMinimumSummaryCount = belowMinimumSummaryCount,
+                AtMinimumSummaryCount = atMinimumSummaryCount,
                 InventoryFilter = normalized,
                 InventoryFilterError = InvalidFilterMessage,
                 Items = [],
@@ -258,10 +285,16 @@ public sealed class InventoryService(IInventoryStore store)
             UrgentThresholdDays = expiryPage.UrgentThresholdDays,
             ExpiredProductCount = expiryPage.ExpiredProductCount,
             ExpiringProductCount = expiryPage.ExpiringProductCount,
+            ExpiryAlertProductCount = expiryPage.ExpiryAlertProductCount,
             ExpiredAlertCount = expiryPage.ExpiredAlertCount,
             ExpiringAlertCount = expiryPage.ExpiringAlertCount,
             Alerts = expiryPage.Alerts,
             LowStockAlerts = lowStockAlerts,
+            LowStockLevelFilter = normalizedLowStockLevel,
+            LowStockSummaryCount = lowStockSummaryCount,
+            OutOfStockSummaryCount = outOfStockSummaryCount,
+            BelowMinimumSummaryCount = belowMinimumSummaryCount,
+            AtMinimumSummaryCount = atMinimumSummaryCount,
             InventoryFilter = snapshot.Filter,
             InventoryFilterError = null,
             Items = snapshot.Items,

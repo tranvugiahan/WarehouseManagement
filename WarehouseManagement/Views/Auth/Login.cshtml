@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     <link rel="stylesheet" href="~/css/stylelogin.css" asp-append-version="true" />
 </head>
-<body>
+<body data-path-base="@Context.Request.PathBase">
 
     <div class="login-card">
         <div class="brand">
@@ -24,6 +24,10 @@
         @if (ViewData["SessionExpired"] is true)
         {
             <p role="alert" class="login-error">Phiên đăng nhập đã hết hạn do không hoạt động. Vui lòng đăng nhập lại.</p>
+        }
+        else if (ViewData["SessionInvalid"] is true)
+        {
+            <p role="alert" class="login-error">Phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại.</p>
         }
 
         <form asp-controller="Auth" asp-action="Login" method="post">

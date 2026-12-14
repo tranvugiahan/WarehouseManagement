@@ -1,4 +1,9 @@
 @model WarehouseManagement.Models.CategoryPageViewModel
+@{
+    var isActiveModal = Model.ActiveModal == "createCategoryModal";
+    var nameError = isActiveModal ? ViewData.ModelState["Create.Name"]?.Errors.FirstOrDefault()?.ErrorMessage : null;
+    var statusError = isActiveModal ? ViewData.ModelState["Create.Status"]?.Errors.FirstOrDefault()?.ErrorMessage : null;
+}
 
 <div id="createCategoryModal" class="modal-overlay">
     <div class="modal-container">
@@ -9,22 +14,23 @@
         <form id="createCategoryForm" asp-controller="Category" asp-action="Create" method="post" novalidate onsubmit="return validateCreateCategoryForm()">
             @Html.AntiForgeryToken()
             <div class="modal-body">
-                @if (Model.ActiveModal == "createCategoryModal")
+                @if (isActiveModal)
                 {
                     <div asp-validation-summary="ModelOnly" role="alert" class="validation-error show" style="margin-bottom: 12px;"></div>
                 }
                 <div class="form-group">
                     <label class="form-label" for="createCategoryName">Tên nhóm hàng <span class="required">*</span></label>
-                    <input type="text" id="createCategoryName" name="Create.Name" value="@Model.Create.Name" class="form-input" maxlength="100" placeholder="Nhập tên nhóm hàng..." oninput="validateCreateCategoryName()" />
-                    <span class="validation-error" id="err-createCategoryName" asp-validation-for="Create.Name"></span>
+                    <input type="text" id="createCategoryName" name="Create.Name" value="@Model.Create.Name" class="form-input @(nameError is null ? "" : "is-invalid")" placeholder="Nhập tên nhóm hàng..." oninput="validateCreateCategoryName()" />
+                    <span class="validation-error @(nameError is null ? "" : "show")" id="err-createCategoryName">@nameError</span>
                 </div>
                 <div class="form-group">
                     <label class="form-label" for="createCategoryStatus">Trạng thái sử dụng <span class="required">*</span></label>
-                    <select id="createCategoryStatus" name="Create.Status" class="form-select" onchange="validateCreateCategoryStatus()">
-                        <option value="ACTIVE" selected="@(Model.Create.Status != "INACTIVE" ? "selected" : null)">Đang sử dụng (ACTIVE)</option>
+                    <select id="createCategoryStatus" name="Create.Status" class="form-select @(statusError is null ? "" : "is-invalid")" onchange="validateCreateCategoryStatus()">
+                        <option value="" disabled selected="@(statusError is not null ? "selected" : null)">Chọn trạng thái</option>
+                        <option value="ACTIVE" selected="@(Model.Create.Status == "ACTIVE" ? "selected" : null)">Đang sử dụng (ACTIVE)</option>
                         <option value="INACTIVE" selected="@(Model.Create.Status == "INACTIVE" ? "selected" : null)">Ngừng sử dụng (INACTIVE)</option>
                     </select>
-                    <span class="validation-error" id="err-createCategoryStatus" asp-validation-for="Create.Status"></span>
+                    <span class="validation-error @(statusError is null ? "" : "show")" id="err-createCategoryStatus">@statusError</span>
                 </div>
             </div>
             <div class="modal-footer">

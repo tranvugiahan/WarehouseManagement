@@ -13,9 +13,11 @@
             <h3>Sửa phiếu nháp <span id="editExportOrderCodeLabel" class="font-mono"></span></h3>
             <button type="button" class="modal-close" onclick="closeDraftModal('editExportOrderModal')">&times;</button>
         </div>
-        <form id="editExportOrderForm" asp-controller="ExportOrder" asp-action="Update" method="post" data-can-edit-price="@(canEditExportPrice ? "true" : "false")" novalidate onsubmit="return submitUnifiedDraftForm(event, false)">
+        <form id="editExportOrderForm" asp-controller="ExportOrder" asp-action="Update" method="post"
+              data-return-url="@Url.Action(Model.IsDamaged ? "Damaged" : "Index", "ExportOrder")" data-can-edit-price="@(canEditExportPrice ? "true" : "false")" novalidate onsubmit="submitUnifiedDraftForm(event, false)">
             @Html.AntiForgeryToken()
-            <input type="hidden" id="editExportOrderId" name="id" /><input type="hidden" id="editExportSubmitAfter" name="SubmitAfterSave" value="false" />
+            <input type="hidden" id="editExportOrderId" name="id" />
+            <input type="hidden" id="editExportOrderVersion" name="Version" />
             <div class="modal-body">
                 <div class="draft-order-meta" aria-label="Thông tin phiếu xuất">
                     <div class="draft-order-field">
@@ -106,8 +108,8 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" onclick="closeDraftModal('editExportOrderModal')">Hủy</button>
-                <button type="submit" class="btn btn-primary" onclick="document.getElementById('editExportSubmitAfter').value='false'"><i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi</button>
-                <button type="submit" class="btn btn-success" onclick="document.getElementById('editExportSubmitAfter').value='true'"><i class="fa-solid fa-paper-plane"></i> Lưu &amp; Gửi duyệt</button>
+                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi</button>
+                <button type="submit" class="btn btn-success" name="SubmitAfterSave" value="true" hidden><i class="fa-solid fa-paper-plane"></i> Lưu &amp; Gửi duyệt</button>
             </div>
         </form>
     </div>

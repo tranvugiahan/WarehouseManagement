@@ -92,6 +92,10 @@
     min-width: 0;
 }
 
+.draft-order-edit-modal .modal-footer button[hidden] {
+    display: none;
+}
+
 .draft-order-edit-modal .modal-footer {
     flex-wrap: wrap;
 }

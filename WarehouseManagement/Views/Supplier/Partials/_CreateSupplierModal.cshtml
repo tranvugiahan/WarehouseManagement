@@ -16,7 +16,7 @@
                 <div class="form-row">
                     <div class="form-group flex-2">
                         <label class="form-label" for="createSupplierName">Tên nhà cung cấp <span class="required">*</span></label>
-                        <input type="text" id="createSupplierName" name="Create.Name" value="@Model.Create.Name" class="form-input" maxlength="150" placeholder="Nhập tên đối tác / công ty..." oninput="validateSupplierField('create', 'Name')" />
+                        <input type="text" id="createSupplierName" name="Create.Name" value="@Model.Create.Name" class="form-input" placeholder="Nhập tên đối tác / công ty..." oninput="validateSupplierField('create', 'Name')" />
                         <span class="validation-error" id="err-createSupplierName" asp-validation-for="Create.Name"></span>
                     </div>
                     <div class="form-group flex-1">
@@ -32,19 +32,19 @@
                 <div class="form-row">
                     <div class="form-group flex-1">
                         <label class="form-label" for="createSupplierPhone">Số điện thoại</label>
-                        <input type="tel" id="createSupplierPhone" name="Create.Phone" value="@Model.Create.Phone" class="form-input" maxlength="20" placeholder="028..." oninput="validateSupplierField('create', 'Phone')" />
+                        <input type="tel" id="createSupplierPhone" name="Create.Phone" value="@Model.Create.Phone" class="form-input" placeholder="028..." oninput="validateSupplierField('create', 'Phone')" />
                         <span class="validation-error" id="err-createSupplierPhone" asp-validation-for="Create.Phone"></span>
                     </div>
                     <div class="form-group flex-1">
                         <label class="form-label" for="createSupplierEmail">Email</label>
-                        <input type="email" id="createSupplierEmail" name="Create.Email" value="@Model.Create.Email" class="form-input" maxlength="150" placeholder="email@congty.com" oninput="validateSupplierField('create', 'Email')" />
+                        <input type="email" id="createSupplierEmail" name="Create.Email" value="@Model.Create.Email" class="form-input" placeholder="email@congty.com" oninput="validateSupplierField('create', 'Email')" />
                         <span class="validation-error" id="err-createSupplierEmail" asp-validation-for="Create.Email"></span>
                     </div>
                 </div>
 
                 <div class="form-group">
                     <label class="form-label" for="createSupplierAddress">Địa chỉ</label>
-                    <input type="text" id="createSupplierAddress" name="Create.Address" value="@Model.Create.Address" class="form-input" maxlength="255" placeholder="Số nhà, đường, quận/huyện, tỉnh/thành..." oninput="validateSupplierField('create', 'Address')" />
+                    <input type="text" id="createSupplierAddress" name="Create.Address" value="@Model.Create.Address" class="form-input" placeholder="Số nhà, đường, quận/huyện, tỉnh/thành..." oninput="validateSupplierField('create', 'Address')" />
                     <span class="validation-error" id="err-createSupplierAddress" asp-validation-for="Create.Address"></span>
                 </div>
             </div>

@@ -73,9 +73,15 @@ function openDeleteImportDraftModal(btn) {
     const row = btn.closest('tr');
     if (!isDraftRow(row)) return;
 
-    document.getElementById('deleteImportId').value = row.dataset.id || '';
-    document.getElementById('deleteImportCodeLabel').textContent = row.dataset.code || '';
-    openDraftModal('deleteImportDraftModal');
+    openDeleteOrderDraft('Import', row.dataset.id, row.dataset.code, row.dataset.draftVersion);
+}
+
+function openDeleteOrderDraft(kind, id, code, version) {
+    const form = document.getElementById('delete' + kind + 'DraftForm');
+    form.elements.namedItem('id').value = id || '';
+    form.elements.namedItem('Version').value = version || '';
+    document.getElementById('delete' + kind + 'CodeLabel').textContent = code || '';
+    openDraftModal('delete' + kind + 'DraftModal');
 }
 
 function validateImportDraftForm(e) {
@@ -169,9 +175,7 @@ function openDeleteExportDraftModal(btn) {
     const row = btn.closest('tr');
     if (!isDraftRow(row)) return;
 
-    document.getElementById('deleteExportId').value = row.dataset.id || '';
-    document.getElementById('deleteExportCodeLabel').textContent = row.dataset.code || '';
-    openDraftModal('deleteExportDraftModal');
+    openDeleteOrderDraft('Export', row.dataset.id, row.dataset.code, row.dataset.draftVersion);
 }
 
 function validateExportDraftForm(e) {
@@ -220,9 +224,7 @@ function openDeleteDamagedDraftModal(btn) {
     const row = btn.closest('tr');
     if (!isDraftRow(row)) return;
 
-    document.getElementById('deleteDamagedId').value = row.dataset.id || '';
-    document.getElementById('deleteDamagedCodeLabel').textContent = row.dataset.code || '';
-    openDraftModal('deleteDamagedDraftModal');
+    openDeleteOrderDraft('Damaged', row.dataset.id, row.dataset.code, row.dataset.draftVersion);
 }
 
 function validateDamagedDraftForm(e) {

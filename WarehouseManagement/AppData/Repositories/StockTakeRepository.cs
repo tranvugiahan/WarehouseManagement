@@ -96,7 +96,10 @@ public sealed class StockTakeRepository(WarehouseDbContext db) : IStockTakeStore
         var query = BuildFilteredQuery(filter, includeStatus: true);
 
         var rows = await query
-            .OrderByDescending(x => x.CreatedAt)
+            .OrderBy(x => x.Status == OrderStatus.Draft ? 0 : x.Status == OrderStatus.Pending ? 1 :
+                x.Status == OrderStatus.Approved ? 2 : x.Status == OrderStatus.Rejected ? 3 :
+                x.Status == OrderStatus.Cancelled ? 5 : 4)
+            .ThenByDescending(x => x.CreatedAt)
             .ThenByDescending(x => x.Id)
             .Select(x => new
             {
@@ -319,19 +322,25 @@ public sealed class StockTakeRepository(WarehouseDbContext db) : IStockTakeStore
         return take;
     }
 
+    private IQueryable<StockTake> LockedStockTake(int stockTakeId) =>
+        db.StockTakes.FromSqlInterpolated($"SELECT * FROM dbo.stock_takes WITH (UPDLOCK, HOLDLOCK) WHERE id = {stockTakeId}");
+
     public async Task<UpdateStockTakeResult> UpdateActualQuantitiesAsync(
         int stockTakeId,
         IReadOnlyDictionary<int, int?> actualQuantities,
-        int userId)
+        StockTakeActor actor)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
 
-        var take = await db.StockTakes
+        var take = await LockedStockTake(stockTakeId)
             .Include(x => x.StockTakeDetails)
-            .SingleOrDefaultAsync(x => x.Id == stockTakeId);
+            .SingleOrDefaultAsync();
 
         if (take is null)
             return UpdateStockTakeResult.NotFound;
+
+        if (!actor.CanManage(take.CreatedBy))
+            return UpdateStockTakeResult.Forbidden;
 
         if (!string.Equals(take.Status, OrderStatus.Draft, StringComparison.Ordinal))
             return UpdateStockTakeResult.NotDraft;
@@ -344,7 +353,7 @@ public sealed class StockTakeRepository(WarehouseDbContext db) : IStockTakeStore
 
         db.AuditLogs.Add(new AuditLog
         {
-            UserId = userId,
+            UserId = actor.UserId,
             Action = "UPDATE",
             Module = "STOCKTAKE",
             ReferenceId = take.Id,
@@ -357,12 +366,20 @@ public sealed class StockTakeRepository(WarehouseDbContext db) : IStockTakeStore
         return UpdateStockTakeResult.Updated;
     }
 
-    public async Task<SubmitStockTakeResult> SubmitAsync(int stockTakeId, int userId)
+    public async Task<SubmitStockTakeResult> SubmitAsync(int stockTakeId, StockTakeActor actor)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync();
         try
         {
+            var createdBy = await LockedStockTake(stockTakeId).Select(x => (int?)x.CreatedBy).SingleOrDefaultAsync();
+            if (createdBy is null)
+                return SubmitStockTakeResult.NotFound;
+            if (!actor.CanManage(createdBy.Value))
+                return SubmitStockTakeResult.Forbidden;
+
             await db.Database.ExecuteSqlInterpolatedAsync(
-                $"EXEC dbo.sp_submit_stock_take @id={stockTakeId}, @user_id={userId}");
+                $"EXEC dbo.sp_submit_stock_take @id={stockTakeId}, @user_id={actor.UserId}");
+            await transaction.CommitAsync();
             return SubmitStockTakeResult.Submitted;
         }
         catch (SqlException ex) when (ex.Number is 50044 or 50041 or 50045 or 50046)
@@ -430,29 +447,31 @@ public sealed class StockTakeRepository(WarehouseDbContext db) : IStockTakeStore
         }
     }
 
-    public async Task<ReopenStockTakeResult> ReopenAsync(int stockTakeId, int userId)
+    public async Task<ReopenStockTakeResult> ReopenAsync(int stockTakeId, StockTakeActor actor)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         try
         {
-            var status = await db.StockTakes
-                .FromSqlInterpolated($"SELECT * FROM dbo.stock_takes WITH (UPDLOCK, HOLDLOCK) WHERE id = {stockTakeId}")
-                .Select(x => x.Status)
+            var take = await LockedStockTake(stockTakeId)
+                .Select(x => new { x.CreatedBy, x.Status })
                 .SingleOrDefaultAsync();
 
-            if (status is null)
+            if (take is null)
                 return ReopenStockTakeResult.NotFound;
 
-            if (!string.Equals(status, OrderStatus.Rejected, StringComparison.Ordinal))
+            if (!actor.CanManage(take.CreatedBy))
+                return ReopenStockTakeResult.Forbidden;
+
+            if (!string.Equals(take.Status, OrderStatus.Rejected, StringComparison.Ordinal))
                 return ReopenStockTakeResult.NotRejected;
 
             const string documentType = "STOCK_TAKE";
             await db.Database.ExecuteSqlInterpolatedAsync(
-                $"EXEC dbo.sp_reopen_order @doc={documentType}, @id={stockTakeId}, @user_id={userId}");
+                $"EXEC dbo.sp_reopen_order @doc={documentType}, @id={stockTakeId}, @user_id={actor.UserId}");
 
             db.AuditLogs.Add(new AuditLog
             {
-                UserId = userId,
+                UserId = actor.UserId,
                 Action = "REOPEN",
                 Module = "STOCKTAKE",
                 ReferenceId = stockTakeId,
@@ -478,8 +497,7 @@ public sealed class StockTakeRepository(WarehouseDbContext db) : IStockTakeStore
             : null;
         try
         {
-            var take = await db.StockTakes
-                .FromSqlInterpolated($"SELECT * FROM dbo.stock_takes WITH (UPDLOCK, HOLDLOCK) WHERE id = {stockTakeId}")
+            var take = await LockedStockTake(stockTakeId)
                 .SingleOrDefaultAsync();
             if (take is null)
                 return DeleteStockTakeResult.NotFound;

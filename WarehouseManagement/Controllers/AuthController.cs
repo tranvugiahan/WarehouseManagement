@@ -15,6 +15,7 @@ public class AuthController(AuthService auth, LogoutService logout) : Controller
             return RedirectToAction("Index", "Home");
         Response.Headers.CacheControl = "no-store";
         ViewData["SessionExpired"] = reason == "idle";
+        ViewData["SessionInvalid"] = reason == "invalid";
         return View(new LoginRequest());
     }
 
@@ -24,26 +25,21 @@ public class AuthController(AuthService auth, LogoutService logout) : Controller
     {
         Response.Headers.CacheControl = "no-store";
         if (!ModelState.IsValid)
+        {
+            request.Password = string.Empty;
             return View(request);
+        }
         var result = await auth.LoginAsync(request.UsernameOrEmail, request.Password);
         if (result is null)
         {
+            request.Password = string.Empty;
             ModelState.AddModelError(string.Empty, "Thông tin đăng nhập không hợp lệ.");
             return View(request);
         }
 
-        var claims = new[]
-        {
-            new Claim(ClaimTypes.NameIdentifier, result.UserId.ToString()),
-            new Claim(ClaimTypes.Name, result.FullName),
-            new Claim(ClaimTypes.Role, result.Role),
-            new Claim("sid", result.SessionId),
-            new Claim("last_activity", DateTimeOffset.UtcNow.ToString("O")),
-            new Claim("renew_after", DateTimeOffset.UtcNow.Add(LoginSessionService.RenewInterval).ToString("O"))
-        };
         await HttpContext.SignInAsync("MvcCookie",
-            new ClaimsPrincipal(new ClaimsIdentity(claims, "MvcCookie")),
-            new AuthenticationProperties { IsPersistent = true, ExpiresUtc = result.ExpiresAt });
+            LoginSessionService.CreatePrincipal(result),
+            LoginSessionService.CreateAuthenticationProperties(result));
         return RedirectToAction("Index", "Home");
     }
 

@@ -9,7 +9,11 @@ namespace WarehouseManagement.Controllers;
 [Authorize(AuthenticationSchemes = "MvcCookie", Roles = "ADMIN,MANAGER")]
 public class CategoryController(CategoryService categories, UnitService units) : Controller
 {
-    public async Task<IActionResult> Index() => await ShowIndexAsync(new CategoryPageViewModel());
+    public async Task<IActionResult> Index(string? tab = null) =>
+        await ShowIndexAsync(new CategoryPageViewModel
+        {
+            ActiveTab = string.Equals(tab, "units", StringComparison.OrdinalIgnoreCase) ? "units" : "categories"
+        });
 
     [HttpPost]
     [ValidateAntiForgeryToken]

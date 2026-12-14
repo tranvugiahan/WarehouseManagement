@@ -11,6 +11,28 @@ public enum ResetPasswordResult { Reset, NotFound, SelfDenied }
 
 public sealed class UserAccountService(IUserStore users, IPasswordHasher<User> passwordHasher)
 {
+    public async Task<UserSummary?> GetProfileAsync(int userId)
+    {
+        var user = await users.FindByIdAsync(userId);
+        return user is null
+            ? null
+            : new UserSummary(user.Id, user.FullName, user.Username, user.Email, user.Role, user.Status, user.CreatedAt);
+    }
+
+    public async Task<UpdateUserResult> UpdateProfileAsync(int userId, UpdateProfileRequest request)
+    {
+        var user = await users.FindByIdAsync(userId);
+        if (user is null || user.Status != "ACTIVE")
+            return UpdateUserResult.NotFound;
+
+        // A profile update can never change account identity, role, status, or password.
+        user.FullName = request.FullName.Trim();
+        user.Email = request.Email.Trim();
+        return await users.UpdateAccountAsync(user, userId, passwordChanged: false)
+            ? UpdateUserResult.Updated
+            : UpdateUserResult.Conflict;
+    }
+
     public async Task<IReadOnlyList<UserSummary>> ListAsync() =>
         (await users.ListAsync()).Select(user => new UserSummary(
             user.Id, user.FullName, user.Username, user.Email, user.Role, user.Status, user.CreatedAt)).ToList();
@@ -38,7 +60,8 @@ public sealed class UserAccountService(IUserStore users, IPasswordHasher<User> p
         var user = await users.FindByIdAsync(userId);
         if (user is null)
             return UpdateUserResult.NotFound;
-        if (userId == updatedBy && request.Role != user.Role)
+        var roleChanged = request.Role != user.Role;
+        if (userId == updatedBy && roleChanged)
             return UpdateUserResult.SelfRoleDenied;
 
         user.FullName = request.FullName.Trim();
@@ -48,7 +71,7 @@ public sealed class UserAccountService(IUserStore users, IPasswordHasher<User> p
         if (passwordChanged)
             user.PasswordHash = passwordHasher.HashPassword(user, request.NewPassword!);
 
-        return await users.UpdateAccountAsync(user, updatedBy, passwordChanged)
+        return await users.UpdateAccountAsync(user, updatedBy, passwordChanged, revokeSessions: roleChanged)
             ? UpdateUserResult.Updated
             : UpdateUserResult.Conflict;
     }
@@ -58,10 +81,11 @@ public sealed class UserAccountService(IUserStore users, IPasswordHasher<User> p
         var user = await users.FindByIdAsync(userId);
         if (user is null)
             return UpdateUserResult.NotFound;
-        if (userId == updatedBy && role != user.Role)
+        var roleChanged = role != user.Role;
+        if (userId == updatedBy && roleChanged)
             return UpdateUserResult.SelfRoleDenied;
         user.Role = role;
-        return await users.UpdateAccountAsync(user, updatedBy, passwordChanged: false)
+        return await users.UpdateAccountAsync(user, updatedBy, passwordChanged: false, revokeSessions: roleChanged)
             ? UpdateUserResult.Updated : UpdateUserResult.Conflict;
     }
 

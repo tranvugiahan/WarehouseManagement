@@ -1,4 +1,4 @@
-@model WarehouseManagement.Models.Requests.ChangePasswordRequest
+@model WarehouseManagement.Models.ProfilePageViewModel
 @{
     ViewData["Title"] = "Trang Cá Nhân & Đổi Mật Khẩu";
 }
@@ -10,6 +10,7 @@
 </div>
 
 <div class="grid-2">
+    <style>#profile-info button[disabled] { display: none; }</style>
     <!-- CỘT 1: THÔNG TIN CÁ NHÂN -->
     <div class="card" id="profile-info">
         <div class="card-header">
@@ -24,24 +25,29 @@
                 </div>
             </div>
 
-            <form>
+            <form asp-controller="Account" asp-action="UpdateProfile" method="post" id="profileForm">
+                @Html.AntiForgeryToken()
+                <div asp-validation-summary="All" class="text-danger" role="alert"></div>
                 <div class="form-group">
                     <label class="form-label">Tên đăng nhập</label>
-                    <input type="text" class="form-input" readonly style="background:#f1f5f9;" />
+                    <input value="@Model.Profile.Username" type="text" class="form-input" readonly style="background:#f1f5f9;" />
                 </div>
                 <div class="form-group">
                     <label class="form-label">Họ và tên</label>
-                    <input type="text" class="form-input" readonly style="background:#f1f5f9;" />
+                    <input asp-for="Edit.FullName" class="form-input" required maxlength="100" />
+                    <span asp-validation-for="Edit.FullName" class="text-danger"></span>
                 </div>
                 <div class="form-group">
                     <label class="form-label">Email liên hệ</label>
-                    <input type="email" class="form-input" readonly style="background:#f1f5f9;" />
+                    <input asp-for="Edit.Email" type="email" class="form-input" required maxlength="150" />
+                    <span asp-validation-for="Edit.Email" class="text-danger"></span>
                 </div>
                 <div class="form-group">
                     <label class="form-label">Ngày kích hoạt tài khoản</label>
-                    <input type="text" class="form-input" readonly style="background:#f1f5f9;" />
+                    <input value='@Model.Profile.CreatedAt.ToString("dd/MM/yyyy")' type="text" class="form-input" readonly style="background:#f1f5f9;" />
                 </div>
                 <div style="margin-top: 20px; text-align: right;">
+                    <button type="submit" class="btn btn-primary">LÆ°u thay Ä‘á»•i</button>
                     <button type="button" class="btn btn-primary" disabled title="Chức năng cập nhật hồ sơ chưa triển khai">Lưu thay đổi (chưa triển khai)</button>
                 </div>
             </form>

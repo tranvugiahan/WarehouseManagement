@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using WarehouseManagement.Controllers;
+using WarehouseManagement.Models.Requests;
 
 namespace WarehouseManagement.Services;
 
@@ -14,11 +15,15 @@ public sealed class NotificationChangeFilter(INotificationBroadcaster broadcaste
             return;
 
         // The order controllers also redirect on failed transitions.
+        context.ActionDescriptor.RouteValues.TryGetValue("action", out var action);
         var relevant = controller switch
         {
             ProductController => true,
-            ImportOrderController or ExportOrderController or StockTakeController =>
-                context.ActionDescriptor.RouteValues["action"] is "Submit" or "Approve" or "Reject" or "Reopen" or "Cancel",
+            ImportOrderController or ExportOrderController =>
+                action is "Submit" or "Approve" or "Reject" or "Reopen" or "Cancel" ||
+                (action is "Create" or "Update" && IsCombinedSubmit(context.ActionArguments)),
+            StockTakeController =>
+                action is "Submit" or "Approve" or "Reject" or "Reopen" or "Cancel",
             _ => false
         };
 
@@ -26,4 +31,11 @@ public sealed class NotificationChangeFilter(INotificationBroadcaster broadcaste
             controller.TempData.Peek("ErrorMessage") is null)
             broadcaster.NotifyChanged();
     }
+
+    private static bool IsCombinedSubmit(IDictionary<string, object?> arguments) =>
+        arguments.Values.Any(value => value is
+            CreateImportOrderRequest { SubmitAfterCreate: true } or
+            CreateExportOrderRequest { SubmitAfterCreate: true } or
+            UpdateImportOrderRequest { SubmitAfterSave: true } or
+            UpdateExportOrderRequest { SubmitAfterSave: true });
 }

@@ -19,7 +19,7 @@ public sealed class StockTakeListItemViewModel
     public string Code { get; init; } = "";
     public string Status { get; init; } = "";
     public int CreatedBy { get; init; }
-    public bool CanDelete { get; set; }
+    public bool CanManage { get; set; }
     public string CreatedByName { get; init; } = "";
     public DateTime CreatedAt { get; init; }
     public int? ApprovedBy { get; init; }
@@ -75,7 +75,7 @@ public sealed class StockTakeDetailViewModel
     public IReadOnlyList<StatusHistory> StatusHistory { get; init; } = [];
     public IReadOnlyList<StockTakeAdjustmentMovementViewModel> AdjustmentMovements { get; init; } = [];
     public bool CanApprove { get; init; }
-    public bool CanDelete { get; init; }
+    public bool CanManage { get; init; }
     public string? FeedbackSuccess { get; init; }
     public string? FeedbackError { get; init; }
 }

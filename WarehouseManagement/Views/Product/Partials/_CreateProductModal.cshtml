@@ -15,13 +15,13 @@
                 <div class="form-row">
                     <div class="form-group flex-1">
                         <label class="form-label" for="createSku">Mã SKU <span class="required">*</span></label>
-                        <input type="text" id="createSku" asp-for="Create.Sku" required maxlength="50" class="form-input"
+                        <input type="text" id="createSku" asp-for="Create.Sku" required class="form-input"
                                placeholder="VD: SKU-SP-001" oninput="validateProductField('createSku')" />
                         <span class="validation-error" asp-validation-for="Create.Sku"></span>
                     </div>
                     <div class="form-group flex-1">
                         <label class="form-label" for="createBarcode">Barcode</label>
-                        <input type="text" id="createBarcode" asp-for="Create.Barcode" maxlength="50" class="form-input"
+                        <input type="text" id="createBarcode" asp-for="Create.Barcode" class="form-input"
                                placeholder="VD: 8938505974192" oninput="validateProductField('createBarcode')" />
                         <span class="validation-error" asp-validation-for="Create.Barcode"></span>
                     </div>
@@ -29,7 +29,7 @@
 
                 <div class="form-group">
                     <label class="form-label" for="createName">Tên sản phẩm <span class="required">*</span></label>
-                    <input type="text" id="createName" asp-for="Create.Name" required maxlength="200" class="form-input"
+                    <input type="text" id="createName" asp-for="Create.Name" required class="form-input"
                            placeholder="Nhập tên sản phẩm..." oninput="validateProductField('createName')" />
                     <span class="validation-error" asp-validation-for="Create.Name"></span>
                 </div>

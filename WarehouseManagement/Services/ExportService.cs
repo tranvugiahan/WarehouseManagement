@@ -670,7 +670,8 @@ public sealed class ExportService(
         string? rawFormat,
         AuditLogFilterRequest? filter,
         bool hasInvalidFilterInput = false,
-        DateTimeOffset? utcNow = null)
+        DateTimeOffset? utcNow = null,
+        int maxRows = AuditLogService.DefaultExportMaxRows)
     {
         if (!CanExportAuditLogs(user))
             return ExportOperationResult.Forbidden();
@@ -678,8 +679,8 @@ public sealed class ExportService(
         if (!TryParseFormat(rawFormat, out var format))
             return ExportOperationResult.Invalid(InvalidFormatMessage);
 
-        var (result, items, appliedFilter, users, error) = await auditLogs.GetExportEntriesAsync(
-            user, filter, hasInvalidFilterInput);
+        var (result, items, appliedFilter, users, error, totalMatchingCount, appliedMaxRows) = await auditLogs.GetExportEntriesAsync(
+            user, filter, hasInvalidFilterInput, maxRows);
 
         if (result == AuditLogQueryResult.Forbidden)
             return ExportOperationResult.Forbidden();
@@ -737,17 +738,29 @@ public sealed class ExportService(
             ];
         }).ToList();
 
+        var isTruncated = totalMatchingCount > items.Count;
+        var summary = new List<ExportSummaryItem>
+        {
+            new("Tổng số bản ghi xuất", items.Count.ToString("N0"))
+        };
+        if (isTruncated)
+        {
+            summary.Add(new("Tổng bản ghi khớp bộ lọc", totalMatchingCount.ToString("N0")));
+            summary.Add(new(
+                "Lưu ý giới hạn xuất",
+                $"Đã cắt còn {items.Count:N0} / {totalMatchingCount:N0} bản ghi mới nhất (giới hạn tối đa {appliedMaxRows:N0} dòng/lần xuất). Vui lòng thu hẹp bộ lọc để xuất đầy đủ."));
+        }
+
         var spec = new ExportDocumentSpec(
             FileBaseName: "nhat-ky-he-thong-audit-log",
             Title: "Nhật ký hệ thống (Audit Log)",
-            Subtitle: "Dữ liệu chỉ đọc, bảo toàn lịch sử thao tác theo múi giờ GMT+7",
+            Subtitle: isTruncated
+                ? $"Dữ liệu chỉ đọc theo múi giờ GMT+7 · Đã cắt {items.Count:N0}/{totalMatchingCount:N0} bản ghi mới nhất (tối đa {appliedMaxRows:N0} dòng)"
+                : "Dữ liệu chỉ đọc, bảo toàn lịch sử thao tác theo múi giờ GMT+7",
             GeneratedAtGmt7: generatedAtGmt7,
             GeneratedBy: generatedBy,
             Filters: filters,
-            Summary:
-            [
-                new("Tổng số bản ghi xuất", items.Count.ToString("N0"))
-            ],
+            Summary: summary,
             Sheets:
             [
                 new ExportSheetSpec(
@@ -760,7 +773,7 @@ public sealed class ExportService(
             ],
             Landscape: true);
 
-        return BuildResult(spec, format, items.Count);
+        return BuildResult(spec, format, items.Count, isTruncated, totalMatchingCount);
     }
 
     private ExportDocumentSpec BuildMovementReportSpec(
@@ -788,7 +801,7 @@ public sealed class ExportService(
 
         IReadOnlyList<ExportCellValue> totalRow =
         [
-            ExportCellValue.Text("TỔNG CỘNG"),
+            ExportCellValue.Text("TỔNG LƯU CHUYỂN (NHẬP + XUẤT)"),
             ExportCellValue.Text($"{report.Movement.Count:N0} phiếu"),
             ExportCellValue.Text($"Nhập: {report.TotalImportQuantity:N0} | Xuất: {report.TotalExportQuantity:N0}"),
             ExportCellValue.Text($"GT Nhập: {report.TotalImportAmount:N0} ₫ | GT Xuất: {report.TotalExportAmount:N0} ₫"),
@@ -961,7 +974,12 @@ public sealed class ExportService(
             Landscape: true);
     }
 
-    private ExportOperationResult BuildResult(ExportDocumentSpec spec, ExportFileFormat format, int rowCount)
+    private ExportOperationResult BuildResult(
+        ExportDocumentSpec spec,
+        ExportFileFormat format,
+        int rowCount,
+        bool isTruncated = false,
+        int? totalMatchingCount = null)
     {
         var bytes = builder.Build(spec, format);
         var extension = format == ExportFileFormat.Excel ? "xlsx" : "pdf";
@@ -969,7 +987,8 @@ public sealed class ExportService(
         var timestamp = spec.GeneratedAtGmt7.ToString("yyyyMMdd_HHmmss");
         var fileName = $"{SanitizeFileSlug(spec.FileBaseName)}_{timestamp}.{extension}";
 
-        return ExportOperationResult.Success(new ExportFilePayload(bytes, contentType, fileName, format, rowCount));
+        return ExportOperationResult.Success(new ExportFilePayload(
+            bytes, contentType, fileName, format, rowCount, isTruncated, totalMatchingCount));
     }
 
     private static string GetActorDisplayName(ClaimsPrincipal user)

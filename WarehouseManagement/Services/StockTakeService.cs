@@ -19,7 +19,7 @@ public readonly record struct StockTakeActor(int UserId, bool CanManageOthers)
 
 public interface IStockTakeStore
 {
-    Task<List<StockTakeListItemViewModel>> GetListAsync(StockTakeFilterRequest filter);
+    Task<List<StockTakeListItemViewModel>> GetListAsync(StockTakeFilterRequest filter, int skip = 0, int? take = null);
     Task<StockTakeStatusCounts> GetStatusCountsAsync(StockTakeFilterRequest filter);
     Task<List<Category>> GetActiveCategoriesAsync();
     Task<bool> CategoryIsActiveAsync(int categoryId);
@@ -62,7 +62,8 @@ public sealed class StockTakeService(IStockTakeStore store)
             Status = string.IsNullOrEmpty(normalizedStatus) ? null : normalizedStatus,
             FromDate = input?.FromDate,
             ToDate = input?.ToDate,
-            Keyword = keyword
+            Keyword = keyword,
+            Page = input?.Page > 0 ? input.Page : 1
         };
 
         var error = normalized.FromDate.HasValue && normalized.ToDate.HasValue && normalized.FromDate.Value > normalized.ToDate.Value
@@ -87,14 +88,24 @@ public sealed class StockTakeService(IStockTakeStore store)
             || normalizedFilter.ToDate.HasValue
             || !string.IsNullOrEmpty(normalizedFilter.Keyword);
 
-        var takes = string.IsNullOrWhiteSpace(filterError)
-            ? await store.GetListAsync(normalizedFilter)
-            : [];
-        foreach (var take in takes)
-            take.CanManage = CanManage(user, take.CreatedBy);
         var statusCounts = string.IsNullOrWhiteSpace(filterError)
             ? await store.GetStatusCountsAsync(normalizedFilter)
             : new StockTakeStatusCounts();
+        const int pageSize = 10;
+        var totalCount = normalizedFilter.Status switch
+        {
+            OrderStatus.Draft => statusCounts.Draft,
+            OrderStatus.Pending => statusCounts.Pending,
+            OrderStatus.Approved => statusCounts.Approved,
+            OrderStatus.Rejected => statusCounts.Rejected,
+            _ => statusCounts.All
+        };
+        var page = Math.Clamp(normalizedFilter.Page, 1, Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize)));
+        var takes = totalCount > 0
+            ? await store.GetListAsync(normalizedFilter, (page - 1) * pageSize, pageSize)
+            : [];
+        foreach (var take in takes)
+            take.CanManage = CanManage(user, take.CreatedBy);
         var categories = await store.GetActiveCategoriesAsync();
 
         StockTakeDetailViewModel? selectedDetail = null;
@@ -116,6 +127,9 @@ public sealed class StockTakeService(IStockTakeStore store)
         return new StockTakePageViewModel
         {
             StockTakes = takes,
+            TotalCount = totalCount,
+            Page = page,
+            PageSize = pageSize,
             StatusCounts = statusCounts,
             Categories = categories,
             Selected = selectedDetail?.StockTake,

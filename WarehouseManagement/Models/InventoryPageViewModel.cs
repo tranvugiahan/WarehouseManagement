@@ -60,6 +60,10 @@ public sealed class InventoryPageViewModel
     public InventoryFilterRequest InventoryFilter { get; init; } = new();
     public string? InventoryFilterError { get; set; }
     public IReadOnlyList<VInventoryStatus> Items { get; init; } = [];
+    public int TotalItemCount { get; init; }
+    public int Page { get; init; } = 1;
+    public int PageSize { get; init; } = 10;
+    public int TotalPages => TotalItemCount == 0 ? 1 : (int)Math.Ceiling(TotalItemCount / (double)PageSize);
     public IReadOnlyList<VStockMovementHistory> Movements { get; init; } = [];
     public int? SelectedMovementProductId { get; init; }
     public string? SelectedMovementProductLabel { get; init; }
@@ -68,7 +72,7 @@ public sealed class InventoryPageViewModel
     public IReadOnlyList<Category> FilterCategories { get; init; } = [];
     public IReadOnlyList<Product> FilterProducts { get; init; } = [];
 
-    public int TotalProductCount => Items.Count;
-    public long TotalQuantity => Items.Sum(item => (long)item.Quantity);
-    public decimal TotalStockValue => Items.Sum(item => item.StockValue ?? item.Quantity * item.CostPrice);
+    public int TotalProductCount => TotalItemCount > 0 ? TotalItemCount : Items.Count;
+    public long TotalQuantity => CategorySummaries.Sum(summary => summary.TotalQuantity);
+    public decimal TotalStockValue => CategorySummaries.Sum(summary => summary.TotalStockValue);
 }

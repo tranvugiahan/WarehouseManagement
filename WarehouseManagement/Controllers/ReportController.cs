@@ -16,11 +16,12 @@ public class ReportController(ReportService reports) : Controller
     public async Task<IActionResult> Index(
         ReportKind kind = ReportKind.Movement,
         DateOnly? fromDate = null,
-        DateOnly? toDate = null)
+        DateOnly? toDate = null,
+        int page = 1)
     {
         Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
         var hasInvalidFilterInput = HasBindingError("kind", "fromDate", "toDate");
-        var model = await reports.GetAsync(kind, fromDate, toDate, hasInvalidFilterInput);
+        var model = await reports.GetAsync(kind, fromDate, toDate, hasInvalidFilterInput, page: page);
         return View(model);
     }
 
@@ -42,7 +43,7 @@ public class ReportController(ReportService reports) : Controller
         if (result.Status != ExportOperationStatus.Succeeded || result.File is null)
         {
             Response.StatusCode = StatusCodes.Status400BadRequest;
-            var model = await reports.GetAsync(kind, fromDate, toDate, hasInvalidFilterInput);
+            var model = await reports.GetAsync(kind, fromDate, toDate, hasInvalidFilterInput, page: 1);
             model.Error = result.ErrorMessage ?? ReportService.InvalidFilterMessage;
             return View("Index", model);
         }

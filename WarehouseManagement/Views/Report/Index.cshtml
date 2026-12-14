@@ -213,6 +213,20 @@ else
     </section>
 }
 
+@if (Model.TotalCount > 0)
+{
+    var start = (Model.Page - 1) * Model.PageSize + 1;
+    var end = Math.Min(Model.TotalCount, Model.Page * Model.PageSize);
+    <div class="table-pagination">
+        <span class="pagination-info">Đang hiển thị <strong>@start–@end</strong> trong tổng số <strong>@Model.TotalCount.ToString("N0")</strong> bản ghi.</span>
+        <div class="pagination-buttons">
+            @if (Model.Page > 1) { <a class="btn btn-secondary btn-page" asp-action="Index" asp-route-kind="@Model.Kind" asp-route-fromDate="@Model.FromDate?.ToString("yyyy-MM-dd")" asp-route-toDate="@Model.ToDate?.ToString("yyyy-MM-dd")" asp-route-page="@(Model.Page - 1)">Trước</a> }
+            <span class="pagination-info">Trang @Model.Page/@Model.TotalPages</span>
+            @if (Model.Page < Model.TotalPages) { <a class="btn btn-secondary btn-page" asp-action="Index" asp-route-kind="@Model.Kind" asp-route-fromDate="@Model.FromDate?.ToString("yyyy-MM-dd")" asp-route-toDate="@Model.ToDate?.ToString("yyyy-MM-dd")" asp-route-page="@(Model.Page + 1)">Sau</a> }
+        </div>
+    </div>
+}
+
 @section Scripts {
     <script src="~/js/report-export.js" asp-append-version="true" defer></script>
 }

@@ -220,7 +220,7 @@ function validateCreateOrderDetailRows(formId, tbodyId, isImport, submitAfterCre
         emptyErr.classList.remove('show');
     }
 
-    const canEditExportPrice = isImport || form?.dataset?.canEditPrice !== 'false';
+    const canEditExportPrice = false;
     let allValid = true;
     activeRows.forEach((row, index) => {
         if (!validateDetailRow(row, isImport)) allValid = false;
@@ -682,8 +682,7 @@ function addOrderDetailRow(tbodyId, isImport) {
     }
 
     const cfg = getDetailTableConfig(tbodyId, isImport);
-    const canEditExportPrice = isImport
-        || document.getElementById(cfg.formId)?.dataset?.canEditPrice !== 'false';
+    const canEditExportPrice = false;
 
     const priceTd = document.createElement('td');
     const priceInput = document.createElement('input');
@@ -817,7 +816,7 @@ function onDetailProductChange(select, isImport) {
     const option = select.options[select.selectedIndex];
     const priceInput = row.querySelector('.detail-price');
     if (option && option.value) {
-        const defaultPrice = !isImport && priceInput.readOnly && option.value === row.dataset.originalProductId
+        const defaultPrice = priceInput.readOnly && option.value === row.dataset.originalProductId
             ? row.dataset.originalUnitPrice
             : isImport ? option.dataset.cost : option.dataset.export;
         if (defaultPrice !== undefined && defaultPrice !== '') {
@@ -944,8 +943,7 @@ function validateAddDetailsForm(formId, tbodyId, isImport) {
     }
 
     const cfg = getDetailTableConfig(tbodyId, isImport);
-    const canEditExportPrice = isImport
-        || document.getElementById(cfg.formId)?.dataset?.canEditPrice !== 'false';
+    const canEditExportPrice = false;
 
     let allValid = true;
     rows.forEach((row, index) => {

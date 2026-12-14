@@ -100,7 +100,7 @@ public sealed class OrderService(IOrderStore orders)
     {
         if (!TryGetUser(user, out var userId)) return "Bạn không có quyền tạo phiếu.";
         if (request.ProductId <= 0 || request.Quantity <= 0 ||
-            (isImport && (request.SupplierId <= 0 || request.UnitPrice is null or < 0 or > 9999999999999.99m)) ||
+            (isImport && request.SupplierId <= 0) ||
             (!isImport && (string.IsNullOrWhiteSpace(request.Code) || request.Code.Trim().Length > 30 ||
                 request.ExportDate is null || string.IsNullOrWhiteSpace(request.Destination) || request.Destination.Trim().Length > 255)))
             return "Vui lòng kiểm tra sản phẩm, số lượng và thông tin phiếu.";
@@ -289,8 +289,7 @@ public sealed class OrderService(IOrderStore orders)
             return CreateOrderResult.DetailsRequiredForSubmit;
         if (details.Count > 0)
         {
-            if (details.Any(d => d is null || d.ProductId <= 0 || d.Quantity <= 0 ||
-                d.UnitPrice is null || d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m))
+            if (details.Any(d => d is null || d.ProductId <= 0 || d.Quantity <= 0))
                 return CreateOrderResult.Invalid;
             if (details.Any(d => d.ExpiryDate.HasValue && d.ManufacturingDate.HasValue && d.ExpiryDate <= d.ManufacturingDate))
                 return CreateOrderResult.InvalidExpiryRange;
@@ -345,8 +344,7 @@ public sealed class OrderService(IOrderStore orders)
 
         if (request.SubmitAfterCreate && details.Count == 0)
             return CreateOrderResult.DetailsRequiredForSubmit;
-        if (details.Count > 0 && details.Any(d => d is null || d.ProductId <= 0 || d.Quantity <= 0 ||
-            (d.UnitPrice.HasValue && (d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m))))
+        if (details.Count > 0 && details.Any(d => d is null || d.ProductId <= 0 || d.Quantity <= 0))
             return CreateOrderResult.Invalid;
 
         var order = new ExportOrder
@@ -437,8 +435,6 @@ public sealed class OrderService(IOrderStore orders)
             return Task.FromResult(UpdateOrderResult.Invalid);
         if (request.Details.Any(d => d.Quantity <= 0))
             return Task.FromResult(UpdateOrderResult.InvalidQuantity);
-        if (request.Details.Any(d => d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m))
-            return Task.FromResult(UpdateOrderResult.InvalidUnitPrice);
         if (request.Details.Any(d => d.ExpiryDate.HasValue && d.ManufacturingDate.HasValue && d.ExpiryDate <= d.ManufacturingDate))
             return Task.FromResult(UpdateOrderResult.InvalidExpiryRange);
         return orders.UpdateImportAsync(id, request, user.IsInRole("ADMIN") || user.IsInRole("MANAGER"), userId);
@@ -455,8 +451,6 @@ public sealed class OrderService(IOrderStore orders)
             return Task.FromResult(UpdateOrderResult.Invalid);
         if (request.Details.Any(d => d.Quantity <= 0))
             return Task.FromResult(UpdateOrderResult.InvalidQuantity);
-        if (request.Details.Any(d => d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m))
-            return Task.FromResult(UpdateOrderResult.InvalidUnitPrice);
         return orders.UpdateExportAsync(id, request, user.IsInRole("ADMIN") || user.IsInRole("MANAGER"), userId);
     }
 
@@ -465,7 +459,7 @@ public sealed class OrderService(IOrderStore orders)
         if (!TryGetUser(user, out var userId)) return Task.FromResult(AddDetailsResult.Forbidden);
         if (id <= 0) return Task.FromResult(AddDetailsResult.NotFound);
         if (request.Details is null || request.Details.Count == 0 || request.Details.Any(d => d is null ||
-            d.ProductId <= 0 || d.Quantity <= 0 || d.UnitPrice is null || d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m ||
+            d.ProductId <= 0 || d.Quantity <= 0 ||
             (d.ExpiryDate.HasValue && d.ManufacturingDate.HasValue && d.ExpiryDate <= d.ManufacturingDate)))
             return Task.FromResult(AddDetailsResult.Invalid);
         return orders.AddImportDetailsAsync(id, request.Details, user.IsInRole("ADMIN") || user.IsInRole("MANAGER"), userId);
@@ -476,7 +470,7 @@ public sealed class OrderService(IOrderStore orders)
         if (!TryGetUser(user, out var userId)) return Task.FromResult(AddDetailsResult.Forbidden);
         if (id <= 0) return Task.FromResult(AddDetailsResult.NotFound);
         if (request.Details is null || request.Details.Count == 0 || request.Details.Any(d => d is null ||
-            d.ProductId <= 0 || d.Quantity <= 0 || d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m))
+            d.ProductId <= 0 || d.Quantity <= 0))
             return Task.FromResult(AddDetailsResult.Invalid);
         return orders.AddExportDetailsAsync(id, request.Details, user.IsInRole("ADMIN") || user.IsInRole("MANAGER"), userId);
     }

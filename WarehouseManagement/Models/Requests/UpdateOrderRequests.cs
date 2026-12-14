@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using System.ComponentModel.DataAnnotations;
 
 namespace WarehouseManagement.Models.Requests;
@@ -28,8 +29,7 @@ public sealed class UpdateImportOrderDetailRequest
     [Range(1, int.MaxValue, ErrorMessage = "Số lượng nhập phải lớn hơn 0.")]
     public int Quantity { get; set; }
 
-    [Range(typeof(decimal), "0", "9999999999999.99", ParseLimitsInInvariantCulture = true, ErrorMessage = "Đơn giá nhập không được âm.")]
-    public decimal UnitPrice { get; set; }
+    [BindNever] public decimal UnitPrice { get; set; }
 
     public DateOnly? ManufacturingDate { get; set; }
     public DateOnly? ExpiryDate { get; set; }
@@ -67,6 +67,5 @@ public sealed class UpdateExportOrderDetailRequest
     [Range(1, int.MaxValue, ErrorMessage = "Số lượng xuất phải lớn hơn 0.")]
     public int Quantity { get; set; }
 
-    [Range(typeof(decimal), "0", "9999999999999.99", ParseLimitsInInvariantCulture = true, ErrorMessage = "Đơn giá xuất không được âm.")]
-    public decimal UnitPrice { get; set; }
+    [BindNever] public decimal UnitPrice { get; set; }
 }

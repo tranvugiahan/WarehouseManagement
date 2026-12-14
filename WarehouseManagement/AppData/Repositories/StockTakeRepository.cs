@@ -91,16 +91,18 @@ public sealed class StockTakeRepository(WarehouseDbContext db) : IStockTakeStore
         };
     }
 
-    public async Task<List<StockTakeListItemViewModel>> GetListAsync(StockTakeFilterRequest filter)
+    public async Task<List<StockTakeListItemViewModel>> GetListAsync(StockTakeFilterRequest filter, int skip = 0, int? take = null)
     {
-        var query = BuildFilteredQuery(filter, includeStatus: true);
-
-        var rows = await query
+        IQueryable<StockTake> query = BuildFilteredQuery(filter, includeStatus: true)
             .OrderBy(x => x.Status == OrderStatus.Draft ? 0 : x.Status == OrderStatus.Pending ? 1 :
                 x.Status == OrderStatus.Approved ? 2 : x.Status == OrderStatus.Rejected ? 3 :
                 x.Status == OrderStatus.Cancelled ? 5 : 4)
             .ThenByDescending(x => x.CreatedAt)
-            .ThenByDescending(x => x.Id)
+            .ThenByDescending(x => x.Id);
+        if (take.HasValue)
+            query = query.Skip(skip).Take(take.Value);
+
+        var rows = await query
             .Select(x => new
             {
                 x.Id,

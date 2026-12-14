@@ -16,6 +16,7 @@ public sealed class UpdateStockTakeRequest
 
 public sealed class StockTakeFilterRequest
 {
+    public int Page { get; set; } = 1;
     public string? Status { get; set; }
 
     public DateOnly? FromDate { get; set; }

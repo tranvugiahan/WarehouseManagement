@@ -431,7 +431,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         {
             newImport = new ImportOrder { Code = NewCopyCode("PN"), SupplierId = request.SupplierId,
                 CreatedBy = userId, ImportDate = today, Status = "DRAFT", ImportOrderDetails = [new ImportOrderDetail {
-                    ProductId = product.Id, Quantity = request.Quantity, UnitPrice = request.UnitPrice!.Value, ExpiryDate = request.ExpiryDate }] };
+                    ProductId = product.Id, Quantity = request.Quantity, UnitPrice = product.CostPrice, ExpiryDate = request.ExpiryDate }] };
             db.ImportOrders.Add(newImport);
         }
         else
@@ -524,7 +524,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
                 {
                     ProductId = line.ProductId,
                     Quantity = line.Quantity,
-                    UnitPrice = line.UnitPrice!.Value,
+                    UnitPrice = products[line.ProductId].CostPrice,
                     ManufacturingDate = line.ManufacturingDate,
                     ExpiryDate = line.ExpiryDate
                 });
@@ -653,8 +653,6 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
                 .ToDictionaryAsync(p => p.Id);
             if (products.Count != ids.Length)
                 return CreateOrderResult.ProductUnavailable;
-            if (!canManage && details.Any(d => d.UnitPrice.HasValue && d.UnitPrice.Value != products[d.ProductId].ExportPrice))
-                return CreateOrderResult.PriceNotAllowed;
 
             var stocks = await db.Inventories.Where(i => ids.Contains(i.ProductId))
                 .ToDictionaryAsync(i => i.ProductId, i => i.Quantity);
@@ -667,7 +665,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
                 {
                     ProductId = line.ProductId,
                     Quantity = line.Quantity,
-                    UnitPrice = line.UnitPrice ?? products[line.ProductId].ExportPrice
+                    UnitPrice = products[line.ProductId].ExportPrice
                 });
             }
         }
@@ -766,10 +764,10 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
             if (!await SupplierIsActiveAsync(source.SupplierId)) return CopyOrderResult.SupplierUnavailable;
             var ids = source.ImportOrderDetails.Select(d => d.ProductId).Distinct().ToArray();
             var products = await db.Products.Where(p => ids.Contains(p.Id) && p.Status == "ACTIVE")
-                .ToDictionaryAsync(p => p.Id, p => p.HasExpiry);
+                .ToDictionaryAsync(p => p.Id);
             if (products.Count != ids.Length)
                 return CopyOrderResult.ProductUnavailable;
-            if (source.ImportOrderDetails.Any(d => products[d.ProductId] && d.ExpiryDate is null))
+            if (source.ImportOrderDetails.Any(d => products[d.ProductId].HasExpiry && d.ExpiryDate is null))
                 return CopyOrderResult.ExpiryRequired;
             copiedImport = new ImportOrder
             {
@@ -777,7 +775,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
                 ImportDate = today, Status = "DRAFT",
                 ImportOrderDetails = source.ImportOrderDetails.Select(d => new ImportOrderDetail
                 {
-                    ProductId = d.ProductId, Quantity = d.Quantity, UnitPrice = d.UnitPrice,
+                    ProductId = d.ProductId, Quantity = d.Quantity, UnitPrice = products[d.ProductId].CostPrice,
                     ManufacturingDate = d.ManufacturingDate, ExpiryDate = d.ExpiryDate
                 }).ToList()
             };
@@ -793,8 +791,6 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
             var products = await db.Products.Where(p => ids.Contains(p.Id) && p.Status == "ACTIVE")
                 .Select(p => new { p.Id, p.ExportPrice }).ToDictionaryAsync(p => p.Id);
             if (products.Count != ids.Length) return CopyOrderResult.ProductUnavailable;
-            if (!canManage && source.ExportOrderDetails.Any(d => d.UnitPrice != products[d.ProductId].ExportPrice))
-                return CopyOrderResult.PriceNotAllowed;
             var stock = await db.Inventories.Where(i => ids.Contains(i.ProductId)).ToDictionaryAsync(i => i.ProductId, i => i.Quantity);
             if (!OrderStockPolicy.FitsAvailableStock(source.ExportOrderDetails.Select(d => (d.ProductId, d.Quantity)), stock))
                 return CopyOrderResult.InsufficientStock;
@@ -804,7 +800,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
                 Reason = source.Reason, CreatedBy = userId, ExportDate = today, Status = "DRAFT",
                 ExportOrderDetails = source.ExportOrderDetails.Select(d => new ExportOrderDetail
                 {
-                    ProductId = d.ProductId, Quantity = d.Quantity, UnitPrice = d.UnitPrice
+                    ProductId = d.ProductId, Quantity = d.Quantity, UnitPrice = products[d.ProductId].ExportPrice
                 }).ToList()
             };
             db.ExportOrders.Add(copiedExport);
@@ -840,7 +836,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         if (lines.Any(d => products[d.ProductId].HasExpiry && d.ExpiryDate is null)) return AddDetailsResult.Invalid;
         db.ImportOrderDetails.AddRange(lines.Select(d => new ImportOrderDetail
         {
-            ImportOrderId = id, ProductId = d.ProductId, Quantity = d.Quantity, UnitPrice = d.UnitPrice!.Value,
+            ImportOrderId = id, ProductId = d.ProductId, Quantity = d.Quantity, UnitPrice = products[d.ProductId].CostPrice,
             ManufacturingDate = d.ManufacturingDate, ExpiryDate = d.ExpiryDate
         }));
         await db.SaveChangesAsync();
@@ -859,8 +855,6 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         var ids = lines.Select(d => d.ProductId).Distinct().ToArray();
         var products = await db.Products.Where(p => ids.Contains(p.Id) && p.Status == "ACTIVE").ToDictionaryAsync(p => p.Id);
         if (products.Count != ids.Length) return AddDetailsResult.ProductUnavailable;
-        if (!canManage && lines.Any(d => d.UnitPrice.HasValue && d.UnitPrice != products[d.ProductId].ExportPrice))
-            return AddDetailsResult.Forbidden;
         var stocks = await db.Inventories.Where(i => ids.Contains(i.ProductId)).ToDictionaryAsync(i => i.ProductId, i => i.Quantity);
         var existing = await db.ExportOrderDetails.Where(d => d.ExportOrderId == id && ids.Contains(d.ProductId))
             .GroupBy(d => d.ProductId).Select(g => new { Id = g.Key, Quantity = g.Sum(d => (long)d.Quantity) })
@@ -871,7 +865,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         db.ExportOrderDetails.AddRange(lines.Select(d => new ExportOrderDetail
         {
             ExportOrderId = id, ProductId = d.ProductId, Quantity = d.Quantity,
-            UnitPrice = d.UnitPrice ?? products[d.ProductId].ExportPrice
+            UnitPrice = products[d.ProductId].ExportPrice
         }));
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
@@ -898,7 +892,6 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         if (request.Details.Count == 0 && request.SubmitAfterSave) return UpdateOrderResult.Invalid;
         if (request.Details.Any(d => d.Id > 0 && !byId.ContainsKey(d.Id))) return UpdateOrderResult.Invalid;
         if (request.Details.Any(d => d.Quantity <= 0)) return UpdateOrderResult.InvalidQuantity;
-        if (request.Details.Any(d => d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m)) return UpdateOrderResult.InvalidUnitPrice;
         var lines = request.Details.Select(d => (Input: d, Existing: byId.GetValueOrDefault(d.Id)))
             .Select(line => (line.Input, line.Existing, ProductId: line.Input.ProductId ?? line.Existing?.ProductId ?? 0)).ToList();
         if (lines.Any(line => line.ProductId <= 0)) return UpdateOrderResult.Invalid;
@@ -918,9 +911,9 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         {
             var detail = existing ?? new ImportOrderDetail { ImportOrderId = id };
             if (existing is null) db.ImportOrderDetails.Add(detail);
+            detail.UnitPrice = existing?.ProductId == productId ? existing.UnitPrice : products[productId].CostPrice;
             detail.ProductId = productId;
             detail.Quantity = item.Quantity;
-            detail.UnitPrice = item.UnitPrice;
             detail.ManufacturingDate = item.ManufacturingDate;
             detail.ExpiryDate = item.ExpiryDate;
         }
@@ -979,7 +972,6 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         if (request.Details.Count == 0 && request.SubmitAfterSave) return UpdateOrderResult.Invalid;
         if (request.Details.Any(d => d.Id > 0 && !details.ContainsKey(d.Id))) return UpdateOrderResult.Invalid;
         if (request.Details.Any(d => d.Quantity <= 0)) return UpdateOrderResult.InvalidQuantity;
-        if (request.Details.Any(d => d.UnitPrice < 0 || d.UnitPrice > 9999999999999.99m)) return UpdateOrderResult.InvalidUnitPrice;
         var lines = request.Details.Select(d => (Input: d, Existing: details.GetValueOrDefault(d.Id)))
             .Select(line => (line.Input, line.Existing, ProductId: line.Input.ProductId ?? line.Existing?.ProductId ?? 0)).ToList();
         if (lines.Any(line => line.ProductId <= 0)) return UpdateOrderResult.Invalid;
@@ -988,9 +980,6 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         if (products.Count != productIds.Length) return UpdateOrderResult.ProductUnavailable;
         if (lines.Any(line => line.ProductId != line.Existing?.ProductId && products[line.ProductId].Status != "ACTIVE"))
             return UpdateOrderResult.ProductUnavailable;
-        if (!canManage && lines.Any(line => line.Existing is not null &&
-            line.ProductId == line.Existing.ProductId && line.Input.UnitPrice != line.Existing.UnitPrice))
-            return UpdateOrderResult.Forbidden;
         var stock = await db.Inventories.Where(i => productIds.Contains(i.ProductId)).ToDictionaryAsync(i => i.ProductId, i => i.Quantity);
         if (!OrderStockPolicy.FitsAvailableStock(lines.Select(line => (line.ProductId, line.Input.Quantity)), stock))
             return UpdateOrderResult.InsufficientStock;
@@ -1004,8 +993,7 @@ public sealed class OrderRepository(WarehouseDbContext db) : IOrderStore
         {
             var detail = existing ?? new ExportOrderDetail { ExportOrderId = id };
             if (existing is null) db.ExportOrderDetails.Add(detail);
-            detail.UnitPrice = canManage ? item.UnitPrice
-                : existing?.ProductId == productId ? existing.UnitPrice : products[productId].ExportPrice;
+            detail.UnitPrice = existing?.ProductId == productId ? existing.UnitPrice : products[productId].ExportPrice;
             detail.ProductId = productId;
             detail.Quantity = item.Quantity;
         }

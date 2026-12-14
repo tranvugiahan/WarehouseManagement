@@ -27,7 +27,8 @@ public sealed class InventoryService(IInventoryStore store)
     {
         ProductId = input?.ProductId is > 0 ? input.ProductId : null,
         CategoryId = input?.CategoryId is > 0 ? input.CategoryId : null,
-        Keyword = string.IsNullOrWhiteSpace(input?.Keyword) ? null : input.Keyword.Trim()
+        Keyword = string.IsNullOrWhiteSpace(input?.Keyword) ? null : input.Keyword.Trim(),
+        Page = input?.Page > 0 ? input.Page : 1
     };
 
     public static IQueryable<VInventoryStatus> ApplyFilter(
@@ -259,6 +260,10 @@ public sealed class InventoryService(IInventoryStore store)
         }
 
         var snapshot = await GetInventoryAsync(normalized);
+        const int pageSize = 10;
+        var totalItemCount = snapshot.Items.Count;
+        var page = Math.Clamp(normalized.Page, 1, Math.Max(1, (int)Math.Ceiling(totalItemCount / (double)pageSize)));
+        var items = snapshot.Items.Skip((page - 1) * pageSize).Take(pageSize).ToList();
         var movements = normalized.ProductId.HasValue
             ? await GetStockMovementsAsync(normalized.ProductId.Value)
             : [];
@@ -297,7 +302,10 @@ public sealed class InventoryService(IInventoryStore store)
             AtMinimumSummaryCount = atMinimumSummaryCount,
             InventoryFilter = snapshot.Filter,
             InventoryFilterError = null,
-            Items = snapshot.Items,
+            Items = items,
+            TotalItemCount = totalItemCount,
+            Page = page,
+            PageSize = pageSize,
             CategorySummaries = snapshot.CategorySummaries,
             Movements = movements,
             SelectedMovementProductId = normalized.ProductId,

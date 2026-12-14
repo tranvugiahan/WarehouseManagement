@@ -92,6 +92,10 @@ public sealed class StockTakeStatusCounts
 public sealed class StockTakePageViewModel
 {
     public IReadOnlyList<StockTakeListItemViewModel> StockTakes { get; init; } = [];
+    public int TotalCount { get; init; }
+    public int Page { get; init; } = 1;
+    public int PageSize { get; init; } = 10;
+    public int TotalPages => TotalCount == 0 ? 1 : (int)Math.Ceiling(TotalCount / (double)PageSize);
     public StockTakeStatusCounts StatusCounts { get; init; } = new();
     public IReadOnlyList<Category> Categories { get; init; } = [];
     public StockTake? Selected { get; init; }

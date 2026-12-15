@@ -88,7 +88,7 @@ public class UserController(UserAccountService accounts) : Controller
         var error = result switch
         {
             DeactivateUserResult.NotFound => "Không tìm thấy tài khoản.",
-            DeactivateUserResult.SelfDenied => "Không thể vô hiệu hóa tài khoản đang sử dụng.",
+            DeactivateUserResult.SelfDenied => "Bạn không thể vô hiệu hóa tài khoản đang đăng nhập. Vui lòng chọn tài khoản khác.",
             _ => null
         };
         TempData[error is null ? "SuccessMessage" : "ErrorMessage"] = error ?? "Đã vô hiệu hóa tài khoản.";

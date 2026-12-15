@@ -19,7 +19,7 @@
 </div>
 
 @if (TempData["SuccessMessage"] is string success) { <p role="status">@success</p> }
-@if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger">@error</p> }
+@if (TempData["ErrorMessage"] is string error) { <p role="alert" class="text-danger user-feedback-banner is-error"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> @error</p> }
 
 <!-- THANH CÔNG CỤ TÌM KIẾM & BỘ LỌC -->
 <div class="card toolbar-card">
